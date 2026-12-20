@@ -2013,6 +2013,7 @@ function openSettings(){
   const mp=localStorage.getItem('nexa2_memory_pref');if(mp)memParts.push('تفضيل: '+mp);
   $('#memoryInfo').textContent=memParts.length?('محفوظ على جهازك: '+memParts.join(' · ')):'لا ذاكرة محفوظة بعد — قل «اسمي ...» أو «تذكر أن...» في المحادثة وسيُحفظ هنا.';
   $('#settingsModal').classList.add('open');
+  try{ organizeSettings(); }catch(e){}
 }
 $('#settingsNav').onclick=openSettings;
 $('#userRow').onclick=openSettings;
@@ -7533,3 +7534,66 @@ document.addEventListener('click',e=>{
   const b=e.target.closest&&e.target.closest('[data-ltab="video"]');
   if(b&&!isPremiumUser()){ e.stopPropagation(); e.preventDefault(); toast('توليد الفيديو متاح في نسخة Premium'); openPlans(); }
 },true);
+
+/* ================= Settings redesign: tabs + account ================= */
+let settingsOrganized=false;
+const SET_PANES={account:'الحساب',models:'النماذج والمفاتيح',prefs:'المظهر والصوت',data:'البيانات والإضافات'};
+function organizeSettings(){
+  const box=document.querySelector('#settingsModal .modal-box');
+  if(!box)return;
+  if(!settingsOrganized){
+    settingsOrganized=true;
+    const head=box.querySelector('.modal-head'),actions=box.querySelector('.modal-actions');
+    let cur='account',seenHr=false;
+    for(const el of [...box.children]){
+      if(el===head||el===actions)continue;
+      const t=(el.textContent||'').trim();
+      if(el.tagName==='H4'){
+        if(/ربط نموذج|بحث جوجل|مفاتيح API/.test(t))cur='models';
+        else if(/الذاكرة/.test(t))cur='prefs';
+        else if(/المزامنة|الإضافات/.test(t))cur='data';
+      } else if(!seenHr && (el.tagName==='LABEL'||el.tagName==='INPUT'||el.classList.contains('segmented'))){
+        cur='prefs';
+      }
+      if(el.tagName==='HR')seenHr=true;
+      el.dataset.setpane=cur;
+    }
+    const tabs=document.createElement('div');
+    tabs.className='set-tabs';tabs.id='setTabs';
+    tabs.innerHTML=Object.entries(SET_PANES).map(([k,v])=>'<button data-settab="'+k+'">'+v+'</button>').join('');
+    head.insertAdjacentElement('afterend',tabs);
+    const acc=document.createElement('div');
+    acc.id='setPaneAccount';acc.className='set-pane';acc.dataset.pane='account';
+    acc.innerHTML='<div class="acc-box"><div class="acc-loading">جارٍ قراءة الحساب…</div></div>';
+    tabs.insertAdjacentElement('afterend',acc);
+    tabs.addEventListener('click',e=>{ const b=e.target.closest('[data-settab]');if(!b)return;showSetPane(b.dataset.settab); });
+    showSetPane('account');
+  } else {
+    showSetPane(document.querySelector('#setTabs .on')?.dataset.settab||'account');
+  }
+}
+function showSetPane(key){
+  document.querySelectorAll('#setTabs [data-settab]').forEach(b=>b.classList.toggle('on',b.dataset.settab===key));
+  document.querySelectorAll('#settingsModal [data-setpane]').forEach(el=>el.classList.toggle('set-off',el.dataset.setpane!==key));
+  const acc=$('#setPaneAccount');if(acc)acc.classList.toggle('set-off',key!=='account');
+  if(key==='account')renderAccountPane();
+}
+async function renderAccountPane(){
+  const box=document.querySelector('#setPaneAccount .acc-box');
+  if(!box)return;
+  let me=null;try{ me=await apiFetch('/api/me'); }catch(e){}
+  if(!me){ box.innerHTML='<p class="muted">تعذّر قراءة الحساب.</p>'; return; }
+  const plan=me.plan==='owner'?'مالك — بلا حدود ∞':me.plan==='premium'?'Premium ⚡':'النسخة العادية';
+  box.innerHTML='<div class="acc-row"><div class="acc-avatar">'+esc(String(me.email||'?').slice(0,1).toUpperCase())+'</div><div class="acc-id"><div class="acc-email">'+esc(me.email)+'</div><div class="acc-plan">'+plan+'</div></div><div class="acc-credits">'+(me.credits==null?'∞':me.credits)+'<span>رصيد اليوم</span></div></div>'
+    +'<div class="acc-btns"><button id="accLogin" class="btn-ghost">تسجيل الدخول</button><button id="accPlans" class="btn-ghost">الاشتراكات</button><button id="accLogout" class="btn-ghost">تسجيل الخروج</button><button id="accDelete" class="btn-ghost danger">حذف الحساب</button></div>'
+    +'<p class="muted small">جلسة الدخول تبقى 7 أيام على هذا المتصفح. «حذف الحساب» يمسح حسابك (الخطة والأرصدة) ويسجّل خروجك؛ ملفاتك ومشاريعك على جهازك لا تُحذف.</p>';
+  box.querySelector('#accLogin').onclick=()=>{ $('#settingsModal').classList.remove('open'); showLoginOverlay(); };
+  box.querySelector('#accPlans').onclick=()=>{ $('#settingsModal').classList.remove('open'); openPlans(); };
+  box.querySelector('#accLogout').onclick=async()=>{ try{ await fetch('/api/logout',{method:'POST'}); }catch(e){} location.href='/'; };
+  box.querySelector('#accDelete').onclick=async()=>{
+    if(!confirm('حذف حسابك؟ سيُمسح حسابك (الخطة والأرصدة) وتُسجَّل خروجك.'))return;
+    if(!confirm('تأكيد نهائي: لا يمكن التراجع. متابعة؟'))return;
+    try{ await apiFetch('/api/account/delete',{method:'POST',body:'{}'}); toast('حُذف الحساب'); setTimeout(()=>{ location.href='/'; },600); }
+    catch(e){ toast(String(e.message||'تعذّر الحذف')); }
+  };
+}

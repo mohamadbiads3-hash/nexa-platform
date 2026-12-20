@@ -312,6 +312,17 @@ async function api(req, res, u){
     }
     return json(res, 200, { ok: true, deleted });
   }
+  if (p === '/api/logout' && req.method === 'POST') {
+    res.setHeader('Set-Cookie', [AUTH_COOKIE + '=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax', USER_COOKIE + '=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax']);
+    return json(res, 200, { ok: true });
+  }
+  if (p === '/api/account/delete' && req.method === 'POST') {
+    const email = currentUser(req);
+    if (!email) return json(res, 401, { error: 'سجّل الدخول أولاً' });
+    if (OWNER_EMAILS.includes(email)) return json(res, 400, { error: 'لا يمكن حذف حساب المالك لهذه المنصة' });
+    await DB.del('user:' + email);
+    return json(res, 200, { ok: true, deleted: email });
+  }
   // ---- IDENTITY & CREDITS ----
   if (p === '/api/me') {
     const email = identityOf(req);
