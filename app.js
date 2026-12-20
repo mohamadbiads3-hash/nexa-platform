@@ -7597,3 +7597,19 @@ async function renderAccountPane(){
     catch(e){ toast(String(e.message||'تعذّر الحذف')); }
   };
 }
+
+/* ================= Auto-use the server-held cloud model (no key needed by users) ================= */
+(async()=>{
+  try{
+    const k=await apiFetch('/api/nvkey');
+    if(k&&k.set){
+      const prov=localStorage.getItem('nexa2_provider');
+      if(!prov||prov==='webllm'||prov==='llm7'){
+        localStorage.setItem('nexa2_provider','nvidia');
+        if(!localStorage.getItem('nexa2_model'))localStorage.setItem('nexa2_model','nvidia/nemotron-3.5-super-vl-120b-a12b');
+        try{ renderModels&&renderModels(); }catch(e){}
+        toast('☁️ الذكاء الاصطناعي السحابي جاهز — بدون أي مفتاح');
+      }
+    }
+  }catch(e){}
+})();
