@@ -1324,3 +1324,12 @@ body.phone-device .pill.mission-pill{display:none!important}
 .acc-btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 .acc-loading{color:var(--muted);font-size:13px;padding:8px 0}
 @media (max-width:640px){ .acc-row{flex-wrap:wrap} .acc-credits{flex-direction:row;gap:4px;align-items:baseline} }
+
+/* interactive chat extras */
+.sel-bar{position:fixed;z-index:99997;display:flex;gap:2px;background:var(--panel);border:1px solid var(--border);border-radius:12px;box-shadow:var(--shadow);padding:4px}
+.sel-bar button{border:0;background:transparent;color:var(--text);font:inherit;font-size:12px;font-weight:600;padding:6px 9px;border-radius:8px;cursor:pointer;white-space:nowrap}
+.sel-bar button:hover{background:var(--hover)}
+.ai-extra{display:flex;gap:6px;margin:2px 0 10px}
+.ai-extra button{border:1px solid var(--border);background:transparent;color:var(--muted);font:inherit;font-size:11.5px;border-radius:99px;padding:3px 9px;cursor:pointer}
+.ai-extra button:hover{background:var(--hover);color:var(--text)}
+@media (max-width:640px){ .sel-bar{max-width:94vw;overflow-x:auto} }

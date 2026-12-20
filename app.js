@@ -7625,3 +7625,105 @@ if(isPhoneDevice()){
     }
   }catch(e){}
 }
+
+/* ================= Interactive chat powers ================= */
+/* 1) شريط تحديد النص: اشرح/ترجم/لخّص/أعد صياغة/صحّح */
+(function(){
+  let bar=null;
+  const ACTS=[
+    {k:'explain',label:'اشرح',prompt:t=>'اشرح هذا النص بإيجاز ووضوح:\n\n'+t},
+    {k:'translate',label:'ترجم',prompt:t=>'ترجم هذا النص (عربي→إنجليزي أو العكس) وأعد الترجمة فقط:\n\n'+t},
+    {k:'summarize',label:'لخّص',prompt:t=>'لخّص هذا النص في نقاط قصيرة:\n\n'+t},
+    {k:'rephrase',label:'أعد صياغة',prompt:t=>'أعد صياغة هذا النص بأسلوب أوضح مع الحفاظ على المعنى:\n\n'+t},
+    {k:'fix',label:'صحّح',prompt:t=>'صحّح الأخطاء اللغوية والإملائية في هذا النص وأعد النص المصحح:\n\n'+t}
+  ];
+  function hide(){ if(bar){ bar.remove(); bar=null; } }
+  function show(x,y,text){
+    hide();
+    bar=document.createElement('div');bar.id='selBar';bar.className='sel-bar';
+    bar.innerHTML=ACTS.map(a=>'<button data-sel="'+a.k+'">'+a.label+'</button>').join('');
+    document.body.appendChild(bar);
+    const r=bar.getBoundingClientRect();
+    bar.style.left=Math.max(8,Math.min(x-r.width/2,innerWidth-r.width-8))+'px';
+    bar.style.top=Math.max(8,y-r.height-10)+'px';
+    bar.addEventListener('click',e=>{
+      const b=e.target.closest('[data-sel]');if(!b)return;
+      const a=ACTS.find(x=>x.k===b.dataset.sel);hide();
+      try{ input.value=a.prompt(text);autoResize();input.focus(); }catch(_){}
+    });
+  }
+  document.addEventListener('mouseup',e=>{
+    if(bar&&bar.contains(e.target))return;
+    setTimeout(()=>{
+      const sel=window.getSelection?window.getSelection():null;
+      const text=sel?String(sel.toString()).trim():'';
+      if(text.length<4||text.length>2000){ hide();return; }
+      const anchor=sel.anchorNode? (sel.anchorNode.nodeType===1?sel.anchorNode:sel.anchorNode.parentElement):null;
+      const th=document.querySelector('#thread');
+      if(!anchor||!th||!th.contains(anchor)){ hide();return; }
+      if(e.target.closest&&e.target.closest('#input,.composer,#selBar')){ hide();return; }
+      show(e.clientX,e.clientY,text);
+    },10);
+  });
+  document.addEventListener('keydown',e=>{ if(e.key==='Escape')hide(); });
+})();
+/* 2) سجل الطلبات في مربع الكتابة (↑ / ↓) */
+(function(){
+  const key='nexa2_prompt_history';let idx=-1;
+  const hist=()=>{ try{ return JSON.parse(localStorage.getItem(key)||'[]'); }catch(e){ return []; } };
+  const push=t=>{ if(!t||!t.trim())return; const l=hist().filter(x=>x!==t); l.unshift(t.slice(0,2000)); try{ localStorage.setItem(key,JSON.stringify(l.slice(0,40))); }catch(e){} idx=-1; };
+  const oldSend=send;
+  send=async function(...args){
+    const t=String(args[0]!==undefined?args[0]:input.value||'').trim();
+    try{ return await oldSend.apply(this,args); } finally { push(t); }
+  };
+  input.addEventListener('keydown',e=>{
+    if(e.key!=='ArrowUp'&&e.key!=='ArrowDown')return;
+    const l=hist();if(!l.length)return;
+    if(e.key==='ArrowUp'){ e.preventDefault();idx=Math.min(l.length-1,idx+1);input.value=l[idx];autoResize();input.setSelectionRange(input.value.length,input.value.length); }
+    else if(idx>=0){ e.preventDefault();idx--;input.value=idx<0?'':l[idx];autoResize(); }
+  },true);
+})();
+
+/* 3) أزرار «أكمل» و«تحقق» تحت ردود المساعد */
+(function(){
+  const add=(ai)=>{
+    if(!ai||ai.querySelector('.ai-extra'))return;
+    const body=ai.querySelector('.body');if(!body)return;
+    const d=document.createElement('div');d.className='ai-extra';
+    d.innerHTML='<button data-x="more">أكمل ↴</button><button data-x="check">تحقق من الإجابة ✓</button>';
+    body.insertAdjacentElement('afterend',d);
+    d.addEventListener('click',e=>{
+      const b=e.target.closest('[data-x]');if(!b||busy)return;
+      send(b.dataset.x==='more'?'أكمل ردك السابق من حيث توقفت دون إعادة المقدمة.':'راجع إجابتك السابقة بصرامة: صحّح أي خطأ أو تناقض واذكر ما تغيّر. إن كانت صحيحة فقل: الإجابة صحيحة.');
+    });
+  };
+  const th=document.querySelector('#thread')||document.body;
+  const mo=new MutationObserver(muts=>{ for(const m of muts) for(const n of m.addedNodes){ if(n.nodeType!==1)continue; if(n.classList&&n.classList.contains('msg')&&n.classList.contains('ai'))add(n); else if(n.querySelectorAll){ n.querySelectorAll('.msg.ai').forEach(add); if(n.classList&&n.classList.contains('ai'))add(n); } } });
+  mo.observe(th,{childList:true,subtree:true});
+})();
+
+/* 4) أرفق لقطة شاشتك: اجعل NEXA «يرى» ما تراه أنت */
+(function(){
+  if(isPhoneDevice())return;
+  const row=document.querySelector('#modePills')?document.querySelector('#modePills').parentElement:null;
+  if(!row)return;
+  const btn=document.createElement('button');
+  btn.type='button';btn.id='attachScreenBtn';btn.className='icon-btn';btn.title='أرفق لقطة شاشتك واسأل NEXA عنها';
+  btn.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="13" rx="2"/><path d="M3 15l4-4 3 3 3-3 5 4"/><circle cx="9" cy="9" r="1.2"/></svg>';
+  btn.onclick=async()=>{
+    btn.disabled=true;
+    try{
+      const r=await pcFetch('/api/pc',{method:'POST',body:JSON.stringify({op:'screenshot',grid:false})});
+      if(!r||!r.ok)throw new Error('capture failed');
+      const dataUrl=await urlToDataUrl(r.url);
+      const meta=await imgMeta(dataUrl);
+      pendingAttach.push({name:'لقطة الشاشة',dataUrl,...meta});
+      renderAttachChips();autoResize();
+      if(!input.value.trim()){ input.value='حلّل هذه اللقطة من شاشتي وقل ما المهم فيها.';autoResize(); }
+      toast('أُرفقت لقطة شاشتك 🖥️');
+    }catch(e){ toast('التقاط الشاشة متاح على الحاسوب فقط'); }
+    finally{ btn.disabled=false; }
+  };
+  row.appendChild(btn);
+})();
