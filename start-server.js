@@ -94,11 +94,12 @@ function loginPage(res, code, failed) {
     + 'h1{font-size:22px;margin:0 0 6px}p{color:#94a3b8;font-size:13px;margin:0 0 20px}'
     + 'input{width:100%;box-sizing:border-box;padding:12px 14px;border-radius:11px;border:1px solid #334155;background:#0f172a;color:#fff;font-size:15px;margin-bottom:12px}'
     + 'button{width:100%;padding:12px;border:0;border-radius:11px;background:linear-gradient(135deg,#22c55e,#0d9488);color:#fff;font-size:15px;font-weight:700;cursor:pointer}'
-    + '.err{color:#f87171;font-size:13px;margin-bottom:10px}.hint{color:#64748b;font-size:12px;margin-top:14px}</style></head><body><div class="box">'
+    + '.err{color:#f87171;font-size:13px;margin-bottom:10px}.hint{color:#64748b;font-size:12px;margin-top:14px}'
+    + '.gbtn{display:block;margin-top:10px;padding:11px;border-radius:11px;background:#fff;color:#111;font-weight:700;text-decoration:none;font-size:14px}</style></head><body><div class="box">'
     + '<h1>🔐 NEXA</h1><p>هذه المنصة خاصة — أدخل كلمة المرور للمتابعة.</p>'
     + (failed ? '<div class="err">كلمة المرور غير صحيحة، حاول مرة أخرى.</div>' : '')
     + '<input id="pw" type="password" placeholder="كلمة المرور" autofocus>'
-    + '<button id="go">دخول</button><div class="hint">الجلسة تبقى على هذا المتصفح 7 أيام.</div></div>'
+    + '<button id="go">دخول</button><a class="gbtn" href="/__auth/google">الدخول بحساب Google</a><div class="hint">الجلسة تبقى على هذا المتصفح 7 أيام.</div></div>'
     + '<script>async function go(){const pw=document.getElementById("pw").value;const r=await fetch("/__login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({password:pw,next:location.pathname})});if(r.ok){location.reload()}else{document.querySelector(".err")?.remove();const d=document.createElement("div");d.className="err";d.textContent="كلمة المرور غير صحيحة";document.querySelector("p").after(d)}}'
     + 'document.getElementById("go").onclick=go;document.getElementById("pw").addEventListener("keydown",e=>{if(e.key==="Enter")go()});</script></body></html>';
   res.writeHead(code, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -937,13 +938,9 @@ const server = http.createServer(async (req, res) => {
       return res.end(JSON.stringify({ ok: true, next: next.startsWith('/') ? next : '/' }));
     }
     if (!isAuthorized(req) && !publicAsset && !(isBridgeCall && bridgeOk(req))) {
-      const shellPaths = ['/', '/index.html', '/app.js', '/style.css', '/manifest.json', '/icon.svg', '/sw.js', '/favicon.ico'];
-      const canBrowse = req.method === 'GET' && shellPaths.includes(u.pathname);
-      if (!canBrowse) {
-        const wantsHtml = /text\/html/.test(String(req.headers.accept || '')) || (req.method === 'GET' && !u.pathname.startsWith('/api/'));
-        if (wantsHtml) return loginPage(res, 200, false);
-        return json(res, 401, { error: 'unauthorized' });
-      }
+      const wantsHtml = /text\/html/.test(String(req.headers.accept || '')) || (req.method === 'GET' && !u.pathname.startsWith('/api/'));
+      if (wantsHtml) return loginPage(res, 200, false);
+      return json(res, 401, { error: 'unauthorized' });
     }
   }
   if (u.pathname.startsWith('/api/')) { try { return await api(req, res, u); } catch(e) { return json(res, 500, { error: e.message }); } }

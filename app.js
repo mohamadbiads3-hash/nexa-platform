@@ -7442,7 +7442,7 @@ function voiceHandleUtterance(text){
 function showLoginOverlay(){
   if(document.querySelector('#loginGate'))return;
   const ov=document.createElement('div');ov.id='loginGate';
-  ov.innerHTML='<div class="lg-box"><div class="lg-ico">🔐</div><h2>تسجيل الدخول</h2><p>يمكنك تصفح المنصة، لكن الاستخدام يتطلب تسجيل الدخول.</p><input id="lgPw" type="password" placeholder="كلمة المرور" autocomplete="current-password"><div class="lg-err" id="lgErr"></div><button id="lgGo">دخول</button><a class="lg-google" href="/__auth/google">الدخول بحساب Google</a><button id="lgBrowse" class="lg-browse">تصفح فقط</button></div>';
+  ov.innerHTML='<div class="lg-box"><div class="lg-ico">🔐</div><h2>تسجيل الدخول</h2><p>سجّل الدخول للمتابعة إلى NEXA.</p><input id="lgPw" type="password" placeholder="كلمة المرور" autocomplete="current-password"><div class="lg-err" id="lgErr"></div><button id="lgGo">دخول</button><a class="lg-google" href="/__auth/google">الدخول بحساب Google</a></div>';
   document.body.appendChild(ov);
   const go=async()=>{
     const pw=document.getElementById('lgPw').value;
@@ -7454,7 +7454,6 @@ function showLoginOverlay(){
   };
   document.getElementById('lgGo').onclick=go;
   document.getElementById('lgPw').addEventListener('keydown',e=>{ if(e.key==='Enter')go(); });
-  document.getElementById('lgBrowse').onclick=()=>ov.remove();
   setTimeout(()=>document.getElementById('lgPw')?.focus(),80);
 }
 async function ensureLoggedIn(){
