@@ -5740,7 +5740,7 @@ refreshConnDot();
 setTimeout(()=>{detectLocalServers().then(f=>{if(f)console.log('Ollama/LM Studio detected:',f.ids.join(', '))})},1200);
 fetchOpenRouterFree().then(ids=>{const dl=$('#localModelsList');if(dl&&ids.length&&localStorage.getItem('nexa2_provider')==='openrouter')dl.innerHTML=ids.map(m=>'<option value="'+esc(m)+'">').join('')}).catch(()=>{});
 if(localStorage.getItem('nexa2_provider')==='local')setTimeout(()=>testLocalConnection(true),900);
-if(localStorage.getItem('nexa2_provider')==='webllm'&&navigator.gpu)setTimeout(()=>preloadWebLLM(localStorage.getItem('nexa2_model')||'Qwen2.5-0.5B-Instruct-q4f16_1',true),1500);
+if(localStorage.getItem('nexa2_provider')==='webllm'&&navigator.gpu&&!isPhoneDevice())setTimeout(()=>preloadWebLLM(localStorage.getItem('nexa2_model')||'Qwen2.5-0.5B-Instruct-q4f16_1',true),1500);
 if(location.protocol==='file:')setTimeout(()=>toast('لتفعيل النماذج الحقيقية كاملةً شغّل ملف «تشغيل المنصة.bat» بدل فتح الملف مباشرة'),3000);
 if('serviceWorker' in navigator && location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').then(reg=>{
   const notify=()=>toast('تحديث جديد للمنصة — أعد التحميل لتطبيقه');
@@ -7613,3 +7613,16 @@ async function renderAccountPane(){
     }
   }catch(e){}
 })();
+
+/* ================= Phones: cloud only (no local models at all) ================= */
+if(isPhoneDevice()){
+  try{
+    const sel=document.querySelector('#apiProvider');
+    if(sel){ ['local','webllm'].forEach(v=>{ const o=sel.querySelector('option[value="'+v+'"]'); if(o)o.remove(); }); }
+    const prov=localStorage.getItem('nexa2_provider');
+    if(!prov||prov==='local'||prov==='webllm'){
+      localStorage.setItem('nexa2_provider','nvidia');
+      if(!localStorage.getItem('nexa2_model'))localStorage.setItem('nexa2_model','nvidia/nemotron-3.5-super-vl-120b-a12b');
+    }
+  }catch(e){}
+}
