@@ -432,8 +432,8 @@ async function apiReply(text,attachImgs,history,onToken){
 }
 async function cloudReply(text,attachImgs,hist,sys,prov,onToken){
   const key=localStorage.getItem('nexa2_apikey');
-  const localBridge=/^(localhost|127\.0\.0\.1)$/.test(location.hostname)&&/^https?:$/.test(location.protocol);
-  if(!key&&!(prov==='nvidia'&&localBridge))return null;
+  const viaServer=/^https?:$/.test(location.protocol);
+  if(!key&&!(prov==='nvidia'&&viaServer))return null;
   let modelName=localStorage.getItem('nexa2_model')||'gpt-4o-mini';
   if(prov==='openrouter'&&(!modelName||modelName==='gpt-4o-mini'))modelName=chooseOpenRouterFree()||modelName;
   const imgs=(attachImgs||[]).map(a=>a.dataUrl||a.thumb).filter(Boolean);
@@ -446,12 +446,11 @@ async function cloudReply(text,attachImgs,hist,sys,prov,onToken){
       const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+(modelName.startsWith('gemini')?modelName:'gemini-1.5-flash')+':generateContent?key='+key,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({contents})});
       const j=await r.json(); return j.candidates?.[0]?.content?.parts?.[0]?.text||null;
     }
-    const localBridge=/^(localhost|127\.0\.0\.1)$/.test(location.hostname)&&/^https?:$/.test(location.protocol);
-    const url=prov==='openrouter'?'https://openrouter.ai/api/v1/chat/completions':prov==='groq'?'https://api.groq.com/openai/v1/chat/completions':prov==='nvidia'?(localBridge?'/api/nvidia':'https://integrate.api.nvidia.com/v1/chat/completions'):'https://api.openai.com/v1/chat/completions';
+    const url=prov==='openrouter'?'https://openrouter.ai/api/v1/chat/completions':prov==='groq'?'https://api.groq.com/openai/v1/chat/completions':prov==='nvidia'?(viaServer?'/api/nvidia':'https://integrate.api.nvidia.com/v1/chat/completions'):'https://api.openai.com/v1/chat/completions';
     const content=imgs.length?[{type:'text',text},...imgs.map(u=>({type:'image_url',image_url:{url:u}}))]:text;
     const hdr={'Content-Type':'application/json'};
     if(key)hdr.Authorization='Bearer '+key;
-    if(prov==='nvidia'&&localBridge){ if(key)hdr['x-nv-key']=key; try{ const tk=await getToken(); if(tk)hdr['x-aios-token']=tk; }catch(e){} }
+    if(prov==='nvidia'&&viaServer){ if(key)hdr['x-nv-key']=key; try{ const tk=await getToken(); if(tk)hdr['x-aios-token']=tk; }catch(e){} }
     const r=await fetch(url,{method:'POST',headers:hdr,body:JSON.stringify({model:modelName,messages:[{role:'system',content:sys},...hist,{role:'user',content}],max_tokens:65535,...(prov==='nvidia'?{reasoning_effort:'high',chat_template_kwargs:{enable_thinking:true}}:{}),...(onToken?{stream:true}:{})})});
     if(r.status===429){
       let j=null;try{ j=await r.json(); }catch(e){}
