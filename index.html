@@ -1,0 +1,690 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NEXA — مساعد الذكاء الاصطناعي</title>
+<meta name="description" content="NEXA: مساعد ذكاء اصطناعي للمحادثة والكتابة والبرمجة وتوليد الصور وتحليل النصوص.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='24' fill='black'/><path d='M50 18 L58 42 L82 50 L58 58 L50 82 L42 58 L18 50 L42 42 Z' fill='white'/></svg>">
+</head>
+<body>
+<div class="app" id="app">
+
+  <!-- ===== Sidebar ===== -->
+  <aside class="sidebar" id="sidebar">
+    <div class="side-head">
+      <div class="brand"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l1.7 6.3L20 10l-6.3 1.7L12 18l-1.7-6.3L4 10l6.3-1.7L12 2z"/></svg></span><span class="brand-name">NEXA</span></div>
+      <button class="icon-btn" id="collapseBtn" title="طيّ القائمة"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></button>
+    </div>
+
+    <button class="new-chat" id="newChatBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg> محادثة جديدة</button>
+
+    <label class="side-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg><input id="chatSearch" placeholder="بحث في المحادثات"></label>
+
+    <nav class="side-nav">
+      <button id="libraryNav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg> المكتبة</button>
+      <button id="imageNav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="M21 15l-5-5L5 21"/></svg> إنشاء صورة</button>
+      <button id="searchNav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg> محرك البحث</button>
+      <button id="studioNav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg> استوديو التطبيقات</button>
+      <button id="learnNav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 7l10-4 10 4-10 4L2 7z"/><path d="M6 9.5V15c0 1.7 2.7 3 6 3s6-1.3 6-3V9.5M22 7v6"/></svg> التعليم والاختبارات</button>
+      <button id="helpNav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 4 2c-.9.6-1.5 1.1-1.5 2.2M12 17h.01"/></svg> أحتاج مساعدة</button>
+    </nav>
+
+    <div class="side-label" id="histLabel">المحادثات</div>
+    <div class="history" id="historyList"></div>
+
+    <div class="side-spacer"></div>
+    <button class="side-item" id="settingsNav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h13"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="19" cy="18" r="2"/></svg> الإعدادات</button>
+    <button class="user-row" id="userRow"><span class="avatar" id="avatarInit">ن</span><span class="user-meta"><strong id="userName">مستخدم NEXA</strong><small>الخطة الاحترافية</small></span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 9l4 4 4-4"/></svg></button>
+  </aside>
+
+  <!-- ===== Main ===== -->
+  <main class="main">
+    <header class="topbar">
+      <button class="icon-btn" id="expandBtn" title="القائمة"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></button>
+      <div class="model-wrap">
+        <button class="model-btn" id="modelBtn"><span id="modelLabel">Qwen2.5-0.5B · متصفح</span><span class="conn-dot" id="connDot" hidden title="حالة الاتصال بالنموذج المحلي"></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></button>
+        <div class="model-menu" id="modelMenu"></div>
+      </div>
+      <div class="top-end">
+        <button class="icon-btn" id="chatFindBtn" title="بحث في المحادثة (Ctrl+F)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg></button>
+        <button class="icon-btn" id="exportBtn" title="تصدير المحادثة كملف"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg></button>
+        <button class="icon-btn" id="shareBtn" title="مشاركة المحادثة"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 15V4M8 7l4-4 4 4"/><path d="M5 12v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7"/></svg></button>
+        <button class="icon-btn" id="themeBtn" title="الوضع الداكن / الفاتح"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 13a8 8 0 1 1-7.1-9.3A6.5 6.5 0 0 0 20 13z"/></svg></button>
+        <button class="icon-btn" id="focusBtn" title="وضع التركيز (إخفاء القائمة الجانبية)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M3 3l4 4M21 3l-4 4M3 21l4-4M21 21l-4-4"/></svg></button>
+        <button class="avatar avatar-btn" id="topAvatar" title="الإعدادات">ن</button>
+      </div>
+    </header>
+
+    <!-- Chat view -->
+    <section class="view active" id="chatView">
+      <div class="chat-find" id="chatFind" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+        <input id="chatFindInput" placeholder="ابحث في هذه المحادثة..." autocomplete="off">
+        <span id="chatFindCount">0/0</span>
+        <button id="chatFindPrev" title="السابق (Shift+Enter)">↑</button>
+        <button id="chatFindNext" title="التالي (Enter)">↓</button>
+        <button id="chatFindClose" title="إغلاق (Esc)">✕</button>
+      </div>
+      <div class="pinned-bar" id="pinnedBar" hidden></div>
+      <div class="scroll" id="scroll">
+        <div class="empty" id="emptyState">
+          <h1><span id="greetWord">مساء الخير</span><span class="greet-name" id="greetName"></span></h1>
+          <p class="greet-sub">كيف أقدر أساعدك اليوم؟</p>
+          <div id="composerSlotEmpty"></div>
+          <div class="quick-prompts" id="quickPrompts">
+            <span class="qp-label">جرّب:</span>
+            <button class="qp-chip" data-qp="explain">🧠 اشرح لي الذكاء الاصطناعي ببساطة</button>
+            <button class="qp-chip" data-qp="quiz">🎯 اختبرني في الفضاء</button>
+            <button class="qp-chip" data-qp="code">💻 اكتب آلة حاسبة كاملة</button>
+            <button class="qp-chip" data-qp="image">🖼️ صورة قطة فضائية</button>
+          </div>
+        </div>
+        <div class="thread" id="thread" hidden></div>
+      </div>
+      <div class="dock" id="dock">
+        <div id="composerSlotDock"></div>
+        <p class="disclaimer">قد يُنتج NEXA معلومات غير دقيقة. تحقق من الردود المهمة.</p>
+      </div>
+      <button class="scroll-bottom" id="scrollBottomBtn" hidden title="الانتقال لأسفل المحادثة"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M19 12l-7 7-7-7"/></svg></button>
+    </section>
+
+    <!-- Library view -->
+    <section class="view" id="libraryView">
+      <div class="scroll"><div class="library">
+        <h1>المكتبة</h1>
+        <p class="lib-sub">مشاريعك والصور التي أنشأتها مع NEXA — محفوظة على جهازك.</p>
+        <h2>مشاريعي</h2>
+        <form class="proj-form" id="projForm"><input id="projName" placeholder="اسم المشروع"><input id="projDesc" placeholder="وصف قصير"><button class="btn-dark" type="submit">إضافة</button></form>
+        <div class="proj-grid" id="projGrid"></div>
+        <h2>الصور المولّدة</h2>
+        <div class="img-grid" id="imgGrid"><p class="muted" id="imgEmpty">لا صور بعد — أنشئ أول صورة من المحادثة.</p></div>
+        <h2>إحصاءاتك</h2>
+        <div class="sys-grid" id="statsGrid"></div>
+      </div></div>
+    </section>
+
+    <!-- Search view -->
+    <section class="view" id="searchView">
+      <div class="scroll"><div class="library">
+        <h1>محرك البحث</h1>
+        <p class="lib-sub">بحث ويب حقيقي متعدد المصادر وقراءة محتوى أي رابط.</p>
+        <div class="row-inline"><input id="searchQ" placeholder="ابحث في الويب...   مثال: الذكاء الاصطناعي في الطب"><button class="btn-dark" id="searchBtn">بحث</button></div>
+        <div class="search-tabs" id="searchTabs">
+          <button class="stab on" data-src="all">الويب</button>
+          <button class="stab" data-src="google">Google</button>
+          <button class="stab" data-src="chrome">كروم</button>
+        </div>
+        <div class="search-meta"><a id="chromeLink" class="chrome-link" href="https://www.google.com" target="_blank" rel="noopener">فتح في Google Chrome ↗</a><span class="muted small" id="searchHint">بحث ويب متعدد المصادر</span></div>
+        <div class="row-inline" style="margin-top:10px"><input id="urlInput" dir="ltr" placeholder="https://example.com/article"><button class="btn-ghost" id="readUrlBtn">اقرأ الرابط</button></div>
+        <div class="panel" id="urlContent" hidden><div class="panel-head"><h3 id="urlTitle"></h3><a id="urlLink" class="muted small" target="_blank" rel="noopener">فتح الأصل</a></div><div id="urlText" class="tool-output"></div></div>
+        <div id="searchResults" style="margin-top:18px"></div>
+      </div></div>
+    </section>
+
+<!-- Studio view -->
+    <section class="view" id="studioView">
+      <div class="scroll studio-scroll">
+        <div class="love-home" id="studioHome">
+          <div class="love-inner">
+            <span class="love-pill"><b>NEXA Studio</b> من الفكرة إلى تطبيق يعمل</span>
+            <h1 class="love-title">ابنِ تطبيقك التالي <span class="love-grad">بالكلام</span></h1>
+            <p class="love-sub">صف ما تريده بالعربية، وسأخططه وأكتبه وأفحصه وأسلمك معاينة حية جاهزة.</p>
+            <div class="love-composer">
+              <textarea id="appDesc" rows="1" placeholder="مثال: ابنِ لي تطبيق طقس يعرض الحالة الحالية وتوقعات 5 أيام مع بحث عن أي مدينة..."></textarea>
+              <div class="love-bar">
+                <button class="icon-btn" id="plusTpl" title="القوالب والإعدادات">+</button>
+                <span class="love-mode">تطبيق ويب</span>
+                <span class="love-chip-active" id="tplName">صفحة هبوط</span>
+                <span class="comp-spacer"></span>
+                <button class="icon-btn" id="studioMic" title="إدخال صوتي"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v1a7 7 0 0 0 14 0v-1M12 18v4"/></svg></button>
+                <button class="send-btn" id="buildAppBtn" title="ابنِ الآن"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
+              </div>
+              <div class="tpl-pop" id="tplPop" hidden>
+                <label>اسم التطبيق</label><input id="appName" value="تطبيقي">
+                <label>اللون الأساسي</label><input id="appColor" type="color" value="#1c1c1c" class="color-input">
+                <label>نمط التصميم</label>
+                <select id="appStyle"><option value="clean">عصري نظيف</option><option value="luxury">داكن فاخر</option><option value="playful">ملون مرح</option><option value="corporate">مؤسسي رسمي</option><option value="minimal">بسيط جداً</option></select>
+                <label>نموذج التوليد (من نماذج جهازك)</label>
+                <select id="genModel">
+                  <option value="qwen3-coder:30b" selected>qwen3-coder:30b (Ollama - جهازك)</option>
+                  <option value="qwen2.5-coder:14b">qwen2.5-coder:14b</option>
+                  <option value="qwen2.5-coder:7b">qwen2.5-coder:7b</option>
+                  <option value="llama3:latest">llama3:latest</option>
+                  <option value="auto">تلقائي (الأسرع المناسب)</option>
+                </select>
+                <p class="muted small" id="genModelHint"></p>
+                <label>نوع المشروع (يحدد الملفات)</label>
+                <select id="projKind">
+                  <option value="auto">تلقائي من الوصف</option>
+                  <option value="web">ويب — ملف HTML واحد</option>
+                  <option value="web-multi">ويب — ملفات منفصلة</option>
+                  <option value="react">React</option>
+                  <option value="python">بايثون / Flask</option>
+                  <option value="node">Node / Express</option>
+                  <option value="sql">SQL</option>
+                  <option value="ts">TypeScript</option>
+                </select>
+                <label>استيراد كود كسياق (اختياري)</label>
+                <div class="row-inline"><button type="button" class="btn-ghost small" id="importCodeBtn">اختر ملف كود...</button><span class="muted small" id="importCodeName">لا ملف</span></div>
+                <input type="file" id="importCodeInput" accept=".html,.htm,.css,.js,.jsx,.ts,.tsx,.py,.json,.md,.sql,.txt,.php,.java,.kt,.dart,.xml,.yml,.yaml" hidden>
+                <label>القالب</label>
+                <div class="style-grid" id="tplGrid">
+                  <button class="style-btn on" data-tpl="landing">صفحة هبوط</button>
+                  <button class="style-btn" data-tpl="shop">متجر</button>
+                  <button class="style-btn" data-tpl="todo">قائمة مهام</button>
+                  <button class="style-btn" data-tpl="calc">آلة حاسبة</button>
+                  <button class="style-btn" data-tpl="gallery">معرض صور</button>
+                  <button class="style-btn" data-tpl="blog">مدونة</button>
+                  <button class="style-btn" data-tpl="islamic">إسلامي</button>
+                
+                  <button class="style-btn" data-tpl="finance"><span class="ico">💰</span>مدير مصاريف</button>
+                  <button class="style-btn" data-tpl="notes"><span class="ico">📝</span>ملاحظات</button>
+                  <button class="style-btn" data-tpl="game"><span class="ico">🎮</span>لعبة</button>
+                  <button class="style-btn" data-tpl="dashboard"><span class="ico">📊</span>لوحة معلومات</button>
+                  <button class="style-btn" data-tpl="booking"><span class="ico">📅</span>حجز مواعيد</button></div>
+                <label>طريقة البناء</label>
+                <div class="opt-list">
+                  <label class="check-row"><input type="checkbox" id="optFromZero" checked> توليد من الصفر بالذكاء الاصطناعي <span class="muted small">(أبطأ لكن مخصص بالكامل)</span></label>
+                </div>
+                <label>إضافات التطبيق</label>
+                <div class="opt-list">
+                  <label class="check-row"><input type="checkbox" id="optWebSearch"> بحث ويب داخل التطبيق <span class="muted small">(مجاني بلا مفتاح)</span></label>
+                  <label class="check-row"><input type="checkbox" id="optDarkMode" checked> زر الوضع الداكن داخل التطبيق</label>
+                  <label class="check-row"><input type="checkbox" id="optShareBtn" checked> زر مشاركة داخل التطبيق</label>
+                  <label class="check-row"><input type="checkbox" id="optAndroid"> دعم أندرويد <span class="muted small">(PWA + حزمة مشروع)</span></label>
+                  <label class="check-row"><input type="checkbox" id="optDb"> قاعدة بيانات سحابية</label>
+                  <div class="opt-sub" id="dbRow" hidden>
+                    <input id="dbUrl" dir="ltr" placeholder="https://xxxx.supabase.co">
+                    <input id="dbKey" dir="ltr" placeholder="anon key">
+                  </div>
+                  <label class="check-row"><input type="checkbox" id="optApiKey"> مفتاح API للتطبيق</label>
+                  <div class="opt-sub" id="appApiKeyRow" hidden>
+                    <input id="appApiName" dir="ltr" placeholder="اسم الخدمة (مثال: OpenWeather)">
+                    <input id="appApiVal" dir="ltr" placeholder="المفتاح">
+                  </div>
+                </div>
+                <p class="muted small">اكتب وصفاً وسيُختار القالب الأنسب تلقائياً.</p>
+              </div>
+            </div>
+            <div class="love-ideas" id="loveIdeas">
+              <button><span>🧭</span> لوحة تحكم لمتجر</button>
+              <button><span>🧠</span> مدرب اختبارات ذكي</button>
+              <button><span>🕌</span> تطبيق أذكار وتذكيرات</button>
+              <button><span>💼</span> صفحة هبوط لشركة</button>
+              <button><span>🎮</span> لعبة سريعة</button>
+              <button><span>📊</span> مدير مصاريف</button>
+            </div>
+            <button class="resume-chip" id="resumeLast" hidden>↺ استئناف آخر مشروع</button>
+            <div class="love-feats"><span>تخطيط تلقائي</span><span>كود حقيقي</span><span>فحص وإصلاح ذاتي</span><span>معاينة حية</span></div>
+          </div>
+        </div>
+
+        <div class="build-wrap" id="studioBuild" hidden>
+          <aside class="build-chat">
+            <div class="build-head">
+              <button class="icon-btn" id="backHomeStudio" title="العودة للبداية">→</button>
+              <span class="bh-brand"><span class="bh-dot"></span>NEXA Builder</span>
+              <span class="badge-q" id="previewBadge">الجودة: 100/100</span>
+            </div>
+            <div class="build-log" id="buildLog"></div>
+            <div class="build-composer">
+              <textarea id="refineInput" rows="1" placeholder="اطلب تعديلاً... مثال: اجعل اللون أزرق وأضف قسم أسعار"></textarea>
+              <div class="bc-bar">
+                <div class="bc-plus-wrap">
+                  <button class="icon-btn bc-plus" id="studioPlus" title="أوامر سريعة">+</button>
+                  <div class="bc-plus-menu" id="studioPlusMenu" hidden>
+                    <button data-q="أضف وضعاً داكناً مع زر تبديل واحفظ الاختيار">أضف الوضع الداكن</button>
+                    <button data-q="أضف بحثاً وفلترة فورية لكل البيانات">أضف بحث وفلترة</button>
+                    <button data-q="أضف تصدير البيانات إلى ملف CSV أو JSON">أضف تصدير البيانات</button>
+                    <button data-q="حسّن التصميم: ألوان متناسقة، مسافات مريحة، تجاوب كامل مع الجوال">حسّن التصميم</button>
+                  </div>
+                </div>
+                <span class="bc-hint">Enter للإرسال · Shift+Enter لسطر جديد</span>
+                <span class="comp-spacer"></span>
+                <button class="send-btn" id="refineBtn" title="نفّذ التعديل"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
+              </div>
+            </div>
+            <div class="build-actions"><button class="btn-ghost" id="copyLogBtn">نسخ السجل</button><button class="btn-ghost" id="newBuildBtn">تطبيق جديد +</button></div>
+            <div class="version-box"><span class="muted small">النسخ السابقة:</span><div id="versionList" class="version-list"><span class="muted small">لا نسخ بعد</span></div></div>
+            <p class="muted small" id="studioInfo"></p>
+          </aside>
+          <div class="build-preview">
+            <div class="preview-bar">
+              <div class="pv-group">
+                <div class="seg pv-seg" id="pvSeg"><button class="on" data-pv="preview">معاينة</button><button data-pv="code">الكود</button></div>
+                <div class="dev-seg"><button class="icon-btn on" data-dev="desktop" title="سطح المكتب"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg></button><button class="icon-btn" data-dev="tablet" title="تابلت"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M11 18h2"/></svg></button><button class="icon-btn" data-dev="mobile" title="جوال"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg></button></div>
+                <button class="icon-btn" id="previewRefresh" title="تحديث"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M21 12a9 9 0 1 1-2.6-6.3M21 3v6h-6"/></svg></button>
+                <button class="icon-btn" id="pvFullscreen" title="ملء الشاشة"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/></svg></button>
+              </div>
+              <div class="pv-center">
+                <span class="pv-title" id="buildTitle">تطبيقي</span>
+                <button class="icon-btn" id="shareAppBtn" title="فتح التطبيق في تبويب / مشاركة"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M14 3h7v7M21 3l-9 9"/><path d="M19 13v7a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h7"/></svg></button>
+              </div>
+              <div class="pv-group pv-end">
+                <button class="icon-btn" id="undoAppBtn" title="تراجع"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
+                <button class="icon-btn" id="dlAppBtn" title="تنزيل"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3v12M7 11l5 5 5-5M4 21h16"/></svg></button>
+                <button class="btn-ghost pv-save" id="saveAppBtn">حفظ</button>
+                <button class="btn-ghost pv-share" id="copyAppBtn" title="نسخ كود التطبيق لمشاركته">مشاركة</button>
+                <button class="btn-grad" id="upgradeBtn" title="تحسين التصميم تلقائياً بالذكاء الاصطناعي">ترقية</button>
+                <button class="btn-blue" id="publishBtn">نشر</button>
+                <button class="btn-ghost" id="applyCodeBtn" hidden>تطبيق التعديل</button>
+              </div>
+            </div>
+            <div class="file-bar" id="fileBar" hidden>
+              <div class="file-tabs" id="fileTabs"></div>
+              <div class="file-tools">
+                <input id="codeSearch" placeholder="بحث في الملف...">
+                <button class="file-act" id="formatCodeBtn" title="تنسيق الكود">تنسيق</button>
+                <button class="file-act" id="fileCopyBtn" title="نسخ الملف الحالي">نسخ</button>
+                <button class="file-act" id="fileDlBtn" title="تنزيل الملف الحالي">تنزيل</button>
+              </div>
+            </div>
+            <div class="preview-stage" id="previewStage">
+              <iframe id="appPreview" class="app-frame" sandbox="allow-scripts allow-same-origin"></iframe>
+              <button class="pv-float" id="pvFloatOpen" title="عرض الموقع في تبويب كامل"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="14" height="14"><path d="M14 3h7v7M21 3l-9 9"/><path d="M19 13v7a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h7"/></svg> عرض الموقع</button>
+              <div class="pv-term hide" id="pvTerm">
+                <div class="pv-term-head"><i></i><i></i><i></i><span>NEXA · بناء التطبيق</span></div>
+                <div class="pv-term-body" id="pvTermBody"><div class="pt-cmd">❯ nexa build<span class="pt-cursor">▊</span></div></div>
+              </div>
+            </div>
+            <textarea class="build-code" id="appCode" hidden spellcheck="false" title="يمكنك تحرير الكود هنا ثم الضغط على تطبيق التعديل"></textarea>
+          </div>
+        </div>
+      </div>
+    </section>
+    <!-- Learn view -->
+
+    <section class="view" id="learnView">
+      <div class="scroll"><div class="library">
+        <h1>التعليم والاختبارات</h1>
+        <p class="lib-sub">بطاقات مذاكرة، اختبارات، امتحانات، مؤقت تركيز وفيديو تعليمي — كلها على جهازك.</p>
+        <div class="learn-tabs" id="learnTabs">
+          <button class="stab on" data-ltab="tutor">المدرّس</button>
+          <button class="stab" data-ltab="cards">بطاقات تعليمية</button>
+          <button class="stab" data-ltab="quiz">اختبار</button>
+          <button class="stab" data-ltab="exam">امتحان رياضي</button>
+          <button class="stab" data-ltab="focus">مؤقت تركيز</button>
+          <button class="stab" data-ltab="video">فيديو تعليمي</button>
+        </div>
+
+        <div class="lpanel active" id="lpanel-tutor">
+          <div class="panel tutor-panel">
+            <div class="quiz-chat-head">
+              <span class="qc-title">🎓 المدرّس</span>
+              <span class="qc-badges" id="tutorBadges"></span>
+              <button class="btn-ghost small" id="tutorExport">تصدير</button>
+              <button class="btn-ghost small" id="tutorClear">مسح</button>
+            </div>
+            <div class="quiz-chat tutor-chat" id="tutorChat"></div>
+            <div class="qc-chips" id="tutorChips">
+              <button data-tc="اشرح: الخلية النباتية">اشرح</button>
+              <button data-tc="لخّص: ">لخّص</button>
+              <button data-tc="اختبار: الحرب العالمية الثانية">اختبار</button>
+              <button data-tc="بطاقات: أساسيات الفيزياء">بطاقات</button>
+              <button data-tc="خطة: مراجعة الرياضيات أسبوع">خطة</button>
+              <button data-tc="امتحان رياضي">امتحان</button>
+              <button data-tc="تركيز 25">تركيز 25</button>
+              <button data-tc="حل 12*(3+4)">حل مسألة</button>
+              <button data-tc="بسّط: الجاذبية">بسّط</button>
+            </div>
+            <div class="qc-input-row">
+              <textarea id="tutorInput" rows="1" placeholder="اسأل أي شيء تعليمي... مثال: اشرح لي الكسور، لخّص هذا النص، اعمل لي اختبار..."></textarea>
+              <button class="icon-btn" id="tutorMic" title="إدخال صوتي"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v1a7 7 0 0 0 14 0v-1M12 18v4"/></svg></button>
+              <button class="send-btn" id="tutorSend">↑</button>
+            </div>
+            <div class="muted small" id="tutorStatus"></div>
+          </div>
+        </div>
+
+        <div class="lpanel" id="lpanel-cards">
+          <div class="panel">
+            <div class="row-inline"><input id="cardFront" placeholder="السؤال / الوجه الأمامي"><input id="cardBack" placeholder="الجواب / الوجه الخلفي"><button class="btn-dark" id="addCardBtn">إضافة بطاقة</button></div>
+            <div class="panel-head" style="margin-top:18px"><h3>المراجعة</h3><span class="muted small" id="cardStats"></span></div>
+            <div class="flash-card" id="flashCard" hidden><div class="fc-face" id="fcFront"></div><div class="fc-face back" id="fcBack" hidden></div>
+              <div class="fc-actions"><button class="btn-ghost" id="fcFlip">اقلب البطاقة (Space)</button><button class="btn-dark" id="fcGood">أعرفها ✓ (1)</button><button class="btn-ghost" id="fcAgain">أعدها لاحقاً ↻ (2)</button></div>
+            </div>
+            <p class="muted small" id="noCards">لا بطاقات بعد — أضف أول بطاقة بالأعلى.</p>
+            <div class="deck-tools"><button class="btn-ghost small" id="shuffleCards">خلط المراجعة</button><button class="btn-ghost small" id="exportCards">تصدير البطاقات</button><button class="btn-ghost small" id="importCards">استيراد</button><input type="file" id="importCardsInput" accept=".json" hidden></div>
+            <div class="deck-list" id="deckList"></div>
+          </div>
+        </div>
+
+        <div class="lpanel" id="lpanel-quiz">
+          <div class="panel quiz-chat-panel">
+            <div class="quiz-chat-head">
+              <span class="qc-title">✦ مدرّب الاختبارات</span>
+              <span class="qc-badges" id="qcBadges"></span>
+              <button class="btn-ghost small" id="qcReset">جلسة جديدة</button>
+            </div>
+            <div class="quiz-chat" id="quizChat"></div>
+            <div class="qc-chips" id="qcChips">
+              <button data-qc="سهّل">سهّل</button>
+              <button data-qc="صعّب">صعّب</button>
+              <button data-qc="تلميح">تلميح</button>
+              <button data-qc="تخطّي">تخطّي</button>
+              <button data-qc="اشرح أكثر">اشرح أكثر</button>
+              <button data-qc="اختبار سريع">اختبار سريع</button>
+            </div>
+            <div class="qc-input-row">
+              <textarea id="quizChatInput" rows="1" placeholder="اكتب موضوع الاختبار أو إجابتك... مثال: ابدأ: الحرب العالمية الثانية"></textarea>
+              <button class="send-btn" id="quizChatSend">↑</button>
+            </div>
+            <div class="muted small" id="qcStatus"></div>
+          </div>
+        </div>
+
+        <div class="lpanel" id="lpanel-exam">
+          <div class="panel">
+            <div class="row-inline">
+              <select id="examLevel"><option value="easy">سهل</option><option value="mid" selected>متوسط</option><option value="hard">صعب</option></select>
+              <select id="examCount"><option>10</option><option>20</option><option>30</option><option selected>50</option><option>100</option></select>
+              <button class="btn-dark" id="genExamBtn">توليد الامتحان</button>
+              <button class="btn-ghost" id="printExamBtn">طباعة / PDF</button>
+            </div>
+            <div id="examArea" class="exam-area"></div>
+          </div>
+        </div>
+
+        <div class="lpanel" id="lpanel-focus">
+          <div class="panel focus-panel">
+            <h2 id="focusTime" dir="ltr">25:00</h2>
+            <p class="muted" id="focusState">جلسة مذاكرة مركزة</p>
+            <p class="focus-cycle" id="focusCycle">الجلسة: تركيز · الجولات المكتملة: 0</p>
+            <div class="row-btns" style="justify-content:center">
+              <button class="btn-dark" id="focusStart">تشغيل</button>
+              <button class="btn-ghost" id="focusPause">إيقاف مؤقت</button>
+              <button class="btn-ghost" id="focusReset">تصفير</button>
+            </div>
+            <input id="focusMin" type="number" value="25" min="1" max="120" class="focus-input">
+            <p class="muted small">جلسات منجزة اليوم: <b id="focusDone">0</b></p>
+            <div class="focus-history" id="focusHistory"></div>
+          </div>
+        </div>
+
+        <div class="lpanel" id="lpanel-video">
+          <div class="panel">
+            <label>موضوع الفيديو</label>
+            <input id="videoTopic" placeholder="مثال: دورة الماء في الطبيعة">
+            <div class="video-controls">
+              <select id="videoRatio"><option value="land" selected>عريض 16:9</option><option value="portrait">عمودي 9:16</option></select>
+              <select id="videoDuration"><option value="2800">سريع</option><option value="3600" selected>متوسط</option><option value="4600">هادئ</option></select>
+              <select id="videoVoiceSel"></select>
+              <label class="check-row"><input type="checkbox" id="videoVoice" checked> تعليق صوتي</label>
+              <label class="check-row"><input type="checkbox" id="videoMusic" checked> موسيقى</label>
+              <label class="check-row"><input type="checkbox" id="videoCaptions" checked> ترجمة نصية</label>
+              <label class="check-row"><input type="checkbox" id="videoWatermark" checked> علامة NEXA</label>
+              <label class="check-row"><input type="checkbox" id="videoAiScenes"> صور مشاهد بالذكاء الاصطناعي (محلي)</label>
+              <label class="check-row"><input type="checkbox" id="videoAutoDl"> تنزيل تلقائي</label>
+            </div>
+            <div class="row-btns">
+              <button class="btn-dark" id="genVideoBtn">توليد وتسجيل فيديو</button>
+              <button class="btn-ghost" id="videoStop" hidden>إيقاف التسجيل</button>
+              <button class="btn-ghost" id="videoExportScript">تصدير السيناريو</button>
+              <a class="btn-ghost" id="videoDl" hidden download="nexa-video.webm">تنزيل الفيديو</a>
+            </div>
+            <canvas id="videoCanvas" width="960" height="540" class="video-canvas"></canvas>
+            <p class="muted small" id="videoStatus">يُسجَّل محلياً إلى WebM — دون مفتاح أو خدمة خارجية.</p>
+            <div class="video-storyboard" id="videoStoryboard"></div>
+          </div>
+        </div>
+      </div></div>
+    </section>
+
+
+  </main>
+</div>
+
+<!-- ===== Composer (يُحرَّك بين الشاشة الفارغة وأسفل المحادثة) ===== -->
+<div class="composer" id="composer">
+  <div class="quote-bar" id="quoteBar" hidden><span class="quote-ic">↩</span><div class="quote-txt" id="quoteTxt"></div><button id="quoteCancel" title="إلغاء الاقتباس">✕</button></div>
+  <div class="comp-input-row">
+    <textarea id="input" rows="1" placeholder="اسأل NEXA أي شيء... أو اكتب / للأوامر"></textarea>
+    <div class="slash-menu" id="slashMenu" hidden></div>
+  </div>
+  <div class="comp-hintrow"><span class="draft-hint" id="draftHint" hidden>💾 مسودة محفوظة</span></div>
+  <div class="img-ratio-row" id="imgRatioRow" hidden><span class="ratio-label">أبعاد الصورة:</span><button class="pill on" data-ratio="wide">عريض 16:9</button><button class="pill" data-ratio="square">مربع 1:1</button><button class="pill" data-ratio="portrait">عمودي 4:5</button><button class="pill" data-ratio="story">ستوري 9:16</button></div>
+  <div class="attach-chips" id="attachChips"></div>
+  <div class="comp-bar">
+    <div class="plus-wrap">
+      <button class="cbtn" id="plusBtn" title="إرفاق ملف أو أداة (صورة · كود · تحليل)" aria-label="إضافة أدوات"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg></button>
+      <button class="cbtn" id="tplBtn" title="قوالبي — احفظ أي رسالة وأعد استخدامها" aria-label="قوالبي"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M6 3h12v18l-6-4-6 4z"/></svg></button>
+      <div class="plus-menu tpl-menu" id="tplMenu"></div>
+      <div class="plus-menu" id="plusMenu">
+        <button data-tool="attach"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M21 12.5l-8.5 8.5a5.5 5.5 0 0 1-7.8-7.8L13 4.9a3.7 3.7 0 0 1 5.2 5.2l-8.2 8.2a1.8 1.8 0 0 1-2.6-2.6l7.5-7.5"/></svg> إرفاق ملف (نص · PDF · DOCX · صورة)</button>
+        <button data-tool="image"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="M21 15l-5-5L5 21"/></svg> إنشاء صورة</button>
+        <button data-tool="code"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M8 6l-6 6 6 6M16 6l6 6-6 6"/></svg> كتابة كود</button>
+        <button data-tool="analyze"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9l-6-6z"/><path d="M8 13h8M8 17h5"/></svg> تلخيص / تحليل نص</button>
+      </div>
+    </div>
+    <div class="mode-pills" id="modePills" role="group" aria-label="وضع الكتابة">
+      <button class="pill" data-mode="image" title="إنشاء صورة محلياً على جهازك"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="M21 15l-5-5L5 21"/></svg> صورة</button>
+      <button class="pill" data-mode="code" title="كتابة كود وتشغيله ومعاينته"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M8 6l-6 6 6 6M16 6l6 6-6 6"/></svg> كود</button>
+      <button class="pill" data-mode="analyze" title="تلخيص نص أو تحليله"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 6h16M4 12h16M4 18h10"/></svg> تحليل</button>
+      <button class="pill mission-pill" data-mode="mission" title="مهمة: وكيل حقيقي يتحكم بجهازك — ينفّذ أوامر، ينشئ تطبيقات وملفات، يشغّلها ويتحقق منها بدقة"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M13 2L4 14h6l-1 8 11-14h-6l1-6z"/></svg> مهمة</button>
+    </div>
+    <span class="comp-spacer"></span>
+    <div class="opts-wrap">
+      <button class="cbtn opts-btn" id="optsBtn" title="خيارات الذكاء: التفكير العميق · البحث · التحكم بالموقع · الأسلوب · اللغة" aria-label="خيارات الذكاء" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg>
+        <span class="opts-badge"></span>
+      </button>
+      <div class="opts-pop" id="optsPop" hidden>
+        <div class="opts-head"><span>خيارات الذكاء</span><small>تُطبَّق على ردودك القادمة</small></div>
+        <div class="opt-row">
+          <span class="opt-txt"><b>🧠 تفكير عميق</b><small>يعرض خطوات الاستدلال قبل الإجابة</small></span>
+          <button class="switch" id="thinkPill" role="switch" aria-checked="false" title="عرض خطوات التفكير قبل الإجابة"></button>
+        </div>
+        <div class="opt-row">
+          <span class="opt-txt"><b>🌐 بحث معمق</b><small>بحث ويب حقيقي وإجابة موسعة بالمصادر</small></span>
+          <button class="switch" id="deepPill" role="switch" aria-checked="false" title="إجابة موسعة بتحليل أعمق"></button>
+        </div>
+        <div class="opt-row">
+          <span class="opt-txt"><b>🤖 تحكّم بالموقع</b><small>ينفّذ الإجراءات في الواجهة نيابةً عنك</small></span>
+          <button class="switch on" id="agentPill" role="switch" aria-checked="true" title="دع NEXA ينفّذ الإجراءات على الموقع نيابةً عنك: فتح الأقسام، تجهيز الأدوات، توليد الصور..."></button>
+        </div>
+        <div class="opt-grid">
+          <label>أسلوب الرد<select class="mini-select" id="replyTone" title="أسلوب الرد"><option value="">عادي</option><option value="مختصر جداً">مختصر</option><option value="مفصّل مع أمثلة">مفصّل</option><option value="رسمي مهني">رسمي</option><option value="ودّي ومرح">ودّي</option><option value="تعليمي خطوة بخطوة">تعليمي</option></select></label>
+          <label>لغة الرد<select class="mini-select" id="replyLang" title="لغة الرد"><option value="ar">عربي</option><option value="eg">مصري</option><option value="en">English</option></select></label>
+        </div>
+        <div class="opt-ctx"><span class="ctx-meter" id="ctxMeter"></span><span class="char-count" id="charCount"></span></div>
+      </div>
+    </div>
+    <button class="cbtn" id="micBtn" title="إدخال صوتي" aria-label="إدخال صوتي"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v1a7 7 0 0 0 14 0v-1M12 18v4"/></svg></button>
+    <button class="send-btn stop-btn" id="stopBtn" title="إيقاف التوليد" hidden><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg></button>
+    <button class="send-btn" id="sendBtn" disabled title="إرسال" aria-label="إرسال"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
+  </div>
+  <input type="file" id="fileInput" accept=".txt,.md,.js,.py,.html,.css,.json,.csv,.docx,.pdf,image/*" hidden>
+</div>
+
+<!-- ===== Settings modal ===== -->
+<div class="modal" id="settingsModal"><div class="modal-box">
+  <div class="modal-head"><h3>الإعدادات</h3><button class="icon-btn" data-close><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 6L6 18M6 6l12 12"/></svg></button></div>
+  <label>الاسم الظاهر</label><input id="setName" placeholder="اسمك">
+  <label>المظهر</label>
+  <div class="segmented" id="themeSeg"><button data-theme-val="light" class="on">فاتح</button><button data-theme-val="dark">داكن</button><button data-theme-val="auto">تلقائي</button></div>
+  <hr>
+  <h4>ربط نموذج حقيقي <span class="muted">(اختياري)</span></h4>
+  <p class="muted small">أضف مفتاح API لاستخدام نموذج عبر الإنترنت. بدونه يعمل مساعد NEXA المحلي تلقائياً.</p>
+  <label>المزود</label><select id="apiProvider"><option value="llm7">LLM7 — سحابي دون مفتاح (حصة مجانية)</option><option value="gemini">Google Gemini — مجاني بمفتاح</option><option value="openrouter">OpenRouter — نماذج مجانية بمفتاح</option><option value="groq">Groq — مجاني فائق السرعة بمفتاح</option><option value="nvidia">NVIDIA NIM — مجاني بمفتاح</option><option value="openai">OpenAI — مدفوع بمفتاح</option><option value="local">خادم محلي — Ollama / LM Studio</option><option value="webllm">داخل المتصفح — WebGPU</option></select>
+
+  <div id="localRow" style="display:none">
+    <label>خادم النماذج المحلي على جهازك</label>
+    <div class="preset-row">
+      <button type="button" class="preset-btn" data-preset-url="http://localhost:11434">Ollama · 11434</button>
+      <button type="button" class="preset-btn" data-preset-url="http://localhost:1234">LM Studio · 1234</button>
+      <button type="button" class="preset-btn" data-preset-url="http://localhost:8080">llama.cpp · 8080</button>
+    </div>
+    <input id="localEndpoint" dir="ltr" placeholder="http://localhost:11434" value="http://localhost:11434">
+    <button type="button" class="btn-ghost w100" id="testLocalBtn" style="margin-top:10px">اختبار الاتصال وجلب النماذج المحلية</button>
+  </div>
+
+  <div id="webllmRow" style="display:none">
+    <label>نموذج يعمل داخل متصفحك (WebGPU)</label>
+    <select id="webllmModel">
+      <option value="Qwen2.5-0.5B-Instruct-q4f16_1">Qwen2.5-0.5B — خفيف ~350MB</option>
+      <option value="Qwen2.5-1.5B-Instruct-q4f16_1">Qwen2.5-1.5B — متوازن ~1GB</option>
+      <option value="Qwen2.5-3B-Instruct-q4f16_1">Qwen2.5-3B — قوي ~2GB</option>
+      <option value="Llama-3.2-1B-Instruct-q4f16_1">Llama-3.2-1B — ~800MB</option>
+    </select>
+    <button type="button" class="btn-ghost w100" id="loadWebllmBtn" style="margin-top:10px">تحميل النموذج على الجهاز الآن</button>
+    <p class="muted small">يعمل بالكامل على جهازك دون إنترنت بعد أول تحميل — يُحفظ في ذاكرة المتصفح. يتطلب Chrome/Edge وبطاقة رسوميات حديثة.</p>
+  </div>
+
+  <div id="apiKeyRow"><label>مفتاح API</label><input type="password" id="apiKey" placeholder="الصق مفتاحك هنا...">
+    <div class="key-help"><span>احصل على مفتاح مجاني رسمي:</span>
+      <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Gemini</a>
+      <a href="https://openrouter.ai/keys" target="_blank" rel="noopener">OpenRouter</a>
+      <a href="https://console.groq.com/keys" target="_blank" rel="noopener">Groq</a>
+      <button type="button" class="btn-ghost small" id="testKeyBtn">اختبار المفتاح</button>
+    </div>
+    <p class="muted small">بصراحة: لا يوجد نموذج سحابي مجاني بلا حدود وبلا مفتاح — الخطط المجانية لها حدود يومية سخية يحددها المزوّد، وتتطلب مفتاحاً مجانياً. الاستخدام اللامحدود فعلياً متاح بالنموذج المحلي على جهازك (Ollama أو نموذج المتصفح).</p>
+  </div>
+  <div id="apiModelRow"><label>النموذج</label><input id="apiModel" list="localModelsList" value="gpt-4o-mini" dir="ltr"><datalist id="localModelsList"></datalist></div>
+  <hr>
+  <h4>بحث جوجل الرسمي <span class="muted">(اختياري)</span></h4>
+  <p class="muted small">مفتاح Google Custom Search API + معرف محرك البحث (CX) — مجاني 100 بحث يومياً من Google، ويُحفظ على جهازك فقط.</p>
+  <input id="googleKey" dir="ltr" placeholder="Google API key">
+  <input id="googleCx" dir="ltr" placeholder="Search engine ID (CX)" style="margin-top:8px">
+  <p class="muted small" id="googleKeyStatus">لم يُضبط مفتاح جوجل بعد.</p>
+  <hr>
+  <h4>مفاتيح API <span class="muted">(كل الأنواع)</span></h4>
+  <p class="muted small">الصق أي مفتاح وسيُكتشف نوعه تلقائياً من صيغته. يُحفظ على جهازك فقط ولا يُرسل لأي مكان.</p>
+  <input id="keyInput" dir="ltr" placeholder="sk-... / AIza... / gsk_... / hf_... / أي مفتاح">
+  <p class="muted small" id="keyNameHint">اكتب أو الصق المفتاح ليظهر نوعه تلقائياً.</p>
+  <div class="row-btns"><button class="btn-ghost" id="keyAddBtn" type="button">إضافة المفتاح</button><button class="btn-ghost" id="keyUseBtn" type="button" hidden>استخدامه للنموذج الحالي</button></div>
+  <div id="keyList" class="key-list"></div>
+  <p class="muted small" id="apiStatus">الحالة: الوضع المحلي مفعّل</p>
+  <details class="instruct"><summary>كيف أشغّل نموذجاً محلياً على جهازي؟</summary>
+    <ol>
+      <li>ثبّت <b>Ollama</b> من ollama.com ثم حمّل نموذجاً:</li>
+    </ol>
+    <pre dir="ltr">ollama pull llama3.2
+ollama pull qwen2.5:3b</pre>
+    <ol start="2">
+      <li>اسمح للمتصفح بالاتصال بالخادم ثم شغّله:</li>
+    </ol>
+    <pre dir="ltr">OLLAMA_ORIGINS="*" ollama serve
+# Windows: set OLLAMA_ORIGINS=*</pre>
+    <ol start="3">
+      <li>اضغط «اختبار الاتصال» أعلاه واختر نموذجك من القائمة.</li>
+      <li>في <b>LM Studio</b>: فعّل تبويب Developer ← Start Server بعد تحميل نموذج.</li>
+    </ol>
+  </details>
+  <hr>
+  <h4>الذاكرة والتفاعل</h4>
+  <p class="muted small" id="memoryInfo">لا ذاكرة محفوظة بعد.</p>
+  <label class="check-row"><input type="checkbox" id="autoSpeakChk"> قراءة الردود صوتياً تلقائياً عند وصولها</label>
+  <label>سرعة القراءة الصوتية: <b id="ttsRateVal">1</b>×</label>
+  <input type="range" id="ttsRate" min="0.5" max="2" step="0.1" value="1">
+  <button class="btn-ghost danger" id="clearMemoryBtn" type="button">مسح الذاكرة المحفوظة</button>
+  <hr>
+  <h4>المزامنة السحابية <span class="muted">(اختياري)</span></h4>
+  <p class="muted small">زامن بياناتك بين الأجهزة عبر Supabase. أنشئ جدولاً باسم <code class="inline">nexa_sync</code>:<br><span dir="ltr" style="font-family:monospace;font-size:11.5px">create table nexa_sync (id int primary key, updated_at timestamptz, payload jsonb);</span></p>
+  <input id="syncUrl" dir="ltr" placeholder="https://xxxx.supabase.co">
+  <input id="syncKey" dir="ltr" placeholder="anon key" style="margin-top:8px">
+  <div class="row-btns"><button class="btn-dark" id="syncUp" type="button">رفع نسخة</button><button class="btn-ghost" id="syncDown" type="button">تنزيل واستعادة</button></div>
+  <hr>
+  <h4>الإضافات</h4>
+  <p class="muted small">استورد ملف JSON بصيغة <span dir="ltr">{"tools":[{"name":"...","prompt":"..."}]}</span> فتظهر الأدوات في لوحة الأوامر (Ctrl+K).</p>
+  <button class="btn-ghost" id="extImport" type="button">استيراد إضافات</button>
+  <input type="file" id="extInput" accept=".json" hidden>
+  <p class="muted small" id="extCount"></p>
+  <div class="modal-actions"><button class="btn-ghost danger" id="clearDataBtn">مسح كل البيانات</button><button class="btn-dark" id="saveSettingsBtn">حفظ</button></div>
+</div></div>
+
+<!-- ===== Command palette ===== -->
+<div class="modal" id="palette"><div class="modal-box palette-box">
+  <label class="side-search palette-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg><input id="paletteInput" placeholder="ابحث عن محادثة أو إجراء..."></label>
+  <div id="paletteList"></div>
+</div></div>
+
+<div class="drop-overlay" id="dropOverlay"><div class="drop-box"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 20h16"/></svg><strong>أفلت الملفات هنا</strong><small>صور أو ملفات نصية — ستُضاف إلى رسالتك</small></div></div>
+<!-- PIN lock -->
+<div class="modal" id="pinLock"><div class="modal-box pin-box">
+  <div class="modal-head"><h3>المنصة مقفلة</h3></div>
+  <p class="muted small">أدخل رمز PIN لفتح NEXA.</p>
+  <input id="pinUnlock" type="password" inputmode="numeric" placeholder="PIN">
+  <div class="modal-actions"><span></span><button class="btn-dark" id="pinUnlockBtn">فتح</button></div>
+  <p class="muted small" id="pinError"></p>
+</div></div>
+
+<!-- share conversation -->
+<div class="modal" id="shareModal"><div class="modal-box">
+  <div class="modal-head"><h3>مشاركة المحادثة</h3><button class="icon-btn" data-close><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 6L6 18M6 6l12 12"/></svg></button></div>
+  <p class="muted small">رابط عرض-فقط يحمل المحادثة داخله — بلا خادم ولا حساب.</p>
+  <input id="shareLinkOut" dir="ltr" readonly placeholder="https://...">
+  <div class="modal-actions"><span></span><button class="btn-dark" id="shareCopyBtn">نسخ الرابط</button></div>
+</div></div>
+
+<!-- read-only shared conversation -->
+<div class="modal" id="sharedModal"><div class="modal-box" style="width:min(720px,96vw)">
+  <div class="modal-head"><h3 id="sharedTitle">محادثة مشتركة</h3><button class="icon-btn" data-close><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 6L6 18M6 6l12 12"/></svg></button></div>
+  <div id="sharedBody" class="shared-body"></div>
+</div></div>
+
+<!-- model comparison -->
+<div class="modal" id="cmpModal"><div class="modal-box cmp-box">
+  <div class="modal-head"><h3>مقارنة نماذج</h3><button class="icon-btn" data-close><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 6L6 18M6 6l12 12"/></svg></button></div>
+  <div class="row-inline"><input id="cmpPrompt" placeholder="اكتب سؤالاً واحداً لمقارنة إجابتين..."><button class="btn-dark" id="cmpRun">قارن</button></div>
+  <div class="row-inline" style="margin-top:8px"><select id="cmpA"></select><select id="cmpB"></select></div>
+  <div class="cmp-grid"><div class="panel"><h4 id="cmpAName">النموذج A</h4><div id="cmpAOut" class="cmp-out"></div></div><div class="panel"><h4 id="cmpBName">النموذج B</h4><div id="cmpBOut" class="cmp-out"></div></div></div>
+</div></div>
+
+<!-- mobile bottom navigation -->
+<nav class="mobile-nav" id="mobileNav">
+  <button data-mnav="chat" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 12a8 8 0 0 1-8 8H4l2.3-2.9A8 8 0 1 1 21 12z"/></svg>محادثة</button>
+  <button data-mnav="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>بحث</button>
+  <button data-mnav="studio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg>الاستوديو</button>
+  <button data-mnav="learn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 7l10-4 10 4-10 4L2 7z"/><path d="M6 9.5V15c0 1.7 2.7 3 6 3s6-1.3 6-3V9.5"/></svg>تعلّم</button>
+</nav>
+
+<!-- image lightbox -->
+<div class="modal" id="imgModal"><div class="img-modal-box">
+  <img id="imgModalImg" alt="">
+  <div class="img-modal-actions"><span id="imgModalCap" class="muted small"></span><a class="btn-dark" id="imgModalDl" download="nexa-image.png">تنزيل</a><button class="btn-ghost" data-close>إغلاق</button></div>
+</div></div>
+
+<div class="code-drawer" id="codeDrawer" hidden>
+  <div class="cd-head">
+    <span class="cd-dot"></span>
+    <b id="cdTitle">code</b>
+    <span class="cd-lang" id="cdLang"></span>
+    <span class="comp-spacer"></span>
+    <button class="cd-btn" id="cdRun">▶ تشغيل</button>
+    <button class="cd-btn" id="cdCopy">نسخ</button>
+    <button class="cd-btn" id="cdStudio">فتح في الاستوديو</button>
+    <button class="cd-x" id="cdClose" title="إغلاق">✕</button>
+  </div>
+  <div class="cd-body">
+    <pre class="cd-code" id="cdCode" dir="ltr"></pre>
+    <div class="cd-out-wrap">
+      <div class="cd-out-head">
+        <span class="cd-out-title">المعاينة الحية</span>
+        <span class="cd-sizes" id="cdSizes">
+          <button data-cdsize="phone" title="هاتف 390px">📱 هاتف</button>
+          <button data-cdsize="tablet" title="جهاز لوحي 768px">💻 لوحي</button>
+          <button data-cdsize="full" class="on" title="بعرض كامل">🖥 كامل</button>
+        </span>
+        <span class="comp-spacer"></span>
+        <button class="cd-btn" id="cdReload" title="إعادة تشغيل الكود">↻ إعادة</button>
+        <button class="cd-btn" id="cdTab" title="فتح المعاينة في تبويب جديد">↗ تبويب</button>
+        <button class="cd-btn" id="cdDl" title="تنزيل المعاينة كملف HTML">⬇ HTML</button>
+      </div>
+      <div class="cd-stage" id="cdStage"><iframe id="cdFrame" class="cd-frame" sandbox="allow-scripts allow-modals allow-forms allow-popups allow-same-origin"></iframe></div>
+      <div class="cd-console">
+        <div class="cd-con-head"><span>🖥 كونسول الإخراج</span><span id="cdConCount" class="cd-con-count">0</span><span class="comp-spacer"></span><button class="cd-btn" id="cdClearLog">مسح</button></div>
+        <div class="cd-con-body" id="cdConsole"></div>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+<script src="app.js"></script>
+</body>
+</html>

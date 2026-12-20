@@ -1,0 +1,14 @@
+{
+  "name": "NEXA AI — منصة الذكاء الاصطناعي",
+  "short_name": "NEXA",
+  "description": "محادثة ذكية، استوديو تطبيقات، تعليم، تحكم بالكمبيوتر، نماذج محلية وأدوات",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#1c1c1c",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

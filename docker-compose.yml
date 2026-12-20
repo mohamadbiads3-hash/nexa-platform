@@ -1,0 +1,34 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: nexa
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-nexa_change_me}
+      POSTGRES_DB: nexa
+    ports:
+      - "127.0.0.1:5544:5432"
+    volumes:
+      - nexa_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nexa -d nexa"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://nexa:${POSTGRES_PASSWORD:-nexa_change_me}@db:5432/nexa
+      HOST: 0.0.0.0
+      PORT: 8000
+    ports:
+      - "8000:8000"
+    volumes:
+      - nexa_projects:/root/NEXA-Projects
+volumes:
+  nexa_pg:
+  nexa_projects:

@@ -1,0 +1,6 @@
+node_modules
+.nexa
+.shots
+.env
+*.bak
+_bk_*

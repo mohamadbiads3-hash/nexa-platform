@@ -1,0 +1,8 @@
+node_modules
+.nexa
+.shots
+.env
+*.bak
+_bk_*
+commands.log
+NEXA-Browser

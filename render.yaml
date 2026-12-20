@@ -1,0 +1,22 @@
+# نشر المنصة على Render بضغطة (Blueprint) — يجهّز الخادم وقاعدة PostgreSQL تلقائياً
+services:
+  - type: web
+    name: nexa-platform
+    runtime: docker
+    plan: free
+    healthCheckPath: /
+    autoDeploy: true
+    envVars:
+      - key: NEXA_PASSWORD
+        generateValue: true
+      - key: NEXA_BRIDGE_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        fromDatabase:
+          name: nexa-db
+          property: connectionString
+databases:
+  - name: nexa-db
+    plan: free
+    databaseName: nexa
+    user: nexa
