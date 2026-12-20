@@ -453,6 +453,11 @@ async function cloudReply(text,attachImgs,hist,sys,prov,onToken){
     if(key)hdr.Authorization='Bearer '+key;
     if(prov==='nvidia'&&localBridge){ if(key)hdr['x-nv-key']=key; try{ const tk=await getToken(); if(tk)hdr['x-aios-token']=tk; }catch(e){} }
     const r=await fetch(url,{method:'POST',headers:hdr,body:JSON.stringify({model:modelName,messages:[{role:'system',content:sys},...hist,{role:'user',content}],max_tokens:65535,...(prov==='nvidia'?{reasoning_effort:'high',chat_template_kwargs:{enable_thinking:true}}:{}),...(onToken?{stream:true}:{})})});
+    if(r.status===429){
+      let j=null;try{ j=await r.json(); }catch(e){}
+      if(j&&j.upgrade){ try{ toast(j.error||'نفدت الأرصدة اليومية'); openPlans(); }catch(e){} }
+      return null;
+    }
     if(onToken&&r.ok&&r.body)return await streamSSE(r,onToken);
     const j=await r.json(); return j.choices?.[0]?.message?.content||j.choices?.[0]?.message?.reasoning_content||null;
   }catch(e){return null}
@@ -2165,6 +2170,7 @@ function paletteItems(q){
       try{ const r=await pcFetch('/api/pc',{method:'POST',body:JSON.stringify({op:'env'})}); toast(r.ok?('الجسر يعمل ✓ · مساحة العمل: '+r.workspace):'الجسر لم يستجب'); }
       catch(e){ toast('الجسر غير متاح: '+String(e.message||e).slice(0,80)); }
     }},
+    {label:'الاشتراكات والأرصدة',icon:IC.chat,fn:openPlans},
     {label:'الإعدادات',icon:IC.chat,fn:openSettings}];
   const qq=String(q||'').toLowerCase();
   const found=chats.filter(c=>!q||c.title.toLowerCase().includes(qq)||(c.messages||[]).some(m=>String(m.text||'').toLowerCase().includes(qq)))
@@ -6933,6 +6939,8 @@ function missionResumeBlock(chat,text){
   return '';
 }
 async function runMission(chat,text,askText,tStart,attachImgs){
+  const maxR=isPremiumUser()?40:MISSION_MAX_ROUNDS;
+  const maxA=isPremiumUser()?10:MISSION_MAX_ACTS;
   const card=document.createElement('div');card.className='mission-card';thread.appendChild(card);scrollDown();
   bumpStat('missions');
   const modelLbl=(($('#modelLabel')&&$('#modelLabel').textContent)||localStorage.getItem('nexa2_modelLabel')||'NEXA').trim();
@@ -6965,10 +6973,10 @@ async function runMission(chat,text,askText,tStart,attachImgs){
   let finalText='',pendingAttach=(attachImgs&&attachImgs.length)?attachImgs:null,blocked=null,lastSig='',repeatN=0,lastHadFail=false,narrN=0,badN=0,parseFail=false;
   let builtFiles=0,verified=false,gateN=0;
   const INTENT_RE=/^(سأ|سوف|ساقوم|سأقوم|الآن|الان|دعني|دعنا|أولاً|اولا|خطتي|سأبدأ|سابدأ|سأنتقل|i will|i'll|let me|next\b|now i|plan\b|step \d)/i;
-  while(round<MISSION_MAX_ROUNDS){
+  while(round<maxR){
     if(stopFlag)break;
     round++; mission.round=round;
-    const thinkStep={think:'🧠 النموذج يفكّر في الجولة '+round+' من '+MISSION_MAX_ROUNDS+'...'};
+    const thinkStep={think:'🧠 النموذج يفكّر في الجولة '+round+' من '+maxR+'...'};
     mission.steps.push(thinkStep);renderMissionCard(card,mission);scrollDown();
     let raw=null;
     const hadAttach=!!(pendingAttach&&pendingAttach.length);
@@ -7014,13 +7022,13 @@ async function runMission(chat,text,askText,tStart,attachImgs){
       if(!doneAct){
         const looksIntent=!!textPart&&INTENT_RE.test(textPart);
         const empty=!textPart&&!parsed.text;
-        if((looksIntent||empty)&&narrN<2&&round<MISSION_MAX_ROUNDS-1){
+        if((looksIntent||empty)&&narrN<2&&round<maxR-1){
           narrN++;
           mission.steps.push({note:'⏳ النموذج يخطط — أطالبه بالتنفيذ الفعلي الآن'});
-          convo.push({role:'user',content:'لم تُرسل أي أداة ولم تُنهِ المهمة. لا تكتفِ بالوصف أو الوعود: نفّذ الآن عبر وسوم [[DO:...]] أو كتل [[FILE:...]] (حتى '+MISSION_MAX_ACTS+' في الرد)، وإن كانت المهمة انتهت فعلاً فاكتب الإجابة النهائية الكاملة بدون أي وسم.'});
+          convo.push({role:'user',content:'لم تُرسل أي أداة ولم تُنهِ المهمة. لا تكتفِ بالوصف أو الوعود: نفّذ الآن عبر وسوم [[DO:...]] أو كتل [[FILE:...]] (حتى '+maxA+' في الرد)، وإن كانت المهمة انتهت فعلاً فاكتب الإجابة النهائية الكاملة بدون أي وسم.'});
           renderMissionCard(card,mission);scrollDown();continue;
         }
-        if(builtFiles>0&&!verified&&gateN<2&&round<MISSION_MAX_ROUNDS-1){
+        if(builtFiles>0&&!verified&&gateN<2&&round<maxR-1){
           gateN++;
           mission.steps.push({note:'🔎 بوابة التحقق: بُنيت ملفات التطبيق لكن لم يُختبر بعد — أُعيده للتحقق الإلزامي'});
           convo.push({role:'user',content:'⛔ لا يمكنك إنهاء المهمة الآن: أنشأت ملفات تطبيق ولم تختبرها. نفّذ التحقق الإلزامي أولاً: افتح التطبيق عبر معاينة HTTP في متصفح الوكيل [[DO:{"tool":"web","action":"open","url":"http://localhost:8000/preview/<اسم المجلد>/index.html"}]] ثم [[DO:{"tool":"web","action":"appaudit"}]] ثم [[DO:{"tool":"web","action":"test","steps":[{"action":"...","expect":"..."}]}]] لسيناريو الاستخدام الأساسي، وأصلح كل خطأ يظهر ثم أعد التدقيق. لا تسلّم قبل أن ينجح التحقق.'});
@@ -7031,7 +7039,7 @@ async function runMission(chat,text,askText,tStart,attachImgs){
       break;
     }
     narrN=0;badN=0;
-    acts=acts.slice(0,MISSION_MAX_ACTS);
+    acts=acts.slice(0,maxA);
     const sig=JSON.stringify(acts).slice(0,600);
     if(lastHadFail&&sig===lastSig)repeatN++; else repeatN=0;
     lastSig=sig;
@@ -7072,7 +7080,7 @@ async function runMission(chat,text,askText,tStart,attachImgs){
     if(blocked){ mission.status='blocked'; break; }
     if(stopFlag)break;
     const guard=repeatN>=1?'\n⚠️ تنبيه: كررت نفس الخطوات الفاشلة أكثر من مرة. غيّر الأسلوب جذرياً الآن (إحداثيات أخرى، أمر مختلف، أداة بديلة) أو توقف واشرح المشكلة.':'';
-    convo.push({role:'user',content:results.join('\n\n')+'\n\n(هذه الجولة '+round+' من '+MISSION_MAX_ROUNDS+'). تابع المهمة: إن بقي عمل فأضف وسوم [[DO:...]] للخطوة التالية (حتى '+MISSION_MAX_ACTS+' وسوم)، وإن انتهت المهمة فاكتب الإجابة النهائية للمستخدم بالعربية فقط دون أي وسم.'+guard});
+    convo.push({role:'user',content:results.join('\n\n')+'\n\n(هذه الجولة '+round+' من '+maxR+'). تابع المهمة: إن بقي عمل فأضف وسوم [[DO:...]] للخطوة التالية (حتى '+maxA+' وسوم)، وإن انتهت المهمة فاكتب الإجابة النهائية للمستخدم بالعربية فقط دون أي وسم.'+guard});
     savedRound();
   }
   if(blocked){
@@ -7087,7 +7095,7 @@ async function runMission(chat,text,askText,tStart,attachImgs){
     if(!finalText)finalText='⚠️ تعذّر إكمال المهمة.';
   } else if(!finalText){
     mission.status='max';
-    finalText='⏱️ وصل الوكيل إلى الحد الأقصى للجولات ('+MISSION_MAX_ROUNDS+' جولة) دون إعلان الانتهاء. راجع سجل الخطوات أعلاه — اكتب **«أكمل»** في وضع المهمة لمتابعة ما تبقّى.';
+    finalText='⏱️ وصل الوكيل إلى الحد الأقصى للجولات ('+maxR+' جولة) دون إعلان الانتهاء. راجع سجل الخطوات أعلاه — اكتب **«أكمل»** في وضع المهمة لمتابعة ما تبقّى.';
   } else {
     mission.status='done';
   }
@@ -7454,3 +7462,75 @@ async function ensureLoggedIn(){
   showLoginOverlay();
 }
 ensureLoggedIn();
+
+/* ================= Plans / credits ================= */
+async function refreshMe(){
+  try{ const me=await apiFetch('/api/me'); window.__nexaMe=me; updateCreditsChip(me); return me; }catch(e){ return null; }
+}
+function updateCreditsChip(me){
+  if(!me)return;
+  let el=$('#creditsChip');
+  if(!el){
+    el=document.createElement('button');el.id='creditsChip';el.className='credits-chip';
+    el.title='أرصدتك اليومية — اضغط للاشتراكات';
+    el.onclick=openPlans;
+    const bar=document.querySelector('.top-end');
+    if(bar)bar.appendChild(el);else return;
+  }
+  el.textContent='⚡ '+(me.credits==null?'∞':me.credits);
+  el.dataset.plan=me.plan;
+}
+function isPremiumUser(){ const me=window.__nexaMe; return !!(me&&(me.premium||me.owner)); }
+function openPlans(){
+  let m=$('#plansModal');
+  if(!m){
+    m=document.createElement('div');m.id='plansModal';m.className='modal';
+    m.innerHTML='<div class="modal-box plans-box"><div class="plans-head"><b>⚡ NEXA — الاشتراكات</b><button class="plans-x" title="إغلاق">✕</button></div>'
+      +'<div class="plans-me" id="plansMe">…</div>'
+      +'<div class="plans-grid">'
+      +'<div class="plan-card"><div class="plan-name">النسخة العادية</div><div class="plan-price">مجاناً</div><ul><li id="pfFree">100 رصيد يومياً</li><li>محادثة، بحث، استوديو، تعليم</li><li>«مهمة» على الحاسوب فقط</li><li>صور محلياً على جهازك</li></ul></div>'
+      +'<div class="plan-card premium"><div class="plan-name">Premium ⚡</div><div class="plan-price">بريميوم</div><ul><li id="pfPrem">100,000 رصيد يومياً</li><li>توليد الفيديو التعليمي</li><li>أولوية وأدوات أقوى في إنشاء التطبيقات</li><li>جولات مهام وأدوات مضاعفة</li><li>كل شيء أقوى ×20</li></ul></div>'
+      +'</div>'
+      +'<div class="plans-redeem"><input id="redeemInp" placeholder="كود الاشتراك (مثال: A1B2C3D4E5F6)"><button id="redeemGo" class="btn-dark">تفعيل</button><button id="planAdmin" class="btn-ghost" hidden>إنشاء كود</button><div id="planMsg" class="plans-msg"></div></div>'
+      +'<p class="plans-note">الدفع الفعلي يحتاج بوابة دفع (Stripe/PayPal) — حالياً يُفعَّل البريميوم بأكواد يصدرها المالك. الاستهلاك: كل طلب ذكاء اصطناعي = رصيد واحد، وكل صورة = 5 أرصدة.</p></div>';
+    document.body.appendChild(m);
+    m.querySelector('.plans-x').onclick=()=>m.classList.remove('open');
+    m.onclick=e=>{ if(e.target===m)m.classList.remove('open'); };
+    m.querySelector('#redeemGo').onclick=async()=>{
+      const code=m.querySelector('#redeemInp').value.trim();
+      const msg=m.querySelector('#planMsg');
+      if(!code){ msg.textContent='أدخل الكود'; return; }
+      try{ const r=await apiFetch('/api/redeem',{method:'POST',body:JSON.stringify({code})}); msg.textContent='تم تفعيل البريميوم حتى '+new Date(r.until).toLocaleDateString('ar')+' 🎉'; m.querySelector('#redeemInp').value=''; refreshPlans(); refreshMe(); }
+      catch(e){ msg.textContent=String(e.message||'كود غير صالح'); }
+    };
+    m.querySelector('#planAdmin').onclick=async()=>{
+      const days=prompt('مدة الاشتراك بالأيام:', '30'); if(days==null)return;
+      const count=prompt('عدد الأكواد:', '1'); if(count==null)return;
+      try{ const r=await apiFetch('/api/admin/codes',{method:'POST',body:JSON.stringify({days:+days,count:+count})}); m.querySelector('#planMsg').textContent='أكواد جديدة: '+(r.codes||[]).join(' , '); }
+      catch(e){ m.querySelector('#planMsg').textContent=String(e.message||'تعذّر إنشاء الأكواد'); }
+    };
+  }
+  m.classList.add('open');
+  refreshPlans();
+}
+async function refreshPlans(){
+  const me=await refreshMe(); if(!me)return;
+  const box=$('#plansMe'); if(!box)return;
+  const planName=me.plan==='owner'?'مالك — قوة مطلقة ∞':me.plan==='premium'?'Premium ⚡':'العادية';
+  box.innerHTML='<div class="pm-row"><span>الحساب:</span><b>'+esc(me.email)+'</b></div>'
+    +'<div class="pm-row"><span>الخطة:</span><b class="pm-plan">'+planName+'</b></div>'
+    +'<div class="pm-row"><span>الرصيد اليوم:</span><b>'+(me.credits==null?'∞ بلا حدود':me.credits+' من '+me.limit)+'</b></div>'
+    +(me.premiumUntil?'<div class="pm-row"><span>البريميوم حتى:</span><b>'+new Date(me.premiumUntil).toLocaleDateString('ar')+'</b></div>':'');
+  const pf=$('#pfFree'), pp=$('#pfPrem');
+  if(pf)pf.textContent=me.dailyFree+' رصيد يومياً';
+  if(pp)pp.textContent=me.dailyPremium.toLocaleString('en')+' رصيد يومياً';
+  const adm=$('#planAdmin'); if(adm)adm.hidden=!me.owner;
+}
+setTimeout(async()=>{ await refreshMe(); },1500);
+setInterval(()=>{ refreshMe(); },60000);
+
+/* premium gate for the educational video generator */
+document.addEventListener('click',e=>{
+  const b=e.target.closest&&e.target.closest('[data-ltab="video"]');
+  if(b&&!isPremiumUser()){ e.stopPropagation(); e.preventDefault(); toast('توليد الفيديو متاح في نسخة Premium'); openPlans(); }
+},true);

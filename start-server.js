@@ -26,6 +26,47 @@ function bridgeOk(req){
 }
 const COOKIE_SECRET = crypto.createHash('sha256').update('nexa-auth:' + ACCESS_PASSWORD).digest('hex');
 const AUTH_COOKIE = 'nexa_auth';
+const USER_COOKIE = 'nexa_user';
+const OWNER_EMAILS = String(process.env.OWNER_EMAILS || 'mohamadbiadsy1@gmail.com,owner@local').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
+const FREE_DAILY = Math.max(1, +(process.env.FREE_DAILY_CREDITS || 100));
+const PREMIUM_DAILY = Math.max(1, +(process.env.PREMIUM_DAILY_CREDITS || 100000));
+function userCookieValue(email){ return Buffer.from(String(email), 'utf8').toString('base64url') + '.' + crypto.createHmac('sha256', COOKIE_SECRET).update('u:' + String(email).toLowerCase()).digest('hex').slice(0, 32); }
+function currentUser(req){
+  const v = cookiesOf(req)[USER_COOKIE]; if (!v) return null;
+  const [b, h] = v.split('.'); if (!b || !h) return null;
+  let email = ''; try { email = Buffer.from(b, 'base64url').toString('utf8'); } catch (e) { return null; }
+  const exp = crypto.createHmac('sha256', COOKIE_SECRET).update('u:' + email.toLowerCase()).digest('hex').slice(0, 32);
+  return h === exp ? email.toLowerCase() : null;
+}
+const userCookieHeader = email => USER_COOKIE + '=' + userCookieValue(email) + '; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800';
+function todayKey(){ const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+function identityOf(req){
+  const u = currentUser(req); if (u) return u;
+  if (!ACCESS_PASSWORD) return 'owner@local';
+  return isAuthorized(req) ? 'owner@local' : 'guest';
+}
+async function userRecord(email){
+  email = String(email || '').toLowerCase();
+  let u = null;
+  try { const raw = await DB.get('user:' + email); u = raw ? JSON.parse(raw) : null; } catch (e) {}
+  if (!u) u = { email, plan: 'free', premiumUntil: 0, day: todayKey(), used: 0, created: Date.now() };
+  if (u.day !== todayKey()) { u.day = todayKey(); u.used = 0; }
+  if (u.premiumUntil && u.premiumUntil < Date.now()) { u.plan = 'free'; u.premiumUntil = 0; }
+  return u;
+}
+async function saveUser(u){ u.email = String(u.email).toLowerCase(); await DB.put('user:' + u.email, JSON.stringify(u)); }
+function planOf(u){ if (OWNER_EMAILS.includes(u.email)) return 'owner'; if (u.plan === 'premium') return 'premium'; return 'free'; }
+function limitOf(u){ const pl = planOf(u); return pl === 'owner' ? Infinity : pl === 'premium' ? PREMIUM_DAILY : FREE_DAILY; }
+async function consumeCredit(req, n){
+  if (!ACCESS_PASSWORD) return { ok: true, unlimited: true, plan: 'owner' };
+  const email = currentUser(req);
+  if (!email && ACCESS_PASSWORD && !isAuthorized(req)) return { ok: false, status: 401, error: 'سجّل الدخول أولاً لاستخدام الذكاء الاصطناعي' };
+  const who = email || identityOf(req);
+  const u = await userRecord(who), lim = limitOf(u), pl = planOf(u);
+  if (lim !== Infinity && u.used + n > lim) return { ok: false, status: 429, error: 'نفدت أرصدتك اليومية (' + lim + ' رصيد) — تتجدد منتصف الليل أو ترقَّ للبريميوم', plan: pl, credits: 0, limit: lim };
+  u.used += n; await saveUser(u);
+  return { ok: true, plan: pl, credits: lim === Infinity ? null : Math.max(0, lim - u.used), limit: lim === Infinity ? null : lim };
+}
 const authValue = () => crypto.createHmac('sha256', COOKIE_SECRET).update('nexa-ok').digest('hex');
 function cookiesOf(req) {
   const out = {};
@@ -270,6 +311,39 @@ async function api(req, res, u){
     }
     return json(res, 200, { ok: true, deleted });
   }
+  // ---- IDENTITY & CREDITS ----
+  if (p === '/api/me') {
+    const email = identityOf(req);
+    const u = await userRecord(email), pl = planOf(u), lim = limitOf(u);
+    return json(res, 200, { ok: true, email, plan: pl, owner: pl === 'owner', premium: pl === 'premium' || pl === 'owner', credits: lim === Infinity ? null : Math.max(0, lim - u.used), limit: lim === Infinity ? null : lim, used: u.used, premiumUntil: u.premiumUntil || 0, dailyFree: FREE_DAILY, dailyPremium: PREMIUM_DAILY });
+  }
+  if (p === '/api/redeem' && req.method === 'POST') {
+    const email = currentUser(req); if (!email) return json(res, 401, { error: 'سجّل الدخول أولاً' });
+    const body = await readBody(req);
+    const code = String(body.code || '').trim().toUpperCase();
+    if (!code) return json(res, 400, { error: 'أدخل كود الاشتراك' });
+    const raw = await DB.get('code:' + code);
+    if (!raw) return json(res, 404, { error: 'كود غير صالح' });
+    let c = null; try { c = JSON.parse(raw); } catch (e) {}
+    if (!c) return json(res, 404, { error: 'كود غير صالح' });
+    if (c.usedBy) return json(res, 400, { error: 'هذا الكود مستخدم من قبل' });
+    const u = await userRecord(email);
+    u.plan = 'premium';
+    u.premiumUntil = Math.max(u.premiumUntil || 0, Date.now()) + (+c.days || 30) * 86400000;
+    await saveUser(u);
+    c.usedBy = email; c.usedAt = Date.now();
+    await DB.put('code:' + code, JSON.stringify(c));
+    return json(res, 200, { ok: true, plan: 'premium', until: u.premiumUntil });
+  }
+  if (p === '/api/admin/codes' && req.method === 'POST') {
+    const email = currentUser(req);
+    if (!OWNER_EMAILS.includes(String(email || ''))) return json(res, 403, { error: 'للمالك فقط' });
+    const body = await readBody(req);
+    const days = Math.max(1, Math.min(3650, +body.days || 30)), count = Math.max(1, Math.min(20, +body.count || 1));
+    const codes = [];
+    for (let i = 0; i < count; i++) { const code = crypto.randomBytes(6).toString('hex').toUpperCase(); await DB.put('code:' + code, JSON.stringify({ days, created: Date.now(), by: email })); codes.push(code); }
+    return json(res, 200, { ok: true, codes, days });
+  }
   // ---- SYSTEM ----
   if (p === '/api/metrics') {
     const mem = process.memoryUsage();
@@ -298,6 +372,10 @@ async function api(req, res, u){
   if (p === '/api/nvidia' && req.method === 'POST') {
     const key = String(req.headers['x-nv-key'] || '').trim() || loadNvKey();
     if (!key) return json(res, 400, { error: 'NVIDIA key required' });
+    const meter = await consumeCredit(req, 1);
+    if (!meter.ok) return json(res, meter.status, { error: meter.error, plan: meter.plan, credits: meter.credits, limit: meter.limit, upgrade: true });
+    if (meter.credits != null) res.setHeader('x-nexa-credits', String(meter.credits));
+    res.setHeader('x-nexa-plan', meter.plan || 'free');
     const body = await readBody(req);
     const payload = { ...body, reasoning_effort: body.reasoning_effort || 'high', chat_template_kwargs: body.chat_template_kwargs || { enable_thinking: true } };
     try {
@@ -319,6 +397,8 @@ async function api(req, res, u){
   }
 
   if (p === '/api/imggen' && req.method === 'POST') {
+    const meter = await consumeCredit(req, 5);
+    if (!meter.ok) return json(res, meter.status, { error: meter.error, plan: meter.plan, credits: meter.credits, limit: meter.limit, upgrade: true });
     const body = await readBody(req);
     const call = () => fetch('http://127.0.0.1:8010/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     let up = null;
@@ -829,7 +909,7 @@ const server = http.createServer(async (req, res) => {
       try { const payload = JSON.parse(Buffer.from(String(j.id_token || '').split('.')[1] || '', 'base64url').toString('utf8')); email = String(payload.email || '').toLowerCase(); verified = payload.email_verified !== false; } catch (e) {}
       if (!email || !verified) return fail('لم يتحقق بريد جوجل.');
       if (ALLOWED_EMAILS.length && !ALLOWED_EMAILS.includes(email)) return fail('هذا البريد غير مسموح بالدخول: ' + email);
-      res.writeHead(302, { 'Set-Cookie': AUTH_COOKIE + '=' + authValue() + '; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800', Location: '/' });
+      res.writeHead(302, { 'Set-Cookie': [AUTH_COOKIE + '=' + authValue() + '; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800', userCookieHeader(email)], Location: '/' });
       return res.end();
     } catch (e) { return fail('خطأ في الاتصال بجوجل: ' + String(e.message).slice(0, 150)); }
   }
@@ -853,7 +933,7 @@ const server = http.createServer(async (req, res) => {
       const ok = pass.length === ACCESS_PASSWORD.length && crypto.timingSafeEqual(Buffer.from(pass), Buffer.from(ACCESS_PASSWORD));
       if (!ok) return json(res, 401, { error: 'كلمة المرور غير صحيحة' });
       const next = String((body && body.next) || '/');
-      res.writeHead(200, { 'Set-Cookie': AUTH_COOKIE + '=' + authValue() + '; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800', 'Content-Type': 'application/json; charset=utf-8' });
+      res.writeHead(200, { 'Set-Cookie': [AUTH_COOKIE + '=' + authValue() + '; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800', userCookieHeader('owner@local')], 'Content-Type': 'application/json; charset=utf-8' });
       return res.end(JSON.stringify({ ok: true, next: next.startsWith('/') ? next : '/' }));
     }
     if (!isAuthorized(req) && !publicAsset && !(isBridgeCall && bridgeOk(req))) {
