@@ -148,7 +148,9 @@ function saveNvKey(k){
   const c = crypto.createCipheriv('aes-256-gcm', nvKeySecret(), iv);
   const enc = Buffer.concat([c.update(String(k), 'utf8'), c.final()]);
   fs.mkdirSync(path.dirname(NVKEY_FILE), { recursive: true });
-  fs.writeFileSync(NVKEY_FILE, Buffer.concat([iv, c.getAuthTag(), enc]));
+  const blob = Buffer.concat([iv, c.getAuthTag(), enc]);
+  fs.writeFileSync(NVKEY_FILE, blob);
+  try { DB.put('server:nvkey_enc', blob.toString('base64')).catch(() => {}); } catch (e) {}
 }
 function loadNvKey(){
   try {
@@ -892,7 +894,16 @@ async function api(req, res, u){
   return json(res, 404, { error: 'unknown api' });
 }
 
-const dbReady = DB.init(ROOT).then(s => { console.log('NEXA database:', s.backend, s.cloud ? '(cloud)' : (s.file || '')); return s; }).catch(e => { console.error('[db]', e.message); return null; });
+const dbReady = DB.init(ROOT).then(async s => {
+  console.log('NEXA database:', s.backend, s.cloud ? '(cloud)' : (s.file || ''));
+  try {
+    if (!fs.existsSync(NVKEY_FILE)) {
+      const b64 = await DB.get('server:nvkey_enc');
+      if (b64) { fs.mkdirSync(path.dirname(NVKEY_FILE), { recursive: true }); fs.writeFileSync(NVKEY_FILE, Buffer.from(b64, 'base64')); console.log('[nvkey] restored from cloud database'); }
+    }
+  } catch (e) {}
+  return s;
+}).catch(e => { console.error('[db]', e.message); return null; });
 const server = http.createServer(async (req, res) => {
   const u = new URL(req.url || '/', 'http://'+HOST+':'+PORT);
   /* ---- Google sign-in (needs GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET in .env) ---- */
