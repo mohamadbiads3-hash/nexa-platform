@@ -137,7 +137,7 @@ function loginRateOk(req) {
   return true;
 }
 function loginPage(res, code, failed, msg) {
-  const html = '<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0b1220"><title>NEXA — دخول خاص</title>'
+  const html = '<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0b1220"><title>NEXA — تسجيل الدخول</title>'
     + '<style>*,*::before,*::after{box-sizing:border-box}html{height:100%}body{font-family:Segoe UI,Tahoma,system-ui,sans-serif;background:radial-gradient(1200px 600px at 80% -10%,#1e3a5f 0,#0f172a 45%,#0b1220 100%);color:#e2e8f0;display:grid;place-items:center;min-height:100vh;min-height:100dvh;margin:0;padding:max(16px,env(safe-area-inset-top)) 16px max(16px,env(safe-area-inset-bottom))}'
     + '.box{background:#0b1220;border:1px solid #253248;border-radius:20px;padding:clamp(22px,6vw,34px) clamp(18px,5.5vw,30px);width:min(100%,380px);max-width:100%;box-shadow:0 20px 60px #0008}'
     + 'h1{font-size:clamp(20px,5.5vw,23px);margin:0 0 6px}p{color:#94a3b8;font-size:13.5px;line-height:1.7;margin:0 0 18px}'
@@ -145,11 +145,12 @@ function loginPage(res, code, failed, msg) {
     + 'button{width:100%;min-height:48px;padding:12px;border:0;border-radius:12px;background:linear-gradient(135deg,#22c55e,#0d9488);color:#fff;font-size:15.5px;font-weight:700;cursor:pointer;touch-action:manipulation}button:disabled{opacity:.65;cursor:progress}'
     + '.err{color:#f87171;font-size:13.5px;margin:0 0 10px;min-height:18px;line-height:1.6}.hint{color:#64748b;font-size:12px;margin-top:14px;line-height:1.7}'
     + '.gbtn{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:10px;min-height:46px;padding:11px;border-radius:12px;background:#fff;color:#111;font-weight:700;text-decoration:none;font-size:14px}.gbtn:active{transform:scale(.99)}</style></head><body><form class="box" id="lf" novalidate>'
-    + '<h1>🔐 NEXA</h1><p>هذه المنصة خاصة — أدخل كلمة المرور للمتابعة.</p>'
+    + '<h1>🔐 NEXA</h1><p>مرحباً بك في NEXA — سجّل دخولك بحساب Google للمتابعة. يمكنك أيضاً الدخول بكلمة المرور إذا كانت لديك.</p>'
     + '<div class="err" id="lerr">' + (failed ? 'كلمة المرور غير صحيحة، حاول مرة أخرى.' : (msg ? String(msg).replace(/[<>&"]/g, '') : '')) + '</div>'
-    + '<input id="pw" type="password" placeholder="كلمة المرور" autocomplete="current-password" enterkeyhint="go" dir="ltr">'
+
+    + '<a class="gbtn" href="/__auth/google" style="margin-top:0;margin-bottom:12px;background:linear-gradient(135deg,#22c55e,#0d9488);color:#fff">المتابعة بحساب Google</a><div style="text-align:center;color:#64748b;font-size:12px;margin:4px 0 12px">— أو بكلمة المرور —</div><input id="pw" type="password" placeholder="كلمة المرور (اختياري)" autocomplete="current-password" enterkeyhint="go" dir="ltr">'
     + '<input id="totp" inputmode="numeric" autocomplete="one-time-code" placeholder="رمز المصادقة الثنائية (6 أرقام)" maxlength="8" dir="ltr" hidden>'
-    + '<button id="go" type="submit">دخول</button><a class="gbtn" href="/__auth/google">الدخول بحساب Google</a><div class="hint">الجلسة تبقى على هذا المتصفح 7 أيام.</div></form>'
+    + '<button id="go" type="submit">دخول بكلمة المرور</button><div class="hint">منصة عامة — يمكن لأي شخص التسجيل/الدخول بحساب Google. الجلسة تبقى 7 أيام.</div></form>'
     + '<script>(function(){var f=document.getElementById("lf"),b=document.getElementById("go"),i=document.getElementById("pw"),e=document.getElementById("lerr"),t=document.getElementById("totp");function show(m){e.textContent=m}f.addEventListener("submit",async function(ev){ev.preventDefault();if(b.disabled)return;var pw=i.value;if(!pw){show("أدخل كلمة المرور أولاً");i.focus();return}b.disabled=true;b.textContent="جارٍ الدخول…";show("");var body={password:pw,next:location.pathname+location.search};if(t&&!t.hidden&&t.value.trim())body.totp=t.value.trim();try{var r=await fetch("/__login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});if(r.ok){location.reload();return}var j={};try{j=await r.json()}catch(x){}if(j&&j.needTotp&&t){t.hidden=false;t.focus();show(j.error||"أدخل رمز المصادقة الثنائية");b.disabled=false;b.textContent="تحقق";return}show((j&&j.error)||"كلمة المرور غير صحيحة")}catch(x){show("تعذّر الاتصال بالخادم — تحقق من الشبكة ثم أعد المحاولة")}b.disabled=false;b.textContent="دخول"});})();</script></body></html>';
   res.writeHead(code, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
   res.end(html);
@@ -997,7 +998,11 @@ const server = http.createServer(async (req, res) => {
       let email = '', verified = true;
       try { const payload = JSON.parse(Buffer.from(String(j.id_token || '').split('.')[1] || '', 'base64url').toString('utf8')); email = String(payload.email || '').toLowerCase(); verified = payload.email_verified !== false; } catch (e) {}
       if (!email || !verified) return fail('لم يتحقق بريد جوجل.');
-      if (ALLOWED_EMAILS.length && !ALLOWED_EMAILS.includes(email)) return fail('هذا البريد غير مسموح بالدخول: ' + email);
+      // المنصة عامة: أي حساب Google موثّق يمكنه تسجيل الدخول.
+      // لتقييد الوصول (وضع خاص) اضبط ALLOWED_EMAILS_ENFORCE=1 مع ALLOWED_EMAILS في البيئة.
+      if (String(process.env.ALLOWED_EMAILS_ENFORCE || '').trim() === '1' && ALLOWED_EMAILS.length && !ALLOWED_EMAILS.includes(email)) {
+        return fail('هذا البريد غير مسموح بالدخول: ' + email);
+      }
       await recordLogin(email, req, 'google');
       res.writeHead(302, { 'Set-Cookie': [AUTH_COOKIE + '=' + authValue() + '; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800', userCookieHeader(email)], Location: '/' });
       return res.end();
