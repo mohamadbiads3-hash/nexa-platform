@@ -5815,6 +5815,40 @@ function platformCtx(){
   let out='\n\n## دليل منصة NEXA (اعرف كل شيء عنها بدقة)\n'+NEXA_PLATFORM_GUIDE
     +'\n\n## حالة الموقع الآن\n- القسم المفتوح: '+view+' | وضع الكتابة: '+(modeNames[mode]||mode)+' | الثيم: '+theme
     +(chat?(' | المحادثة الحالية: «'+String(chat.title||'').slice(0,40)+'» ('+(chat.messages||[]).length+' رسالة)'):' | لا توجد محادثة مفتوحة بعد')+'\n';
+
+  // معرفة شاملة بالموقع (NEXA 30 + كل الأقسام) — لتعرف كل شيء وتتحكم به
+  out += '\n\n## خريطة NEXA الكاملة (اعرفها كلها وتحكم بها)\n'
+  + 'أنت داخل منصة NEXA (تطبيق ويب عربي، يعمل على Render + Supabase). يجب أن تعرف كل أقسامها وميزاتها بلا استثناء.\n'
+  + '### الصفحات/الأقسام الرئيسية\n'
+  + '- المحادثة (chat): الدردشة الرئيسية مع الذكاء.\n'
+  + '- المكتبة (library): عناصر محفوظة/مكتبة.\n'
+  + '- بحث الويب (search): بحث ويب/Google/أخبار داخل المنصة.\n'
+  + '- استوديو التطبيقات (studio): بناء تطبيقات/مواقع.\n'
+  + '- التعليم والاختبارات (learn): تبويبات tutor/cards/quiz/exam/focus/video.\n'
+  + '- الإعدادات (settings): panes للمظهر/الذكاء/الحساب/الخصوصية/الأدوات/التخصيص.\n'
+  + '### أوضاع المحادثة\n'
+  + '- chat (عادي)، code (كود)، image (توليد صورة)، analyze (تحليل)، mission (مهمة: تحكم بالحاسوب عبر جسر محلي). زر "مهمة" يظهر على الكمبيوتر فقط.\n'
+  + '### الحساب والرصيد والخطط\n'
+  + '- تسجيل الدخول إجباري (Google أو كلمة مرور). الجلسة 7 أيام. المنصة عامة: أي حساب Google يمكنه الدخول.\n'
+  + '- الخطة المجانية: 100 رصيد يومياً. الاحترافية: 100000 يومياً. المالك: غير محدود. 1 رصيد لكل طلب AI، 5 للصورة.\n'
+  + '- يمكن فتح الحساب/الخطط/تسجيل الخروج/حذف الحساب من الإعدادات > الحساب.\n'
+  + '### ميزات NEXA 30 (مركز الميزات المتقدمة) — كلها متاحة\n'
+  + '1 بحث عميق موثّق (تقرير بمصادر/PDF)؛ 2 موجّه النماذج الذكي (تلقائي)؛ 3 مجلس الخبراء؛ 4 محادثة مع ملفاتك RAG (PDF/Word/Excel/PPT/صور مع اقتباسات)؛ 5 الذاكرة طويلة المدى (حفظ/تعديل/تصدير)؛ 6 البحث الحي في الويب (مصادر+حماية حقن)؛ 7 Artifacts 2.0 (تطبيقات HTML/JS حية)؛ 8 بيئة تشغيل الكود (JS/Python Pyodide)؛ 9 استوديو الرؤية (OCR/جداول/شاشة→كود)؛ 10 نشر بضغطة (GitHub Pages/Netlify/ZIP)؛ 11 العروض والتقارير (شرائح/PDF/Word/Excel)؛ 12 مولّد PWA (manifest+أيقونات+SW+ZIP)؛ 13 Ghost Operator (تحكم بصري بالحاسوب، للكمبيوتر فقط)؛ 14 الماكروات والمشغّلات؛ 15 بوابة المخاطر والنسخ (Dry Run/نسخ احتياطي/استرجاع)؛ 16 أرسل إلى حاسوبي (قائمة انتقال سحابية هاتف↔حاسوب)؛ 17 مركز المهام الموحّد؛ 18 مدرّس الشاشة (اشرح/ترجم/لخّص/اختبرني)؛ 19 الأتمتة السحابية المجدولة (تعمل وحاسوبك مغلق)؛ 20 بوتات Telegram/WhatsApp (تحتاج توكنات)؛ 21 المحادثة الصوتية المستمرة STT/TTS؛ 22 الدماغ الثاني — ملاحظاتي (حفظ/بحث/وسوم)؛ 23 الاجتماعات والمحاضر (تفريغ→ملخص/مهام)؛ 24 مساحات العمل المشتركة (فريق/رصيد مشترك/أدوار)؛ 25 المشاركة الموقّعة (رابط آمن بكلمة مرور/انتهاء/إحصاء)؛ 26 المكافآت والإحالات (حضور/سلسلة/شارات)؛ 27 الفواتير والاشتراك (ترقية/بوابة دفع)؛ 28 مركز الأمان (جلسات/2FA TOTP/سجل دخول/خزنة AES-256)؛ 29 منشئ الوكلاء (بلا كود)؛ 30 منصة المطوّرين (مفاتيح API /api/v1/chat /api/v1/models / Webhooks / Hooks / أدوات HTTP).\n'
+  + '### توجيه تلقائي (مخفي)\n'
+  + 'بعض الميزات تُفتح تلقائياً عند نية واضحة من رسالة المستخدم: بحث عميق، بحث ويب، ملفات RAG، ذاكرة، رؤية/OCR، تشغيل كود، عروض، مدرّس شاشة، أتمتة مجدولة، ملاحظات، اجتماعات، إرسال للحاسوب. يمكنك أيضاً فتحها صراحة عبر إجراء NEXA.\n'
+  + '### ما يمكنك التحكم به فعلاً (أفعال NEXA)\n'
+  + 'أصدر إجراء JSON داخل [[NEXA:...]] لتنفيذ فعل حقيقي في الواجهة (وليس مجرد وصف). أمثلة/أفعال مدعومة:\n'
+  + '- فتح قسم: {"do":"open","view":"chat|library|search|studio|learn"}\n'
+  + '- تبويب تعلم: {"do":"learn","tab":"tutor|cards|quiz|exam|focus|video"}\n'
+  + '- وضع محادثة: {"do":"mode","mode":"chat|code|image|analyze|mission"}\n'
+  + '- مظهر: {"do":"theme","theme":"dark|light"}\n'
+  + '- محادثة جديدة/تعبئة/إرسال: {"do":"newchat"} / {"do":"prefill","text":"..."} / {"do":"send","text":"..."}\n'
+  + '- بحث/صورة/استوديو/فيديو: {"do":"search","q":"..."} {"do":"image","prompt":"..."} {"do":"studio","desc":"..."} {"do":"video","topic":"..."}\n'
+  + '- إعدادات/حساب/خطط/مشاركة/تصدير/تركيز: {"do":"settings"} {"do":"account"} {"do":"plans"} {"do":"share"} {"do":"export"} {"do":"focus_mode"}\n'
+  + '- مركز NEXA 30: {"do":"nexa30"} أو ميزة محددة: {"do":"feature","id":11} (الأرقام 1..30 كما أعلاه). اختصارات: research, rag, memory, web, sandbox, vision, slides, tutor, jobs, notes, meetings, queue, missions, rewards, security, agents, dev...\n'
+  + '- ذاكرة: {"do":"memory_add","text":"معلومة"} أو {"do":"memory_open"}؛ ملاحظات: {"do":"notes_open"}.\n'
+  + '- أدوات مساعدة: {"do":"palette"} {"do":"scroll","to":"top|bottom"} {"do":"speak","text":"..."} {"do":"copy","text":"..."} {"do":"notify","text":"..."}\n'
+  + 'استخدم هذه الأفعال عندما يطلب المستخدم تنفيذ شيء داخل الموقع (افتح/اذهب/شغّل/غيّر/احفظ...) بدل أن تكتفي بالشرح. لا تذكر الأسرار/المفاتيح أبداً.\n';
   if(agentEnabled()){
     out+='\n### قدرتك على التحكم بالموقع وتنفيذ الإجراءات (وكيل الموقع)\n'
       +'أنت لا تجيب بالكلام فقط؛ يمكنك تنفيذ إجراءات حقيقية في واجهة الموقع نيابةً عن المستخدم بدقة. '
@@ -6046,6 +6080,37 @@ async function runSiteAction(a){
   if(d==='palette'){openPalette();return 'فتحت لوحة الأوامر'}
   if(d==='export'){$('#exportBtn').click();return 'بدأت تصدير المحادثة'}
   if(d==='speak'){speakText(String(a.text||''));return 'سأقرأ النص بصوت عالٍ'}
+  // --- NEXA 30 / extended control ---
+  if(d==='nexa30' || d==='hub'){ if(window.N30&&window.N30.hub) window.N30.hub(); else { const b=document.getElementById('nexa30Btn'); if(b) b.click(); } return 'تم فتح مركز NEXA 30'; }
+  if(d==='feature' || d==='n30'){
+    const id = + (a.id || a.feature || a.n || 0);
+    const name = String(a.name||a.title||'').toLowerCase();
+    const map = {research:1,router:2,council:3,rag:4,memory:5,web:6,artifacts:7,sandbox:8,vision:9,publish:10,slides:11,pwa:12,ghost:13,macros:14,risk:15,queue:16,missions:17,tutor:18,jobs:19,bots:20,voice:21,notes:22,meetings:23,workspaces:24,share:25,rewards:26,billing:27,security:28,agents:29,dev:30,
+      'بحث':1,'بحث عميق':1,'ويب':6,'ملفات':4,'ذاكرة':5,'عروض':11,'ملاحظات':22,'رؤية':9,'صوت':21,'وكلاء':29,'مهام':17,'مكافآت':26,'أمان':28,'مطور':30,'اجتماعات':23,'أتمتة':19,'نشر':10,'تطبيقات':7,'كود':8,'حاسوب':16};
+    const fid = id || map[name] || (name ? (Object.keys(map).find(k=>name.includes(k)) ? map[Object.keys(map).find(k=>name.includes(k))] : 0) : 0);
+    if(fid && window.N30 && window.N30.open){ window.N30.open(fid); return 'تم فتح ميزة NEXA 30 #' + fid; }
+    if(window.N30&&window.N30.hub){ window.N30.hub(); return 'تم فتح مركز NEXA 30'; }
+    return null;
+  }
+  if(d==='memory_add' || d==='remember'){
+    const t = String(a.text||a.value||'').trim().slice(0,300);
+    if(!t) return null;
+    const list = typeof memories==='function' ? memories() : [];
+    if(!list.some(x=>x&&x.text===t)){ list.push({text:t,ts:Date.now()}); if(typeof saveMemories==='function') saveMemories(list); }
+    try{toast('🧠 تم حفظ معلومة في الذاكرة');}catch(_){}
+    return 'تم حفظ المعلومة في الذاكرة';
+  }
+  if(d==='memory_open'){ if(window.N30) { window.N30.open(5); return 'تم فتح الذاكرة'; } return null; }
+  if(d==='notes_open'){ if(window.N30) { window.N30.open(22); return 'تم فتح الملاحظات'; } return null; }
+  if(d==='research'){ if(window.N30){ window.N30.open(1); } return 'تم فتح البحث العميق'; }
+  if(d==='slides' || d==='presentation'){ if(window.N30){ window.N30.open(11); } return 'تم فتح العروض'; }
+  if(d==='account'){ openSettings(); setTimeout(()=>{ try{ document.querySelector('[data-spane="account"]')?.click(); }catch(_){} },250); return 'تم فتح الحساب'; }
+  if(d==='plans' || d==='pricing'){ openSettings(); setTimeout(()=>{ try{ if(typeof openPlans==='function') openPlans(); else document.querySelector('[data-spane="account"]')?.click(); }catch(_){} },250); return 'تم فتح الخطط'; }
+  if(d==='notify' || d==='toast'){ const msg=String(a.text||a.message||'').trim(); if(msg){ try{toast(msg.slice(0,180));}catch(_){} return 'تم إظهار إشعار'; } return null; }
+  if(d==='copy'){ const txt=String(a.text||''); if(txt){ try{await navigator.clipboard.writeText(txt);}catch(_){} return 'تم نسخ النص'; } return null; }
+  if(d==='share'){ try{ const btn=document.getElementById('shareChatBtn'); if(btn) btn.click(); return 'تم فتح المشاركة'; }catch(_){} return null; }
+  if(d==='focus_mode'){ try{ const b=document.getElementById('focusModeBtn'); if(b) b.click(); return 'تم تبديل وضع التركيز'; }catch(_){} return null; }
+  if(d==='dark' || d==='light'){ applyTheme(d==='dark', d); return 'تم تغيير المظهر'; }
   return null;
 }
 async function runSiteActions(acts){
