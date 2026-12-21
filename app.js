@@ -1523,6 +1523,13 @@ async function send(preset){
   if(/^[\u0600-\u06FFa-zA-Z]{3,20}$/.test(text)&&!/^(مرحبا|مرحباً|اهلا|أهلا|سلام|شكرا|شكراً|نعم|لا|hi|hello|thanks|ok|اوك)$/i.test(text)){
     const done=await quickWebImage(text);if(done)return;
   }
+  // Auto-route to hidden NEXA 30 features when intent is explicit
+  if (typeof window.__n30AutoRoute === 'function') {
+    try {
+      const handled = await window.__n30AutoRoute(text, { attach: attachSnap, mode: (typeof mode!=='undefined'?mode:'') });
+      if (handled) { input.value=''; pendingAttach=[]; try{renderAttachChips();}catch(_){} autoResize(); return; }
+    } catch(_){}
+  }
   busy=true;stopFlag=false;sendBtn.disabled=true;sendBtn.hidden=true;$('#stopBtn').hidden=false;
   bumpStat('messages');
   let chat=chats.find(c=>c.id===currentId);

@@ -2296,10 +2296,73 @@ window.__nexa30Hub = openHub;
 window.__nexa30Palette = () => FEATURES.map(f => ({ label: f.title, icon: f.icon, fn: () => N30.open(f.id) }));
 
 /* ---------- شريط الميزات السريع داخل المحرّر + زر الهيدر ---------- */
+// الميزات التي تم تحويلها إلى "تلقائية/خفية": يتم التعرف عليها من نية المستخدم داخل الدردشة.
+// chips اليدوية المتبقية: ما زال مفيداً كاختصار سريع (لوحات/إنشاء/إدارة).
 const N30_CHIPS = [
-  { id: 1, t: '🔎 بحث عميق' }, { id: 6, t: '🌐 بحث ويب' }, { id: 4, t: '📚 ملفاتي' }, { id: 7, t: '🧩 تطبيقات' }, { id: 11, t: '📊 عروض' },
-  { id: 5, t: '🧠 ذاكرتي' }, { id: 22, t: '📝 ملاحظاتي' }, { id: 9, t: '👁️ رؤية' }, { id: 21, t: '🎙️ صوت' }, { id: 29, t: '🤖 وكلاء' }, { id: 17, t: '🎛️ مهامي' }, { id: 26, t: '🎁 مكافآت' }
+  { id: 7, t: '🧩 تطبيقات' }, { id: 29, t: '🤖 وكلاء' }, { id: 17, t: '🎛️ مهامي' }, { id: 26, t: '🎁 مكافآت' }
 ];
+
+// Auto-intent router: hidden features invoked automatically from chat text.
+function n30AutoRoute(text, ctx) {
+  const t = String(text || '').trim();
+  if (!t || t.startsWith('/')) return false;
+  const mode = String((ctx && ctx.mode) || '').toLowerCase();
+  if (mode === 'mission') return false; // mission mode has its own flow
+  const attach = (ctx && ctx.attach) || [];
+  const hasImg = attach.some(a => /image/i.test(String(a && (a.type || a.mime) || '')) || !!(a && a.thumb));
+  const hasDoc = attach.some(a => /pdf|word|officedocument|presentation|spreadsheet|text|csv|json|md/i.test(String(a && (a.type || a.mime || a.name) || '')));
+
+  // 11) Slides / presentation
+  if (/(?:عرض\s*تقديمي|بوربوينت|باور\s*بوينت|شرائح(?:\s+عن)?|presentation|slides?\b|أنشئ\s+عرض|اعمل\s+عرض)/i.test(t)) {
+    openSlides(t); toastOk('📊 تم اختيار ميزة العروض تلقائياً'); return true;
+  }
+  // 1) Deep research (explicit deep/sourced report intent)
+  if (/(?:بحث\s+عميق|تقرير\s+مفصل|مصادر\s+موثقة|بحث\s+موثق|deep\s+research|ابحث\s+بشكل\s+معمق|دراسة\s+مفصلة)/i.test(t)) {
+    openResearch(t); toastOk('🔎 تم اختيار البحث العميق تلقائياً'); return true;
+  }
+  // 23) Meetings / minutes
+  if (/(?:محضر\s+اجتماع|لخص\s+(?:هذا\s+)?الاجتماع|تفريغ\s+اجتماع|محضر\b|meeting\s+minutes|meeting\s+summary|ملخص\s+الاجتماع)/i.test(t)) {
+    openMeetings(); toastOk('📝 تم اختيار ميزة الاجتماعات تلقائياً'); return true;
+  }
+  // 22) Notes / second brain
+  if (/(?:احفظ(?:ه|ها)?\s+كملاحظة|ملاحظاتي|اسأل\s+ملاحظاتي|افتح\s+الملاحظات|سج[ِّ]?ل\s+ملاحظة|دون\s+ملاحظة)/i.test(t)) {
+    openNotes(); toastOk('🧠 تم اختيار الملاحظات تلقائياً'); return true;
+  }
+  // 5) Memory
+  if (/(?:^تذكر\s+(?:أن|ان)|احفظ\s+هذه\s+المعلومة|ماذا\s+تتذكر|عرض\s+الذاكرة|امسح\s+الذاكرة|ذاكرتك\s+عن)/i.test(t)) {
+    openMemory(); toastOk('🧠 تم اختيار الذاكرة تلقائياً'); return true;
+  }
+  // 19) Scheduled automation / reminders
+  if (/(?:ذكرني\s+كل|جدول\s+مهمة|أتمتة\s+يومية|كل\s+يوم\s+(?:الساعة|ساعة)|تذكير\s+يومي|كرر\s+كل\s+يوم|schedule\s+daily|جدولة\s+يومية)/i.test(t)) {
+    openJobs(); toastOk('⏰ تم اختيار الأتمتة المجدولة تلقائياً'); return true;
+  }
+  // 16) Send to my PC queue
+  if (/(?:أرسل(?:ه|ها)?\s+(?:لحاسوبي|للكمبيوتر|لجهازي|إلى\s+حاسوبي)|send\s+to\s+(?:my\s+)?pc|نفذه?\s+على\s+حاسوبي)/i.test(t)) {
+    openQueue(); toastOk('📲 تم اختيار الإرسال للحاسوب تلقائياً'); return true;
+  }
+  // 18) Screen tutor
+  if (/(?:اشرح\s+(?:هذه\s+)?الشاشة|لخص\s+(?:هذه\s+)?الشاشة|ترجم\s+(?:هذه\s+)?الشاشة|ماذا\s+على\s+شاشتي|screen\s+tutor)/i.test(t)) {
+    openTutor(); toastOk('🎓 تم اختيار مدرّس الشاشة تلقائياً'); return true;
+  }
+  // 9) Vision/OCR when image attached
+  if (hasImg && /(?:استخرج\s+النص|\bocr\b|اقرأ\s+(?:النص|الصورة|ما\s+في)|ما\s+المكتوب|حلل\s+(?:هذه\s+)?الصورة|استخرج\s+جدول|حول(?:ها)?\s+.*كود|screenshot\s+to\s+code)/i.test(t)) {
+    openVision(); toastOk('👁️ تم اختيار استوديو الرؤية تلقائياً'); return true;
+  }
+  // 4) RAG / ask files
+  if ((hasDoc && /(?:حلل|لخص|اسأل|اقرأ|استخرج|قارن|راجع|حسب\s+الملف)/i.test(t)) || /(?:حسب\s+الملف|من\s+الملف|اسأل\s+(?:هذا\s+)?الملف|لخص\s+(?:هذا\s+)?الملف|حلل\s+(?:هذا\s+)?الملف|اسأل\s+ملفاتي|\brag\b)/i.test(t)) {
+    openRag(); toastOk('📚 تم اختيار محادثة الملفات تلقائياً'); return true;
+  }
+  // 8) Sandbox / run code / calculate
+  if (/(?:شغل\s+هذا\s+الكود|نفذ\s+هذا\s+الكود|run\s+this\s+code|^احسب\s+|^calculate\s+|شغّل\s+الكود)/i.test(t)) {
+    openSandbox(); toastOk('🧪 تم اختيار بيئة تشغيل الكود تلقائياً'); return true;
+  }
+  // 6) Web search explicit intent (kept hidden as chip but auto-routable)
+  if (/(?:ابحث\s+في\s+الويب|ابحث\s+على\s+الانترنت|ابحث\s+أونلاين|بحث\s+ويب\s+عن|web\s+search\s+for)/i.test(t)) {
+    openWeb(t); toastOk('🌐 تم اختيار البحث في الويب تلقائياً'); return true;
+  }
+  return false;
+}
+window.__n30AutoRoute = n30AutoRoute;
 function installN30UI() {
   try {
     const top = document.querySelector('.top-end');
