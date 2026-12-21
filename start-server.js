@@ -333,7 +333,9 @@ async function api(req, res, u){
     if (!same && !selfAuth && !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin) && !(p === '/api/pc' && bridgeOk(req))) return json(res, 403, { error: 'origin not allowed' });
   }
   if (p === '/api/token') return json(res, 200, { token: TOKEN });
-  if (!authed(req) && !(p === '/api/pc' && bridgeOk(req)) && !publicApi(p, req.method)) return json(res, 401, { error: 'unauthorized' });
+  // logout is a cookie-session action; allow same-origin session without x-aios-token
+  const isLogout = p === '/api/logout' && req.method === 'POST';
+  if (!authed(req) && !(isLogout && isAuthorized(req)) && !(p === '/api/pc' && bridgeOk(req)) && !publicApi(p, req.method)) return json(res, 401, { error: 'unauthorized' });
   // ---- CLOUD DATABASE (sync of chats/settings/library) ----
   if (p === '/api/db/status') { await dbReady; return json(res, 200, { ok: true, ...(await DB.status()) }); }
   if (p === '/api/db/pull') { await dbReady; const data = await DB.all(''); return json(res, 200, { ok: true, data }); }

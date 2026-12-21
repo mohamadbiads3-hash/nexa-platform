@@ -7612,7 +7612,7 @@ async function renderAccountPane(){
     +'<p class="muted small">جلسة الدخول تبقى 7 أيام على هذا المتصفح. «حذف الحساب» يمسح حسابك (الخطة والأرصدة) ويسجّل خروجك؛ ملفاتك ومشاريعك على جهازك لا تُحذف.</p>';
   box.querySelector('#accLogin').onclick=()=>{ $('#settingsModal').classList.remove('open'); showLoginOverlay(); };
   box.querySelector('#accPlans').onclick=()=>{ $('#settingsModal').classList.remove('open'); openPlans(); };
-  box.querySelector('#accLogout').onclick=async()=>{ try{ await fetch('/api/logout',{method:'POST'}); }catch(e){} location.href='/'; };
+  box.querySelector('#accLogout').onclick=async()=>{ try{ if(typeof apiFetch==='function') await apiFetch('/api/logout',{method:'POST'}); else await fetch('/api/logout',{method:'POST',credentials:'same-origin'}); }catch(e){ try{ await fetch('/api/logout',{method:'POST',credentials:'same-origin'}); }catch(_){} } location.href='/'; };
   box.querySelector('#accDelete').onclick=async()=>{
     if(!confirm('حذف حسابك؟ سيُمسح حسابك (الخطة والأرصدة) وتُسجَّل خروجك.'))return;
     if(!confirm('تأكيد نهائي: لا يمكن التراجع. متابعة؟'))return;
