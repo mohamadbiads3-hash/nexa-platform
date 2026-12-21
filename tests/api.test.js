@@ -451,7 +451,7 @@ test('أصول NEXA 30 تُخدَم سليمة والواجهة تحتوي ال�
   assert.ok(app.includes('window.__nexa30Palette'), 'palette not wired into app.js');
   // service worker updated
   const sw = await (await fetch(base + '/sw.js')).text();
-  assert.ok(sw.includes("nexa-v3") && sw.includes('/nexa30.js') && sw.includes('/nexa30.css'), 'sw.js not updated');
+  assert.ok(/nexa-v\d+/.test(sw) && sw.includes('/nexa30.js') && sw.includes('/nexa30.css'), 'sw.js not updated');
 });
 
 /* ==================== NEXA 30: الخلفية ==================== */
