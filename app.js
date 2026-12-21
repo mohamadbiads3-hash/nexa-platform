@@ -1910,11 +1910,6 @@ function toggleSidebar(){
 function closeMobile(){if(window.innerWidth<=900)document.body.classList.remove('mobile-open')}
 $('#collapseBtn').onclick=toggleSidebar;
 $('#expandBtn').onclick=toggleSidebar;
-$$('#mobileNav [data-mnav]').forEach(b=>b.onclick=()=>{
-  showView(b.dataset.mnav);
-  $$('#mobileNav button').forEach(x=>x.classList.toggle('on',x===b));
-  closeMobile();
-});
 
 /* ---------- Local providers UI ---------- */
 let connOK=false;
