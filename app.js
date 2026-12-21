@@ -5146,8 +5146,8 @@ function tutorExport(){
 function tutorWelcome(){
   tPush('bot','أهلاً بك في <b>المدرّس</b> 🎓<br>اسألني أي شيء دراسي، أو استخدم الأوامر: <code>اشرح: ...</code> · <code>لخّص: ...</code> · <code>اختبار: ...</code> · <code>بطاقات: ...</code> · <code>خطة: ...</code> · <code>امتحان</code> · <code>تركيز 25</code> · <code>حل 12*(3+4)</code> · <code>بسّط: ...</code> · <code>ترجم: ...</code>');
 }
-$('#tutorSend').addEventListener('click',()=>tutorSend());
-$('#tutorInput').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();tutorSend()}});
+$('#tutorSend').addEventListener('click',()=>(window.tutorSend||tutorSend)());
+$('#tutorInput').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();(window.tutorSend||tutorSend)()}});
 $('#tutorChips').addEventListener('click',e=>{
   const b=e.target.closest('[data-tc]');if(!b)return;
   $('#tutorInput').value=b.dataset.tc;
@@ -8826,4 +8826,114 @@ async function summarizeChatNow(){
     r.onerror=()=>{ status.textContent='خطأ في التقنية'; };
     r.start();
   };
+})();
+
+
+/* NEXA_PRO20_REAL_V1 */
+(function(){
+  const $id=(id)=>document.getElementById(id);
+  const toast2=(m)=>{ try{ if(typeof toast==='function') toast(m); }catch(e){} };
+  const setOut=(id,txt)=>{ const el=$id(id); if(el) el.textContent=String(txt||''); };
+  const getLS=(k,d)=>{ try{ return JSON.parse(localStorage.getItem(k)||JSON.stringify(d)); }catch(e){ return d; } };
+  const setLS=(k,v)=>{ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} };
+
+  // 18 context depth
+  const ctx=$id('proCtxRange'), ctxVal=$id('proCtxVal');
+  if(ctx){ const v=+(localStorage.getItem('nexa2_pro_ctx')||12); ctx.value=v; if(ctxVal) ctxVal.textContent=String(v);
+    ctx.oninput=()=>{ localStorage.setItem('nexa2_pro_ctx', String(ctx.value)); if(ctxVal) ctxVal.textContent=String(ctx.value); };
+  }
+  // toggles
+  ['proCoT','proSelfAssess','proMultiExpert'].forEach(id=>{ const el=$id(id); if(!el) return; const k='nexa2_'+id; el.checked=localStorage.getItem(k)==='1'; el.onchange=()=>localStorage.setItem(k, el.checked?'1':'0'); });
+
+  // 2 memory
+  $id('proMemSave') && ($id('proMemSave').onclick=()=>{ const k=($id('proMemKey').value||'').trim(); const v=($id('proMemVal').value||'').trim(); if(!k||!v) return toast2('اكتب المفتاح والقيمة'); const m=getLS('nexa2_pro_memory',{}); m[k]= {v, t:Date.now()}; setLS('nexa2_pro_memory',m); setOut('proMemOut','تم الحفظ: '+k); });
+  $id('proMemLoad') && ($id('proMemLoad').onclick=()=>{ const k=($id('proMemKey').value||'').trim(); const m=getLS('nexa2_pro_memory',{}); if(k && m[k]) return setOut('proMemOut', m[k].v); const keys=Object.keys(m).slice(-5); setOut('proMemOut', keys.length?('المفاتيح المحفوظة: '+keys.join('، ')):'لا توجد ذاكرة بعد'); });
+
+  // 3 tools
+  $id('proToolCalc') && ($id('proToolCalc').onclick=()=>{ const q=($id('proToolInput').value||'').trim(); try{ if(!/^[0-9+\-*/().%\s^]+$/.test(q)) throw 0; const r=Function('return ('+q.replace(/\^/g,'**')+')')(); setOut('proToolOut','= '+r); }catch(e){ setOut('proToolOut','معادلة غير صالحة'); } });
+  $id('proToolSearch') && ($id('proToolSearch').onclick=async()=>{ const q=($id('proToolInput').value||'').trim(); if(!q) return; setOut('proToolOut','جارٍ البحث...'); try{ const r=await apiFetch('/api/search?q='+encodeURIComponent(q)); const items=(r&&r.results||r&&r.items||[]).slice(0,3); setOut('proToolOut', items.map(x=>('- '+(x.title||x.name||'')+': '+(x.url||x.link||''))).join('\n') || JSON.stringify(r).slice(0,500)); }catch(e){ setOut('proToolOut','تعذر البحث'); } });
+  $id('proToolTranslate') && ($id('proToolTranslate').onclick=async()=>{ const q=($id('proToolInput').value||'').trim(); if(!q) return; setOut('proToolOut','جارٍ الترجمة...'); try{ const out=await (typeof rawGen==='function'?rawGen('ترجم النص التالي بدقة (إذا عربي فإلى إنجليزي، وإذا إنجليزي فإلى عربي). أعد الترجمة فقط:\n'+q,400):Promise.resolve('')); setOut('proToolOut', out||'تعذر'); }catch(e){ setOut('proToolOut','تعذر'); } });
+
+  // 4 feedback
+  function saveFb(val){ const last=getLS('nexa2_tutor_msgs',[]).slice().reverse().find(m=>m.role==='assistant'||m.role==='ai'); const fb=getLS('nexa2_pro_feedback',[]); fb.push({t:Date.now(),val, text:String((last&&last.text)||'').slice(0,200)}); setLS('nexa2_pro_feedback',fb.slice(-200)); setOut('proFbOut','تم حفظ التقييم ('+fb.length+')'); }
+  $id('proFbUp') && ($id('proFbUp').onclick=()=>saveFb('up'));
+  $id('proFbDown') && ($id('proFbDown').onclick=()=>saveFb('down'));
+
+  // 5 voice
+  function fillVoices(){ const sel=$id('proVoiceSel'); if(!sel||!('speechSynthesis' in window)) return; const vs=speechSynthesis.getVoices(); sel.innerHTML=vs.map((v,i)=>'<option value="'+i+'">'+(v.name||'voice')+' ('+(v.lang||'')+')</option>').join('') || '<option>default</option>'; }
+  fillVoices(); if('speechSynthesis' in window) speechSynthesis.onvoiceschanged=fillVoices;
+  $id('proSpeak20') && ($id('proSpeak20').onclick=()=>{ if(!('speechSynthesis' in window)) return; const text=[...document.querySelectorAll('#lpanel-professional h3')].map(x=>x.textContent).join('. '); const u=new SpeechSynthesisUtterance(text); const sel=$id('proVoiceSel'); const vs=speechSynthesis.getVoices(); const v=vs[+(sel&&sel.value||0)]; if(v) u.voice=v; u.rate=+($id('proVoiceRate')?.value||1); u.lang=(v&&v.lang)||'ar-SA'; speechSynthesis.cancel(); speechSynthesis.speak(u); });
+  $id('proStopSpeak') && ($id('proStopSpeak').onclick=()=>{ try{ speechSynthesis.cancel(); }catch(e){} });
+
+  // 6 image
+  $id('proImgAsk') && ($id('proImgAsk').onclick=async()=>{ const f=$id('proImgInput').files&&$id('proImgInput').files[0]; if(!f) return toast2('اختر صورة'); setOut('proImgOut','جارٍ التحليل...'); const reader=new FileReader(); reader.onload=async()=>{ try{ const dataUrl=String(reader.result||''); const r=await apiFetch('/api/nvidia',{method:'POST',body:JSON.stringify({messages:[{role:'user',content:[{type:'text',text:'حلّل هذه الصورة تعليمياً واستخرج أهم المعلومات والأخطاء إن وجدت. أجب بالعربية.'},{type:'image_url',image_url:{url:dataUrl}}]}],max_tokens:700,temperature:0.2})}); const text=r?.choices?.[0]?.message?.content || r?.text || JSON.stringify(r).slice(0,800); setOut('proImgOut', String(text).slice(0,2000)); }catch(e){ setOut('proImgOut','تعذر التحليل (قد يحتاج تسجيل دخول/اتصال).'); } }; reader.readAsDataURL(f); });
+
+  // 7 agent
+  $id('proAgentRun') && ($id('proAgentRun').onclick=async()=>{ const t=($id('proAgentTask').value||'').trim(); if(!t) return; setOut('proAgentOut','جارٍ تنفيذ المهمة...'); try{ const out=await rawGen('أنت وكيل مهام مستقل. نفّذ المهمة التالية بخطوات واضحة ومخرجات عملية:\n'+t+'\nأعد: الهدف، الخطوات، النتيجة المتوقعة، خطة بديلة.',900); setOut('proAgentOut', out||'تعذر'); }catch(e){ setOut('proAgentOut','تعذر'); } });
+
+  // 8 doc
+  $id('proDocSum') && ($id('proDocSum').onclick=async()=>{ const f=$id('proDocInput').files&&$id('proDocInput').files[0]; if(!f) return toast2('اختر ملفاً'); setOut('proDocOut','جارٍ القراءة...'); const txt=await f.text(); try{ const out=await rawGen('لخّص هذا المستند تعليمياً واستخرج نقاطاً رئيسية وأسئلة مراجعة:\n'+txt.slice(0,12000),900); setOut('proDocOut', out||'تعذر'); }catch(e){ setOut('proDocOut','تعذر'); } });
+
+  // 9 brief
+  $id('proBriefMake') && ($id('proBriefMake').onclick=async()=>{ const t=($id('proBriefTopic').value||'').trim(); if(!t) return; setOut('proBriefOut','جارٍ الإنشاء...'); const out=await rawGen('أنشئ Creative Brief احترافي بالعربية للموضوع التالي. العناصر: الهدف، الجمهور، الرسالة، النبرة، القيود، المخرجات، مقاييس النجاح.\nالموضوع: '+t,700); setOut('proBriefOut', out||'تعذر'); });
+
+  // 10 code check
+  $id('proCodeCheck') && ($id('proCodeCheck').onclick=async()=>{ const c=($id('proCodeIn').value||'').trim(); if(!c) return; setOut('proCodeOut','جارٍ الفحص...'); const out=await rawGen('افحص الكود التالي واذكر الأخطاء المنطقية والأمنية وتحسينات الأداء مع نسخة مصححة مختصرة:\n'+c.slice(0,12000),900); setOut('proCodeOut', out||'تعذر'); });
+
+  // 11 dialect/translate
+  $id('proToAr') && ($id('proToAr').onclick=async()=>{ const t=($id('proDialectIn').value||'').trim(); if(!t) return; setOut('proDialectOut','...'); const out=await rawGen('بسّط النص التالي إلى عربية واضحة سهلة بدون تغيير المعنى:\n'+t,500); setOut('proDialectOut', out||'تعذر'); });
+  $id('proToEn') && ($id('proToEn').onclick=async()=>{ const t=($id('proDialectIn').value||'').trim(); if(!t) return; setOut('proDialectOut','...'); const out=await rawGen('Translate the following text to clear English. Return translation only:\n'+t,500); setOut('proDialectOut', out||'تعذر'); });
+
+  // 12 verify
+  $id('proVerifyRun') && ($id('proVerifyRun').onclick=async()=>{ const q=($id('proVerifyIn').value||'').trim(); if(!q) return; setOut('proVerifyOut','جارٍ التحقق...'); try{ const r=await apiFetch('/api/search?q='+encodeURIComponent(q)); const items=(r&&r.results||r&&r.items||[]).slice(0,4); const ctx=items.map(x=>('- '+(x.title||'')+' :: '+(x.snippet||x.description||'')+' :: '+(x.url||x.link||''))).join('\n'); const out=await rawGen('تحقق من الادعاء التالي باستخدام هذه المصادر فقط. اذكر ما المؤكد وما غير المؤكد وروابط المصادر.\nالادعاء: '+q+'\nالمصادر:\n'+ctx,800); setOut('proVerifyOut', out||ctx||'تعذر'); }catch(e){ setOut('proVerifyOut','تعذر التحقق'); } });
+
+  // 13 plan B
+  $id('proPlanBRun') && ($id('proPlanBRun').onclick=async()=>{ const g=($id('proPlanBIn').value||'').trim(); if(!g) return; setOut('proPlanBOut','...'); const out=await rawGen('ضع خطة أساسية ثم خطة بديلة (Plan B) للمهمة التالية. اذكر مخاطر كل خطوة وكيف نتلافاها:\n'+g,800); setOut('proPlanBOut', out||'تعذر'); });
+
+  // 14 APIs
+  $id('proApiWiki') && ($id('proApiWiki').onclick=async()=>{ const q=($id('proApiIn').value||'').trim(); if(!q) return; setOut('proApiOut','...'); try{ const r=await apiFetch('/api/wiki?q='+encodeURIComponent(q)); setOut('proApiOut', (r && (r.extract||r.summary||r.text)) ? String(r.extract||r.summary||r.text).slice(0,1200) : JSON.stringify(r).slice(0,1200)); }catch(e){ setOut('proApiOut','تعذر'); } });
+  $id('proApiWeather') && ($id('proApiWeather').onclick=async()=>{ const q=($id('proApiIn').value||'').trim(); if(!q) return; setOut('proApiOut','...'); try{ const r=await apiFetch('/api/search?q='+encodeURIComponent('weather '+q)); const items=(r&&r.results||[]).slice(0,3); setOut('proApiOut', items.map(x=>x.title+': '+(x.snippet||'')+' '+(x.url||'')).join('\n')||'لا نتائج'); }catch(e){ setOut('proApiOut','تعذر'); } });
+
+  // 17 procedural memory
+  $id('proProcSave') && ($id('proProcSave').onclick=()=>{ const v=($id('proProcIn').value||'').trim(); if(!v) return; const a=getLS('nexa2_pro_procedures',[]); a.push({t:Date.now(),v}); setLS('nexa2_pro_procedures',a.slice(-100)); setOut('proProcOut','تم حفظ الإجراء ('+a.length+')'); });
+  $id('proProcLoad') && ($id('proProcLoad').onclick=()=>{ const a=getLS('nexa2_pro_procedures',[]); setOut('proProcOut', a.slice(-5).map((x,i)=> (i+1)+') '+x.v).join('\n') || 'لا يوجد'); });
+
+  // 19 challenge
+  $id('proChallenge') && ($id('proChallenge').onclick=async()=>{ setOut('proChallengeOut','...'); const out=await rawGen('أنشئ تحدياً ذهنياً تعليمياً قصيراً بالعربية مع 3 خيارات ثم الإجابة الصحيحة والشرح.',500); setOut('proChallengeOut', out||'تعذر'); });
+
+  // 20 insights
+  $id('proInsights') && ($id('proInsights').onclick=()=>{ const chats=getLS('nexa2_chats',[]); const msgs=chats.reduce((n,c)=>n+((c.messages||[]).length),0); const fb=getLS('nexa2_pro_feedback',[]); const up=fb.filter(x=>x.val==='up').length; const down=fb.filter(x=>x.val==='down').length; const mem=Object.keys(getLS('nexa2_pro_memory',{})).length; const proc=getLS('nexa2_pro_procedures',[]).length; setOut('proInsightsOut', 'المحادثات: '+chats.length+'\nالرسائل: '+msgs+'\nالتقييمات: '+fb.length+' (👍'+up+' / 👎'+down+')\nعناصر الذاكرة: '+mem+'\nالإجراءات المحفوظة: '+proc); });
+
+  // Call (voice -> text -> tutor)
+  let rec=null;
+  $id('proCallStart') && ($id('proCallStart').onclick=()=>{ const Rec=window.SpeechRecognition||window.webkitSpeechRecognition; if(!Rec) return setOut('proCallOut','المتصفح لا يدعم التعرف الصوتي.'); rec=new Rec(); rec.lang='ar-SA'; rec.interimResults=false; rec.continuous=false; setOut('proCallOut','أستمع الآن... تحدث.'); rec.onresult=(ev)=>{ const t=String(ev.results[0][0].transcript||'').trim(); setOut('proCallOut','أنت قلت: '+t); const inp=$id('tutorInput'); if(inp){ inp.value=t; } try{ if(typeof tutorSend==='function') tutorSend(t); }catch(e){} }; rec.onerror=()=>setOut('proCallOut','حدث خطأ في الاستماع'); rec.start(); });
+  $id('proCallStop') && ($id('proCallStop').onclick=()=>{ try{ rec && rec.stop(); }catch(e){} setOut('proCallOut','تم الإيقاف.'); });
+  $id('proSpeakToTextBtn') && ($id('proSpeakToTextBtn').onclick=()=>{ $id('proCallStart')?.click(); });
+
+  // Patch tutorSend to respect context depth / CoT / modes (real behavior)
+  if(typeof window.tutorSend === 'function' && !window.__tutorProPatched){
+    const orig = window.tutorSend;
+    window.tutorSend = async function(forceText){
+      try{
+        const depth=+(localStorage.getItem('nexa2_pro_ctx')||12);
+        window.__tutorDepth = Math.max(4, Math.min(40, depth));
+        const cot = localStorage.getItem('nexa2_proCoT')==='1';
+        const multi = localStorage.getItem('nexa2_proMultiExpert')==='1';
+        const assess = localStorage.getItem('nexa2_proSelfAssess')==='1';
+        let t = (typeof forceText==='string'?forceText:($id('tutorInput')?.value||'')).trim();
+        if(t && (cot||multi||assess)){
+          let prefix='';
+          if(cot) prefix += 'فكّر خطوة بخطوة ثم أعط الإجابة النهائية بوضوح.\n';
+          if(multi) prefix += 'أجب كفريق خبراء متعدد التخصصات ثم قدّم خلاصة موحدة.\n';
+          if(assess) prefix += 'قبل الإجابة حدد إن كان المستخدم يحتاج ملخصاً أم تفصيلاً وأجب accordingly.\n';
+          if(prefix && !t.startsWith('[NEXA_PRO]')){
+            t='[NEXA_PRO]\n'+prefix+'\nسؤال المستخدم:\n'+t;
+            if(typeof forceText==='string') forceText=t; else { const inp=$id('tutorInput'); if(inp) inp.value=t; }
+          }
+        }
+      }catch(e){}
+      return orig.apply(this, arguments);
+    };
+    window.__tutorProPatched=true;
+  }
 })();
