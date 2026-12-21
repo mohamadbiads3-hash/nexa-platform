@@ -8805,3 +8805,25 @@ async function summarizeChatNow(){
     speechSynthesis.speak(u);
   };
 })();
+
+/* NEXA_PRO_FEATURES_TO_TEXT */
+(function(){
+  const btn=document.getElementById('proSpeakToTextBtn');
+  if(!btn)return;
+  btn.onclick=()=>{
+    const Rec=window.SpeechRecognition||window.webkitSpeechRecognition;
+    if(!Rec){ try{ if(typeof toast==='function') toast('المتصفح لا يدعم التقنية للكلام'); }catch(e){} return; }
+    const r=new Rec(); r.lang='ar-SA'; r.interimResults=false;
+    const status=document.getElementById('proSpeakToTextStatus');
+    if(!status){
+      status=document.createElement('div');
+      status.id='proSpeakToTextStatus';
+      status.className='muted small';
+      btn.after(status);
+    }
+    status.textContent='جارٍ الاستماع...';
+    r.onresult=ev=>{ const t=String(ev.results[0][0].transcript||''); status.textContent=t? 'تم: '+t : status.textContent; };
+    r.onerror=()=>{ status.textContent='خطأ في التقنية'; };
+    r.start();
+  };
+})();
