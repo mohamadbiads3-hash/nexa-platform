@@ -430,11 +430,11 @@ async function apiReply(text,attachImgs,history,onToken){
   if(tr)return tr;
   return null;
 }
-async function cloudReply(text,attachImgs,hist,sys,prov,onToken){
+async function cloudReply(text,attachImgs,hist,sys,prov,onToken,opts){
   const key=localStorage.getItem('nexa2_apikey');
   const viaServer=/^https?:$/.test(location.protocol);
   if(!key&&!(prov==='nvidia'&&viaServer))return null;
-  let modelName=localStorage.getItem('nexa2_model')||'gpt-4o-mini';
+  let modelName=(opts&&opts.model)||localStorage.getItem('nexa2_model')||'gpt-4o-mini';
   if(prov==='openrouter'&&(!modelName||modelName==='gpt-4o-mini'))modelName=chooseOpenRouterFree()||modelName;
   const imgs=(attachImgs||[]).map(a=>a.dataUrl||a.thumb).filter(Boolean);
   try{
@@ -451,7 +451,7 @@ async function cloudReply(text,attachImgs,hist,sys,prov,onToken){
     const hdr={'Content-Type':'application/json'};
     if(key)hdr.Authorization='Bearer '+key;
     if(prov==='nvidia'&&viaServer){ if(key)hdr['x-nv-key']=key; try{ const tk=await getToken(); if(tk)hdr['x-aios-token']=tk; }catch(e){} }
-    const r=await fetch(url,{method:'POST',headers:hdr,body:JSON.stringify({model:modelName,messages:[{role:'system',content:sys},...hist,{role:'user',content}],max_tokens:65535,...(prov==='nvidia'?{reasoning_effort:'high',chat_template_kwargs:{enable_thinking:true}}:{}),...(onToken?{stream:true}:{})})});
+    const r=await fetch(url,{method:'POST',headers:hdr,body:JSON.stringify({model:modelName,messages:[{role:'system',content:sys},...hist,{role:'user',content}],max_tokens:(opts&&opts.maxTokens)||65535,...(prov==='nvidia'?(opts&&opts.fast?{reasoning_effort:'low',chat_template_kwargs:{enable_thinking:false}}:{reasoning_effort:'high',chat_template_kwargs:{enable_thinking:true}}):{}),...(onToken?{stream:true}:{})})});
     if(r.status===429){
       let j=null;try{ j=await r.json(); }catch(e){}
       if(j&&j.upgrade){ try{ toast(j.error||'نفدت الأرصدة اليومية'); openPlans(); }catch(e){} }
@@ -1012,6 +1012,7 @@ function speakText(s){
 function actionsRow(msg,idx){
   const d=document.createElement('div');d.className='msg-actions';
   d.innerHTML='<button data-act="copy" data-i="'+idx+'" title="نسخ">'+IC.copy+'</button><button data-act="speak" data-i="'+idx+'" title="استماع">'+IC.speak+'</button><button data-act="like" title="رد مفيد">'+IC.like+'</button><button data-act="regen" title="إعادة توليد">'+IC.regen+'</button>'
+    +'<button data-act="suggest" data-i="'+idx+'" title="اقتراحات متابعة ذكية لهذا الرد"><span style="font-size:14px;line-height:1">💡</span></button>'
     +'<button data-act="quote" data-i="'+idx+'" title="الرد مع اقتباس هذه الرسالة"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 6 6v4"/></svg></button>'
     +'<button data-act="branch" data-i="'+idx+'" title="تفريع المحادثة من هنا إلى محادثة جديدة"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 7v10M6 12c0-2.6 2-4.5 5-4.5h5"/></svg></button>'
     +'<button data-act="del" data-i="'+idx+'" title="حذف هذه الرسالة">'+IC.trash+'</button>';
@@ -1547,6 +1548,7 @@ thread.addEventListener('click',e=>{
   const chat=chats.find(c=>c.id===currentId); const m=chat?.messages[+b.dataset.i]; if(!m)return;
   if(b.dataset.act==='copy'){navigator.clipboard.writeText(m.text||'');toast('تم نسخ الرد')}
   if(b.dataset.act==='speak')speakText(m.text||'')
+  if(b.dataset.act==='suggest'){smartFollowupsFor(m,b.closest('.msg'));return}
   if(b.dataset.act==='like'){b.classList.toggle('liked');toast(b.classList.contains('liked')?'شكراً لملاحظتك':'')}
   if(b.dataset.act==='regen'){
     if(busy)return;
@@ -2181,6 +2183,14 @@ function paletteItems(q){
     {label:'🧠 خريطة ذهنية لآخر رد',icon:IC.chat,fn:mindMapLast},
     {label:'نسخ آخر رد كـ Markdown',icon:IC.chat,fn:copyLastMarkdown},
     {label:'الاشتراكات والأرصدة',icon:IC.chat,fn:openPlans},
+    {label:'✨ حسّن طلبك (تحسين البرومبت)',icon:IC.chat,fn:()=>enhancePrompt()},
+    {label:'✅ مهامي الذكية (قائمة مهام)',icon:IC.chat,fn:openTodos},
+    {label:'📝 استخرج المهام من آخر رد',icon:IC.chat,fn:extractTodosFromLast},
+    {label:'🗒️ لخّص المحادثة بالذكاء الاصطناعي',icon:IC.chat,fn:summarizeChatNow},
+    {label:'💡 اقتراحات متابعة لآخر رد',icon:IC.chat,fn:suggestForLastReply},
+    {label:'⚡ مساعد المهمة (أوامر المهمة المتقدمة)',icon:IC.chat,fn:()=>{showView('chat');setMode('mission');setTimeout(()=>{try{send('مساعد المهمة');}catch(e){}},150)}},
+    {label:'🗂️ سجل المهام',icon:IC.chat,fn:()=>{showView('chat');setMode('mission');setTimeout(()=>{try{send('سجل المهام');}catch(e){}},150)}},
+    {label:'🛡️ نطاق المهمة (قراءة فقط / بدون أوامر)',icon:IC.chat,fn:()=>{showView('chat');setMode('mission');setTimeout(()=>{try{send('نطاق المهمة');}catch(e){}},150)}},
     {label:'الإعدادات',icon:IC.chat,fn:openSettings}];
   const qq=String(q||'').toLowerCase();
   const found=chats.filter(c=>!q||c.title.toLowerCase().includes(qq)||(c.messages||[]).some(m=>String(m.text||'').toLowerCase().includes(qq)))
@@ -7452,22 +7462,26 @@ function voiceHandleUtterance(text){
 function showLoginOverlay(){
   if(document.querySelector('#loginGate'))return;
   const ov=document.createElement('div');ov.id='loginGate';
-  ov.innerHTML='<div class="lg-box"><div class="lg-ico">🔐</div><h2>تسجيل الدخول</h2><p>سجّل الدخول للمتابعة إلى NEXA.</p><input id="lgPw" type="password" placeholder="كلمة المرور" autocomplete="current-password"><div class="lg-err" id="lgErr"></div><button id="lgGo">دخول</button><a class="lg-google" href="/__auth/google">الدخول بحساب Google</a></div>';
+  ov.innerHTML='<form class="lg-box" id="lgForm" novalidate><div class="lg-ico">🔐</div><h2>تسجيل الدخول</h2><p>سجّل الدخول للمتابعة إلى NEXA.</p><input id="lgPw" type="password" placeholder="كلمة المرور" autocomplete="current-password" enterkeyhint="go" dir="ltr"><div class="lg-err" id="lgErr" role="alert"></div><button id="lgGo" type="submit">دخول</button><a class="lg-google" href="/__auth/google">الدخول بحساب Google</a></form>';
   document.body.appendChild(ov);
+  let sending=false;
   const go=async()=>{
-    const btn=document.getElementById('lgGo');
+    if(sending)return; sending=true;
+    const btn=document.getElementById('lgGo'), err=document.getElementById('lgErr');
     const pw=document.getElementById('lgPw').value;
+    if(!pw){ err.textContent='أدخل كلمة المرور أولاً'; sending=false; document.getElementById('lgPw').focus(); return; }
     if(btn){ btn.disabled=true; btn.textContent='جارٍ الدخول…'; }
+    err.textContent='';
     try{
-      const r=await fetch('/__login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:pw,next:'/'})});
+      const r=await fetch('/__login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:pw,next:location.pathname+location.search})});
       if(r.ok){ location.reload(); return; }
       let msg='كلمة المرور غير صحيحة'; try{ const j=await r.json(); if(j&&j.error)msg=j.error; }catch(e){}
-      document.getElementById('lgErr').textContent=msg;
-    }catch(e){ document.getElementById('lgErr').textContent='تعذّر الاتصال بالخادم — تحقق من الشبكة'; }
+      err.textContent=msg;
+    }catch(e){ err.textContent='تعذّر الاتصال بالخادم — تحقق من الشبكة ثم أعد المحاولة'; }
+    sending=false;
     if(btn){ btn.disabled=false; btn.textContent='دخول'; }
   };
-  document.getElementById('lgGo').onclick=go;
-  document.getElementById('lgPw').addEventListener('keydown',e=>{ if(e.key==='Enter')go(); });
+  document.getElementById('lgForm').addEventListener('submit',e=>{ e.preventDefault(); go(); });
   setTimeout(()=>document.getElementById('lgPw')?.focus(),80);
 }
 async function ensureLoggedIn(){
@@ -7894,3 +7908,521 @@ async function exportMissionScript(){
   try{ const r=await pcFetch('/api/pc',{method:'POST',body:JSON.stringify({op:'write',path:file,content:lines.join('\n')})}); toast('صُدّر السكربت: '+file+' ('+steps.length+' أمر)'); return r; }
   catch(e){ toast('تعذّر التصدير'); }
 }
+
+
+/* ================= NEXA Power Tools (vNext): prompt enhancer · smart follow-ups · smart todos · AI chat summary ================= */
+async function nexaMeta(instruction, inputText){
+  const cur=localStorage.getItem('nexa2_provider');
+  const prov=['openai','openrouter','gemini','groq','nvidia'].includes(cur)?cur:'nvidia';
+  const sys='أنت مساعد NEXA الداخلي. نفّذ المطلوب بدقة وأعد النتيجة فقط دون مقدمات أو تعليقات أو شرح للتعليمات، ودون أي وسوم خاصة مثل [[FOLLOW]] أو [[QUIZ]] أو [[MEM]]. اكتب دائماً بلغة النص المطلوب نفسها (إن كان النص عربياً فأجب بالعربية الفصحى حصراً). لا تكتب أي ملاحظات أو تفسيرات حول ما فعلته.';
+  let out=null;
+  try{ out=await cloudReply(instruction+'\n\n'+String(inputText||''),null,[],sys,prov,null,{fast:true}); }catch(e){}
+  if(!out){ try{ out=await apiReply(instruction+'\n\n'+String(inputText||''),null,[],null); }catch(e){} }
+  let clean=stripLiveTags(String(out||'')).replace(/```[a-zA-Z]*\s*|```/g,'').trim();
+  // drop meta-commentary lines such as "(Note: ...)" / "ملاحظة: ..." / "Here are ..."
+  clean=clean.split('\n').filter(l=>!/^\s*[\(\[]?\s*(?:note|ملاحظة|here (?:are|is)|sure|certainly|of course|بالطبع|بالتأكيد)\b/i.test(l)).join('\n').trim();
+  return clean;
+}
+
+/* ---------- 1) ✨ حسّن طلبك ---------- */
+let __nxDraftPrev=null;
+async function enhancePrompt(){
+  if(busy)return toast('انتظر انتهاء الرد الحالي');
+  const cur=String(input.value||'').trim();
+  if(!cur)return toast('اكتب طلبك أولاً ثم اضغط ✨ لتحسينه');
+  if(__nxDraftPrev!==null&&cur===window.__nexaEnhanced){
+    input.value=__nxDraftPrev; __nxDraftPrev=null; window.__nexaEnhanced=null; autoResize(); input.focus();
+    return toast('↩️ رجعت إلى طلبك الأصلي');
+  }
+  const btn=$('#enhancePromptBtn'); if(btn)btn.disabled=true;
+  toast('✨ أحسّن طلبك…');
+  const out=await nexaMeta('أعد صياغة طلب المستخدم التالي ليصبح أوضح وأكثر تفصيلاً وفعالية للنموذج: أضف السياق المفقود والقيود والمخرجات المطلوبة خطوة بخطوة دون اختراع حقائق جديدة ودون مقدمات. أعد الطلب المحسّن فقط، باللغة نفسها، دون أي شرح إضافي ولا علامات اقتباس.', cur);
+  if(btn)btn.disabled=false;
+  const clean=String(out||'').trim().replace(/^```[a-z]*\s*|```$/gi,'').replace(/^(?:\*\*)?(?:الطلب|البرومبت|Prompt)(?:\s+المحسّ?ن)?(?:\*\*)?\s*[:：]\s*/i,'').replace(/^["'«»]+|["'«»]+$/g,'').trim();
+  if(!clean||clean.length<4||clean===cur){ __nxDraftPrev=null; window.__nexaEnhanced=null; return toast('تعذّر تحسين الطلب — حاول مجدداً'); }
+  __nxDraftPrev=cur; window.__nexaEnhanced=clean;
+  input.value=clean; autoResize(); input.focus();
+  toast('✨ حُسّن الطلب — اضغط الزر مرة أخرى للرجوع');
+}
+(function(){
+  const sb=$('#sendBtn');
+  if(!sb||!sb.parentElement)return;
+  const b=document.createElement('button');
+  b.type='button'; b.id='enhancePromptBtn'; b.className='cbtn'; b.title='✨ حسّن طلبك بالذكاء الاصطناعي (اضغط مرة أخرى للرجوع)'; b.setAttribute('aria-label','حسّن طلبك');
+  b.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8L19 15z"/></svg>';
+  b.onclick=enhancePrompt;
+  sb.parentElement.insertBefore(b,sb);
+})();
+
+/* ---------- 2) 💡 اقتراحات متابعة ذكية ---------- */
+async function smartFollowupsFor(msg, container){
+  if(!msg||!String(msg.text||'').trim())return toast('لا يوجد رد لاقتراح متابعة له');
+  if(busy)return toast('انتظر انتهاء الرد الحالي');
+  let box=container?container.querySelector(':scope > .nx-followups'):null;
+  if(!box&&container){ box=document.createElement('div'); box.className='follow-chips nx-followups'; container.appendChild(box); }
+  if(!box)return toast('لا يمكن عرض الاقتراحات هنا');
+  box.innerHTML='<span class="nx-follow-load"><span class="dotst"></span> أقترح أسئلة متابعة…</span>';
+  const out=await nexaMeta('اقترح 3 أسئلة متابعة قصيرة وذكية (كل سؤال لا يزيد عن 10 كلمات) تدفع المحادثة إلى الأمام بناءً على آخر رد. اكتب الأسئلة بلغة آخر رد (إن كان عربياً فبالعربية الفصحى). أعد كل سؤال في سطر مستقل فقط، ينتهي بعلامة استفهام، دون ترقيم أو رموز نقطية أو شرح أو أي جملة تمهيدية.', String(msg.text).slice(0,4000));
+  const lines=String(out||'').split('\n').map(s=>s.replace(/^\s*(?:[-*•]|\d+[.)\-])\s*/,'').replace(/^["'«»]+|["'«»]+$/g,'').trim()).filter(s=>s.length>3&&s.length<140&&!/(?:[:：]\s*$)/.test(s)&&(/[?؟]\s*$/.test(s)||s.length<=60)).slice(0,3);
+  if(!lines.length){ box.innerHTML='<span class="nx-follow-load">لم أستطع توليد اقتراحات الآن</span>'; return; }
+  box.innerHTML=lines.map(s=>'<button class="follow-chip nx-follow-chip" data-follow="'+esc(s)+'">💡 '+esc(s)+'</button>').join('');
+}
+function suggestForLastReply(){
+  const ais=thread.querySelectorAll('.msg.ai');
+  const last=ais[ais.length-1];
+  smartFollowupsFor({text:lastAiText()}, last);
+}
+
+/* ---------- 3) ✅ مهامي الذكية (استخراج + قائمة + إرسال كمهمة) ---------- */
+function todoList(){ try{ const l=JSON.parse(localStorage.getItem('nexa2_todos')||'[]'); return Array.isArray(l)?l:[]; }catch(e){ return []; } }
+function todoSave(l){ try{ localStorage.setItem('nexa2_todos',JSON.stringify((l||[]).slice(0,200))); }catch(e){} }
+function renderTodos(){
+  const m=$('#todoModal'); if(!m)return;
+  const l=todoList(), done=l.filter(t=>t.done).length, body=m.querySelector('#todoBody');
+  if(!body)return;
+  body.innerHTML=(l.length?l.map((t,i)=>'<div class="todo-row'+(t.done?' done':'')+'"><button class="todo-chk" data-todo="'+i+'" data-todoact="toggle" title="إنجاز">'+(t.done?'✓':'')+'</button><span class="todo-txt" dir="auto">'+esc(t.text)+'</span><button class="todo-go" data-todo="'+i+'" data-todoact="mission" title="نفّذها كمهمة على الكمبيوتر">⚡</button><button class="todo-del" data-todo="'+i+'" data-todoact="del" title="حذف">✕</button></div>').join(''):'<p class="muted" style="padding:10px 2px">لا مهام بعد — اكتب مهمة أدناه أو استخرج المهام من آخر رد.</p>')
+    +'<div class="todo-add"><input id="todoNew" placeholder="أضف مهمة جديدة…" maxlength="300"><button class="btn-dark" id="todoAddBtn">إضافة</button></div>';
+  const cnt=m.querySelector('#todoCount'); if(cnt)cnt.textContent=done+' / '+l.length+' منجزة';
+  body.querySelectorAll('[data-todoact="toggle"]').forEach(b=>b.onclick=()=>{ const l2=todoList(), t=l2[+b.dataset.todo]; if(!t)return; t.done=!t.done; todoSave(l2); renderTodos(); });
+  body.querySelectorAll('[data-todoact="del"]').forEach(b=>b.onclick=()=>{ const l2=todoList(); l2.splice(+b.dataset.todo,1); todoSave(l2); renderTodos(); });
+  body.querySelectorAll('[data-todoact="mission"]').forEach(b=>b.onclick=()=>{ const t=todoList()[+b.dataset.todo]; if(!t)return; m.classList.remove('open'); if(isPhoneDevice())return toast('المهمة تعمل على الحاسوب فقط'); setMode('mission'); setTimeout(()=>{ try{ send(t.text); }catch(e){} },90); });
+  const inp=body.querySelector('#todoNew');
+  const add=()=>{ const v=String(inp.value||'').trim(); if(!v)return; const l2=todoList(); l2.unshift({id:Date.now()+Math.random(),text:v.slice(0,300),done:false,ts:Date.now()}); todoSave(l2); inp.value=''; renderTodos(); setTimeout(()=>body.querySelector('#todoNew')?.focus(),30); };
+  body.querySelector('#todoAddBtn').onclick=add;
+  inp.addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); add(); } });
+}
+function openTodos(){
+  let m=$('#todoModal');
+  if(!m){
+    m=document.createElement('div'); m.id='todoModal'; m.className='modal'; document.body.appendChild(m);
+    m.innerHTML='<div class="modal-box todo-box"><div class="todo-head"><b>✅ مهامي الذكية</b><small id="todoCount"></small><span class="fe-sp"></span><button class="icon-btn" id="todoX" title="إغلاق">✕</button></div><div id="todoBody"></div><div class="todo-foot"><button class="btn-ghost" id="todoExtract">📝 استخرج المهام من آخر رد</button><button class="btn-ghost" id="todoCopy">📋 نسخ</button><button class="btn-ghost" id="todoClearDone">🧹 حذف المنجز</button></div></div>';
+    m.addEventListener('click',e=>{ if(e.target===m)m.classList.remove('open'); });
+    m.querySelector('#todoX').onclick=()=>m.classList.remove('open');
+    m.querySelector('#todoExtract').onclick=extractTodosFromLast;
+    m.querySelector('#todoCopy').onclick=()=>{ const txt=todoList().map(t=>(t.done?'- [x] ':'- [ ] ')+t.text).join('\n')||'لا مهام'; navigator.clipboard.writeText(txt).then(()=>toast('نُسخت القائمة ✓')).catch(()=>{}); };
+    m.querySelector('#todoClearDone').onclick=()=>{ todoSave(todoList().filter(t=>!t.done)); renderTodos(); toast('حُذفت المنجزة'); };
+  }
+  m.classList.add('open');
+  renderTodos();
+}
+async function extractTodosFromLast(){
+  const t=lastAiText(); if(!t)return toast('لا يوجد رد بعد لاستخراج المهام منه');
+  if(busy)return toast('انتظر انتهاء الرد الحالي');
+  openTodos();
+  const cnt=$('#todoCount'); if(cnt)cnt.textContent='⏳ أستخرج المهام من الرد…';
+  const out=await nexaMeta('استخرج المهام والخطوات التنفيذية القابلة للتنفيذ من النص التالي. اكتب كل مهمة بلغة النص نفسه (إن كان عربياً فبالعربية الفصحى حصراً) بصياغة أمرية قصيرة. أعد قائمة، كل مهمة في سطر مستقل يبدأ بـ "- [ ] "، دون شرح أو مقدمات. إن لم توجد مهام تنفيذية فاكتب "لا توجد مهام".', t.slice(0,6000));
+  const items=String(out||'').split('\n').map(s=>s.replace(/^\s*[-*•]\s*(?:\[[ xX]\]\s*)?/,'').replace(/^\s*\d+[.)\-]\s*/,'').trim()).filter(s=>s.length>2&&!/^لا توجد مهام/.test(s)).slice(0,15);
+  if(!items.length){ renderTodos(); return toast('لم أجد مهاماً تنفيذية في الرد'); }
+  const l=todoList(); let added=0;
+  items.forEach(text=>{ if(!l.some(t=>t.text===text)){ l.unshift({id:Date.now()+Math.random(),text:text.slice(0,300),done:false,ts:Date.now()}); added++; } });
+  todoSave(l); renderTodos(); toast('✅ استُخرجت '+added+' مهمة من الرد');
+}
+
+/* ---------- 4) 📝 ملخص المحادثة بالذكاء الاصطناعي ---------- */
+function renderChatSummary(chat){
+  const old=thread.querySelector('.chat-summary'); if(old)old.remove();
+  if(!chat||!chat.aiSummary)return;
+  const d=document.createElement('div'); d.className='chat-summary';
+  d.innerHTML='<div class="cs-head"><b>📝 ملخص المحادثة</b><span class="fe-sp"></span><button class="cs-refresh" title="تحديث الملخص">🔄</button><button class="cs-x" title="إخفاء الملخص">✕</button></div><div class="cs-body">'+md(chat.aiSummary)+'</div>';
+  d.querySelector('.cs-x').onclick=()=>{ d.remove(); };
+  d.querySelector('.cs-refresh').onclick=async()=>{ d.remove(); await summarizeChatNow(); };
+  thread.prepend(d);
+}
+async function summarizeChatNow(){
+  if(busy)return toast('انتظر انتهاء الرد الحالي');
+  const chat=chats.find(c=>c.id===currentId); if(!chat)return toast('لا توجد محادثة');
+  const msgs=(chat.messages||[]).filter(m=>m.text);
+  if(msgs.length<2)return toast('المحادثة قصيرة جداً للتلخيص');
+  toast('📝 ألخّص المحادثة…');
+  const convo=msgs.slice(-30).map(m=>(m.role==='user'?'المستخدم: ':'المساعد: ')+String(m.text).slice(0,1200)).join('\n');
+  const out=await nexaMeta('لخّص المحادثة التالية في 5-8 نقاط عربية واضحة مع سطر «الخلاصة» في البداية و«الخطوات التالية» في النهاية. لا تزد على 220 كلمة. عناوين قصيرة.', convo);
+  if(!out)return toast('تعذّر التلخيص الآن — حاول مجدداً');
+  chat.aiSummary=out.slice(0,2500); save(); renderChatSummary(chat); scrollDown(); toast('✅ حُفظ ملخص المحادثة أعلى المحادثة');
+}
+(function(){
+  const origRenderChat=renderChat;
+  renderChat=function(chat){ origRenderChat(chat); try{ renderChatSummary(chat); }catch(e){} };
+})();
+
+
+/* ================= Mission v4 — مركز قيادة المهمة (control center) =================
+   يضيف فوق محرك المهمة الحالي: أدوات جديدة (fetch/speak/notify) · نطاقات أمان لكل مهمة ·
+   إيقاف مؤقت/استئناف · شريط تقدّم وعداد زمن وتوكنز حي · سجل مهام دائم مع إعادة تشغيل ·
+   تقارير Markdown قابلة للنسخ/التنزيل/الحفظ في مشاريعي · إحصاءات · أوامر سريعة · تنبيهات.
+   ==================================================================================== */
+(function(){
+  const HIST_KEY='nexa2_mission_history', SCOPE_KEY='nexa2_mission_scope', SOUND_KEY='nexa2_mission_sound';
+  const jget=(k,d)=>{ try{ const v=JSON.parse(localStorage.getItem(k)||'null'); return v==null?d:v; }catch(e){ return d; } };
+  const jset=(k,v)=>{ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} };
+  const mh=()=>{ const l=jget(HIST_KEY,[]); return Array.isArray(l)?l:[]; };
+  const mhSave=l=>jset(HIST_KEY,(l||[]).slice(0,40));
+  const DEF_SCOPE={readonly:false,noRun:false,noWrite:false,noNet:false};
+  const scope=()=>Object.assign({},DEF_SCOPE,jget(SCOPE_KEY,{})||{});
+  function scopeSet(s){ jset(SCOPE_KEY,Object.assign({},DEF_SCOPE,s||{})); renderScopeChip(); }
+  const scopeActive=s=>{ s=s||scope(); return !!(s.readonly||s.noRun||s.noWrite||s.noNet); };
+  function scopeLabel(s){ s=s||scope(); if(s.readonly)return 'قراءة فقط'; const a=[]; if(s.noRun)a.push('بدون أوامر'); if(s.noWrite)a.push('بدون ملفات'); if(s.noNet)a.push('بدون إنترنت'); return a.join(' · ')||'كامل'; }
+  function scopeBlocked(t,a){
+    const s=scope(); if(!scopeActive(s))return '';
+    a=a||{};
+    if(t==='run'&&(s.readonly||s.noRun))return 'تنفيذ أوامر PowerShell';
+    if(t==='open'&&(s.readonly||s.noRun))return 'فتح البرامج/الروابط';
+    if((t==='write'||t==='edit'||t==='zip'||t==='undo')&&(s.readonly||s.noWrite))return 'كتابة الملفات وتعديلها';
+    if(s.readonly){
+      if(t==='ui'){
+        const acts=Array.isArray(a.steps)?a.steps.map(x=>missionUiAction((x&&(x.action||x.tool))||'')):[missionUiAction(a.action||a.tool||'')];
+        if(acts.some(x=>x&&x!=='sleep'&&x!=='move'))return 'التحكم بالفأرة ولوحة المفاتيح';
+      }
+      if(t==='uia'){
+        const ac=String(a.action||'tree').toLowerCase();
+        if(!['tree','find','read','wait','list','get','inspect'].includes(ac))return 'التعديل على التطبيقات عبر UIA';
+      }
+      if(t==='clipboard'&&String(a.action||'').toLowerCase()==='set')return 'الكتابة في الحافظة';
+    }
+    if(t==='fetch'&&s.noNet)return 'جلب صفحات الويب';
+    return '';
+  }
+  try{ Object.assign(MISSION_TOOL_LABELS,{fetch:'جلب صفحة ويب',speak:'نطق صوتي',notify:'إرسال تنبيه'}); }catch(e){}
+  try{
+    const origToolInput=missionToolInput;
+    missionToolInput=function(a){
+      const t=a&&a.tool;
+      if(t==='fetch')return String(a.url||a.target||'').slice(0,160);
+      if(t==='speak'||t==='notify')return '«'+String(a.text||a.title||'').slice(0,120)+'»';
+      return origToolInput(a);
+    };
+  }catch(e){}
+  const S={active:false,paused:false,task:'',start:0,tokens:0,finalText:''};
+  window.__nexaMission=S;
+
+  /* ---------- scope chip in composer ---------- */
+  function renderScopeChip(){
+    const c=$('#missionScopeChip'); if(!c)return;
+    const s=scope();
+    if(!scopeActive(s)){ c.hidden=true; c.innerHTML=''; return; }
+    c.hidden=false;
+    c.innerHTML='<span>🛡️ نطاق المهام: <b>'+esc(scopeLabel(s))+'</b></span><button type="button" id="scopeResetBtn" title="إلغاء النطاق والعودة لكل الأدوات">إلغاء</button>';
+    const b=c.querySelector('#scopeResetBtn'); if(b)b.onclick=()=>{ scopeSet({}); toast('🛡️ أُلغي نطاق المهمة — كل الأدوات متاحة'); };
+  }
+  (function(){
+    const cp=$('#composer'); if(!cp)return;
+    const d=document.createElement('div'); d.id='missionScopeChip'; d.className='scope-chip'; d.hidden=true;
+    cp.insertBefore(d,cp.querySelector('.comp-bar')||cp.firstChild);
+    renderScopeChip();
+  })();
+
+  /* ---------- live title ---------- */
+  let titleT=null;
+  function startTitle(){ stopTitle(); try{ document.title='⚙️ مهمة جارية… — NEXA'; }catch(e){} titleT=setInterval(()=>{ try{ if(!/مهمة جارية/.test(document.title))return; document.title='⚙️ مهمة جارية ('+Math.max(1,Math.round((Date.now()-S.start)/1000))+'ث) — NEXA'; }catch(e){} },1000); }
+  function stopTitle(){ if(titleT){ clearInterval(titleT); titleT=null; } try{ if(/مهمة جارية/.test(document.title))document.title='NEXA — مساعد الذكاء الاصطناعي'; }catch(e){} }
+
+  /* ---------- reports ---------- */
+  function statusIcon(st){ return st==='done'?'✅ مكتملة':st==='stopped'?'⏹️ متوقفة بطلبك':st==='blocked'?'🔒 بانتظار تأكيدك':st==='max'?'⏱️ بلغت الحد الأقصى':st==='error'?'⚠️ فشلت':'⚙️ قيد التنفيذ'; }
+  function buildReport(mission,task,finalText){
+    const steps=(mission.steps||[]).filter(s=>!s.think);
+    const real=steps.filter(s=>!s.note), okN=real.filter(s=>s.ok).length, failN=real.filter(s=>s.ok===false).length;
+    const L=['# 🧾 تقرير مهمة NEXA','',
+      '- **الحالة:** '+statusIcon(mission.status||'run'),
+      '- **المهمة:** '+String(task||'—').replace(/\s+/g,' ').slice(0,400),
+      '- **التاريخ:** '+new Date().toLocaleString('ar-u-nu-latn'),
+      '- **المدة:** '+fmtMs(mission.ms|| (S.active?Date.now()-S.start:0)||0),
+      '- **الخطوات:** '+real.length+' (نجحت '+okN+' · فشلت '+failN+')',
+      (mission.model?('- **النموذج:** '+mission.model):''),
+      '', '## خطوات التنفيذ', ''];
+    if(steps.length){
+      steps.forEach((s,i)=>{
+        if(s.note){ L.push('> 💬 '+String(s.note).replace(/\s+/g,' ').slice(0,400)); return; }
+        const ic=s.ok?'✅':s.ok===false?'⚠️':'⏳';
+        L.push((i+1)+'. '+ic+' **'+(s.label||s.tool||'خطوة')+'**'+(s.ms?(' ('+fmtMs(s.ms)+')'):''));
+        if(s.input)L.push('   - المدخل: `'+String(s.input).replace(/`/g,'').replace(/\s+/g,' ').slice(0,240)+'`');
+        if(s.brief)L.push('   - النتيجة: '+String(s.brief).replace(/\s+/g,' ').slice(0,240));
+        else if(s.out)L.push('   - النتيجة: '+String(s.out).replace(/\s+/g,' ').slice(0,240));
+      });
+    } else L.push('(لا خطوات مسجلة)');
+    if(finalText){ L.push('', '## النتيجة النهائية', '', String(finalText).replace(/\[\[\s*MEM\s*:[\s\S]*?\]\]/gi,'').slice(0,6000)); }
+    return L.join('\n').replace(/\n{3,}/g,'\n\n').trim();
+  }
+  function taskOf(card){
+    if(S.active&&S.task)return S.task;
+    if(card._mission&&card._mission._task)return card._mission._task;
+    try{ const prev=card.closest('.msg')?.previousElementSibling; if(prev&&prev.classList.contains('user'))return (prev.querySelector('.bubble')?.textContent||'').trim(); }catch(e){}
+    try{ const u=[...document.querySelectorAll('#thread .msg.user .bubble')].pop(); if(u&&card.closest('.msg')===document.querySelector('#thread .msg.ai:last-of-type'))return u.textContent.trim(); }catch(e){}
+    return '';
+  }
+  function finalOf(card){
+    if(S.finalText&&card._mission&&(card._mission.status!=='run'))return S.finalText;
+    try{ return (card.closest('.msg')?.querySelector('.body')?.innerText||'').trim(); }catch(e){ return ''; }
+  }
+  function reportFor(card){
+    const m=card._mission||{status:card.dataset.status||'done',steps:[]};
+    return buildReport(m,taskOf(card),finalOf(card));
+  }
+
+  /* ---------- enhance rendered mission card ---------- */
+  function enhanceCard(card,mission){
+    const st=mission.status||'run';
+    const wrap=card.querySelector('.mission-head'); if(!wrap)return;
+    const maxR=S.active&&S.maxR?S.maxR:(isPremiumUser()?40:MISSION_MAX_ROUNDS);
+    const real=(mission.steps||[]).filter(s=>!s.note&&!s.think);
+    const meta=document.createElement('div'); meta.className='mission-extra';
+    let chips='';
+    if(st==='run'){
+      chips+='<span class="mchip mchip-live"><span class="dotst"></span> الجولة '+(mission.round||1)+' / '+maxR+'</span>';
+      chips+='<span class="mchip mission-elapsed" data-start="'+(S.start||Date.now())+'">⏱️ '+fmtMs(Math.max(0,Date.now()-(S.start||Date.now())))+'</span>';
+      chips+='<span class="mchip">≈ '+(S.tokens||0)+' توكن</span>';
+    } else {
+      if(mission.ms)chips+='<span class="mchip">⏱️ '+fmtMs(mission.ms)+'</span>';
+      if(real.length)chips+='<span class="mchip">✅ '+real.filter(s=>s.ok).length+' / '+real.length+' خطوة</span>';
+      const fail=real.filter(s=>s.ok===false).length; if(fail)chips+='<span class="mchip mchip-fail">⚠️ '+fail+' فشلت</span>';
+    }
+    if(S.active&&scopeActive())chips+='<span class="mchip mchip-scope" title="نطاق المهمة الحالي">🛡️ '+esc(scopeLabel())+'</span>';
+    meta.innerHTML=chips;
+    wrap.insertAdjacentElement('afterend',meta);
+    if(st==='run'){
+      const bar=document.createElement('div'); bar.className='m-progress';
+      bar.innerHTML='<i style="width:'+Math.min(100,Math.max(3,Math.round((mission.round||1)/maxR*100)))+'%"></i>';
+      meta.insertAdjacentElement('afterend',bar);
+    }
+    const tools=document.createElement('div'); tools.className='mission-tools';
+    if(st==='run'){
+      tools.innerHTML='<button type="button" class="mt-btn" data-mact="pause" title="إيقاف مؤقت بعد الخطوة الحالية">'+(S.paused?'▶️ متابعة':'⏸️ إيقاف مؤقت')+'</button>'
+        +'<button type="button" class="mt-btn danger" data-mact="stop" title="إيقاف المهمة الآن">⏹️ إيقاف</button>'
+        +'<span class="fe-sp"></span>'
+        +'<button type="button" class="mt-btn" data-mact="copy" title="نسخ تقرير المهمة">📋</button>'
+        +'<button type="button" class="mt-btn" data-mact="md" title="تنزيل التقرير Markdown">⬇️</button>';
+    } else {
+      tools.innerHTML='<button type="button" class="mt-btn" data-mact="copy" title="نسخ التقرير">📋 نسخ التقرير</button>'
+        +'<button type="button" class="mt-btn" data-mact="md" title="تنزيل التقرير Markdown">⬇️ Markdown</button>'
+        +'<button type="button" class="mt-btn" data-mact="save" title="حفظ التقرير في NEXA-Projects على الكمبيوتر">💾 حفظ في مشاريعي</button>'
+        +'<button type="button" class="mt-btn" data-mact="rerun" title="تشغيل المهمة نفسها مرة أخرى">🔁 إعادة التشغيل</button>';
+    }
+    card.appendChild(tools);
+  }
+
+  /* ---------- wrap core mission functions ---------- */
+  const origRender=renderMissionCard;
+  renderMissionCard=function(card,mission){
+    if(S.active){ try{ mission._task=S.task; mission._tokens=S.tokens; }catch(e){} }
+    origRender(card,mission);
+    try{ card._mission=mission; enhanceCard(card,mission); }catch(e){}
+  };
+
+  const origModelCall=missionModelCall;
+  missionModelCall=async function(sys,convo,attachImgs,onToken){
+    if(S.active)S.tokens+=Math.round(JSON.stringify(convo||[]).length/4);
+    const r=await origModelCall(sys,convo,attachImgs,onToken);
+    if(S.active&&r)S.tokens+=Math.round(String(r).length/4);
+    return r;
+  };
+
+  const origSysPrompt=missionSysPrompt;
+  missionSysPrompt=function(env){
+    let base=''; try{ base=origSysPrompt(env); }catch(e){}
+    const s=scope();
+    const blockedList=[
+      (s.readonly||s.noRun)?'أوامر PowerShell (run) وفتح البرامج/الروابط (open)':null,
+      (s.readonly||s.noWrite)?'كتابة/تعديل/ضغط الملفات (write/edit/zip/undo)':null,
+      s.readonly?'التحكم بالفأرة/لوحة المفاتيح (ui)، وتعديل التطبيقات عبر UIA (click/setvalue/keys…)، والكتابة في الحافظة (clipboard set)':null,
+      s.noNet?'جلب صفحات الويب (fetch)':null
+    ].filter(Boolean);
+    const scNote=scopeActive(s)
+      ?'\n\n⛔ نطاق المهمة الحالي يمنع: '+blockedList.join('، ')+'. الأوامر المحظورة سترفض تلقائياً. إذا احتجت أداة محظورة فأخبر المستخدم أنه يستطيع كتابة «نطاق كامل» لإلغاء النطاق، وتابع بأدوات مسموحة (القراءة/الفحص/اللقطات/OCR/windows/screen/web/fetch/plan/speak/notify).'
+      :'\n\n✅ نطاق المهمة الحالي: كامل (كل الأدوات متاحة).';
+    return base
+      +'\n\n## أدوات إضافية متاحة في هذه النسخة'
+      +'\n- [[DO:{"tool":"fetch","url":"https://..."}]] — يجلب صفحة ويب كنص (للاطلاع على الوثائق أو صفحة نتائج) دون فتح متصفح.'
+      +'\n- [[DO:{"tool":"speak","text":"..."}]] — ينطق نصاً قصيراً صوتياً للمستخدم.'
+      +'\n- [[DO:{"tool":"notify","text":"..."}]] — يرسل تنبيهاً صوتياً وإشعار سطح مكتب قصير.'
+      +'\nاستخدمها فقط عند الحاجة الفعلية.'+scNote;
+  };
+
+  async function waitWhilePaused(){ while(S.paused&&!stopFlag){ await new Promise(r=>setTimeout(r,250)); } }
+
+  const origExec=execMissionTool;
+  execMissionTool=async function(a,ctx){
+    const t=a&&a.tool;
+    if(t==='fetch'){
+      if(scope().noNet)return {ok:false,out:'⛔ جلب صفحات الويب محظور بنطاق المهمة الحالي. اطلب من المستخدم أمر «نطاق كامل» أو «بدون إنترنت» لإلغاء المنع.',brief:'محظور بالنطاق'};
+      const url=String(a.url||a.target||'').trim();
+      if(!/^https?:\/\//i.test(url))return {ok:false,out:'رابط غير صالح (يجب أن يبدأ بـ http:// أو https://)',brief:'رابط غير صالح'};
+      try{
+        const r=await apiFetch('/api/read?url='+encodeURIComponent(url));
+        const txt=String(r.text||r.content||'').replace(/\s+/g,' ').trim();
+        return {ok:!!txt,out:('العنوان: '+(r.title||'')+'\n'+txt).slice(0,7000),brief:(r.title||url).slice(0,90)};
+      }catch(e){ return {ok:false,out:'فشل جلب الصفحة: '+String((e&&e.message)||e).slice(0,200),brief:'فشل الجلب'}; }
+    }
+    if(t==='speak'){
+      const text=String(a.text||'').slice(0,600); if(!text)return {ok:false,out:'النص مطلوب',brief:'نص فارغ'};
+      try{ speakText(text); }catch(e){}
+      return {ok:true,out:'نُطق النص صوتياً',brief:'نطق صوتي'};
+    }
+    if(t==='notify'){
+      const text=String(a.text||a.title||'NEXA').slice(0,200);
+      try{ beep(); if('Notification' in window&&Notification.permission==='granted')new Notification('NEXA — مهمة',{body:text}); }catch(e){}
+      return {ok:true,out:'أُرسل التنبيه',brief:'تنبيه'};
+    }
+    const blk=scopeBlocked(t,a);
+    if(blk)return {ok:false,out:'⛔ محظور بموجب نطاق المهمة الحالي ('+blk+'). لم يُنفَّذ شيء على جهازك. لا تعاود المحاولة؛ تابع بأدوات مسموحة (قراءة/فحص/لقطات/OCR/web) أو أنهِ المهمة واذكر للمستخدم أنه يستطيع تغيير النطاق بأمر «نطاق كامل».',brief:'محظور بالنطاق'};
+    await waitWhilePaused();
+    if(stopFlag)return {ok:false,out:'⏹️ أُلغي تنفيذ الأداة بناءً على طلب المستخدم.',brief:'أُلغيت'};
+    return origExec(a,ctx);
+  };
+
+  const origRun=runMission;
+  runMission=async function(chat,text,askText,tStart,attachImgs){
+    S.active=true; S.paused=false; S.tokens=0; S.finalText='';
+    S.maxR=isPremiumUser()?40:MISSION_MAX_ROUNDS;
+    S.task=String(askText||text||'').replace(/\s+/g,' ').slice(0,500);
+    S.start=tStart||Date.now();
+    startTitle();
+    try{ return await origRun(chat,text,askText,tStart,attachImgs); }
+    finally{ S.active=false; S.paused=false; S.finalText=''; delete S.start; delete S.maxR; stopTitle(); }
+  };
+
+  const origFinish=finishMission;
+  finishMission=async function(chat,finalText,mission,tStart,card){
+    S.finalText=String(finalText||'');
+    await origFinish(chat,finalText,mission,tStart,card);
+    try{
+      const task=String(([...(chat.messages||[])].reverse().find(m=>m.role==='user')||{}).text||S.task||'').slice(0,400);
+      const steps=(mission.steps||[]).filter(s=>!s.note&&!s.think);
+      const rec={id:Date.now(),ts:Date.now(),task,status:mission.status||'error',ms:mission.ms||Math.max(0,Date.now()-(tStart||Date.now())),steps:steps.length,ok:steps.filter(s=>s.ok).length,fail:steps.filter(s=>s.ok===false).length,model:mission.model||'',report:buildReport(mission,task,finalText)};
+      const l=mh(); l.unshift(rec); mhSave(l);
+      if(card&&card.isConnected){ card._mission=Object.assign({},mission,{_task:task}); try{ renderMissionCard(card,mission); }catch(e){} }
+      if(localStorage.getItem(SOUND_KEY)!=='0'){ try{ beep(); }catch(e){} }
+      toast((mission.status==='done'?'✅ انتهت المهمة':'🔔 انتهت المهمة ('+String(mission.status||'')+')')+' خلال '+fmtMs(rec.ms));
+    }catch(e){}
+  };
+
+  /* ---------- card toolbar actions ---------- */
+  document.addEventListener('click',e=>{
+    const b=e.target.closest('[data-mact]'); if(!b)return;
+    const card=b.closest('.mission-card'); if(!card)return;
+    const act=b.dataset.mact;
+    if(act==='pause'){
+      S.paused=!S.paused;
+      const m=card._mission;
+      if(m)try{ renderMissionCard(card,m); }catch(err){}
+      toast(S.paused?'⏸️ سيُوقف الوكيل مؤقتاً بعد الخطوة الحالية — اضغط «متابعة» للاستئناف':'▶️ استؤنفت المهمة');
+      return;
+    }
+    if(act==='stop'){ stopFlag=true; toast('⏹️ أتوقف عن المهمة الآن…'); return; }
+    if(act==='copy'){ const txt=reportFor(card); navigator.clipboard.writeText(txt).then(()=>toast('📋 نُسخ تقرير المهمة')).catch(()=>toast('تعذّر النسخ')); return; }
+    if(act==='md'){
+      try{
+        const txt=reportFor(card); const blob=new Blob([txt],{type:'text/markdown;charset=utf-8'});
+        const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='nexa-mission-report-'+Date.now()+'.md'; a.click();
+        setTimeout(()=>URL.revokeObjectURL(a.href),2000); toast('⬇️ نُزّل تقرير المهمة (Markdown)');
+      }catch(err){ toast('تعذّر التنزيل'); }
+      return;
+    }
+    if(act==='save'){
+      if(isPhoneDevice())return toast('الحفظ في مشاريعي يحتاج حاسوباً');
+      b.disabled=true;
+      const fn='NEXA-Mission-Report-'+Date.now()+'.md', txt=reportFor(card);
+      pcFetch('/api/pc',{method:'POST',body:JSON.stringify({op:'write',path:fn,content:txt})}).then(r=>{ toast(r&&r.ok!==false?('💾 حُفظ التقرير: '+fn+' (داخل NEXA-Projects)'):'تعذّر الحفظ على الجهاز'); }).catch(()=>toast('تعذّر الحفظ — تأكد من تشغيل المنصة على الكمبيوتر')).finally(()=>{ b.disabled=false; });
+      return;
+    }
+    if(act==='rerun'){
+      if(busy)return toast('انتظر انتهاء العملية الحالية');
+      const task=taskOf(card); if(!task)return toast('لم أجد نص هذه المهمة لإعادة تشغيلها');
+      if(isPhoneDevice())return toast('المهمة تعمل على الحاسوب فقط');
+      setMode('mission'); setTimeout(()=>{ try{ send(task); }catch(err){} },80);
+      return;
+    }
+  });
+
+  /* ---------- live elapsed timer + progress bar ---------- */
+  setInterval(()=>{
+    document.querySelectorAll('.mission-elapsed[data-start]').forEach(el=>{
+      const s=+el.dataset.start; if(!s)return;
+      el.textContent='⏱️ '+fmtMs(Math.max(0,Date.now()-s));
+    });
+    const maxR=S.active&&S.maxR?S.maxR:(isPremiumUser()?40:MISSION_MAX_ROUNDS);
+    document.querySelectorAll('.mission-card.st-run').forEach(c=>{
+      const i=c.querySelector('.m-progress i'); if(!i||!c._mission)return;
+      i.style.width=Math.min(100,Math.max(3,Math.round((c._mission.round||1)/maxR*100)))+'%';
+    });
+  },1000);
+
+  /* ---------- extra chat commands (handled before the built-in ones) ---------- */
+  const HELP='⚡ **أوامر المهمة المتقدمة:**\n\n'
+    +'- `نطاق المهمة` · `نطاق كامل` · `نطاق قراءة فقط` · `نطاق بدون أوامر` · `نطاق بدون ملفات` · `نطاق بدون إنترنت` — حماية جهازك لكل مهمة\n'
+    +'- `سجل المهام` / `مهامي` — قائمة كل المهام السابقة بحالتها ومدتها\n'
+    +'- `أعد المهمة 2` — إعادة تشغيل المهمة رقم 2 من السجل\n'
+    +'- `تقرير المهمة 2` — عرض تقرير كامل لمهمة سابقة\n'
+    +'- `إحصاءات المهام` — نسبة النجاح والزمن والخطوات\n'
+    +'- `تصدير سجل المهام` — تنزيل السجل JSON\n'
+    +'- `مسح سجل المهام`\n'
+    +'- داخل أي بطاقة مهمة: ⏸️ إيقاف مؤقت · ⏹️ إيقاف · 📋 نسخ التقرير · ⬇️ Markdown · 💾 حفظ في مشاريعي · 🔁 إعادة التشغيل\n'
+    +'- أدوات جديدة يفهمها الوكيل: `fetch` (جلب صفحة ويب) · `speak` (نطق صوتي) · `notify` (تنبيه)\n'
+    +'- أوامر الجدولة القديمة تعمل كما هي: `جدول 08:00 نص المهمة` · `جدول` · `جدول حذف 1`\n'
+    +'- `صوت المهمة` — تشغيل/إيقاف صوت انتهاء المهمة';
+
+  const origCmd=handleMissionCommand;
+  handleMissionCommand=function(txt){
+    if(mode!=='mission')return origCmd(txt);
+    const t=String(txt||'').trim(); if(!t)return origCmd(txt);
+    let m=t.match(/^(?:نطاق(?:\s+المهمة)?|وضع\s+المهمة|الوضع\s+الآمن)(?:\s+([\s\S]+))?$/);
+    if(m){
+      const a=String(m[1]||'').trim();
+      if(!a||/^(?:عرض|حالة|الحالي|الحالية|current)$/.test(a)){
+        const s=scope();
+        schedNote('🛡️ **نطاق المهمة الحالي: '+scopeLabel(s)+'**\n\n- قراءة فقط (يمنع كل تغيير على الجهاز): '+(s.readonly?'✅':'❌')+'\n- منع الأوامر وفتح البرامج: '+(s.noRun?'✅':'❌')+'\n- منع كتابة/تعديل/ضغط الملفات: '+(s.noWrite?'✅':'❌')+'\n- منع جلب صفحات الويب: '+(s.noNet?'✅':'❌')+'\n\n**للتحكم:** `نطاق كامل` · `نطاق قراءة فقط` · `نطاق بدون أوامر` · `نطاق بدون ملفات` · `نطاق بدون إنترنت`');
+        return true;
+      }
+      if(/^(?:كامل|افتراضي|الكل|إلغاء|الغاء|فتح)$/.test(a)){ scopeSet({}); schedNote('✅ نطاق المهمة الآن **كامل** — جميع الأدوات متاحة.'); toast('نطاق المهمة: كامل'); return true; }
+      if(/^(?:قراءة\s*فقط|للقراءة\s*فقط|آمن|امن)$/.test(a)){ scopeSet({readonly:true}); schedNote('🛡️ فُعّل نطاق **قراءة فقط**: لن تنفّذ المهمة أوامر PowerShell، ولن تفتح برامج/روابط، ولن تكتب أو تعدّل أو تضغط أي ملف، ولن تتحكم بالفأرة/لوحة المفاتيح أو تعدّل التطبيقات عبر UIA أو الحافظة. المسموح: فحص الشاشة وOCR والنوافذ وقراءة الملفات والمتصفح وfetch وspeak وnotify. لإلغاء النطاق اكتب `نطاق كامل`.'); toast('🛡️ نطاق المهمة: قراءة فقط'); return true; }
+      if(/^(?:بدون\s+أوامر|بدون\s+اوامر|منع\s+الأوامر|منع\s+الاوامر|بدون\s+run)$/i.test(a)){ scopeSet(Object.assign({},scope(),{readonly:false,noRun:true})); schedNote('🛡️ مُنع تنفيذ أوامر PowerShell وفتح البرامج في هذه المهمة (بقية الأدوات متاحة).'); toast('نطاق المهمة: بدون أوامر'); return true; }
+      if(/^(?:بدون\s+ملفات|منع\s+الملفات|بدون\s+كتابة)$/.test(a)){ scopeSet(Object.assign({},scope(),{readonly:false,noWrite:true})); schedNote('🛡️ مُنعت كتابة وتعديل وضغط الملفات (write/edit/zip/undo) في هذه المهمة.'); toast('نطاق المهمة: بدون ملفات'); return true; }
+      if(/^(?:بدون\s+إنترنت|بدون\s+انترنت|بدون\s+شبكة|منع\s+الشبكة)$/.test(a)){ scopeSet(Object.assign({},scope(),{noNet:true})); schedNote('🛡️ مُنع جلب صفحات الويب (fetch) في هذه المهمة.'); toast('نطاق المهمة: بدون إنترنت'); return true; }
+      schedNote('لم أفهم نطاق «'+a+'». جرّب: `نطاق كامل` · `نطاق قراءة فقط` · `نطاق بدون أوامر` · `نطاق بدون ملفات` · `نطاق بدون إنترنت`');
+      return true;
+    }
+    if(/^(?:مساعد\s+المهمة|أوامر\s+المهمة|اوامر\s+المهمة|مساعدة\s+المهمة)$/.test(t)){ schedNote(HELP); return true; }
+    if(/^(?:صوت\s+المهمة|تنبيه\s+المهمة)(?:\s+(تشغيل|إيقاف|ايقاف|on|off))?$/i.test(t)){
+      const on=localStorage.getItem(SOUND_KEY)!=='0'; const next=!/إيقاف|ايقاف|off/i.test(t)&&!(/^(?:صوت\s+المهمة|تنبيه\s+المهمة)$/.test(t)&&on);
+      localStorage.setItem(SOUND_KEY,next?'1':'0'); try{ if(next)beep(); }catch(e){} schedNote('🔔 صوت انتهاء المهمة: '+(next?'مفعّل':'متوقف')); return true;
+    }
+    if(/^(?:سجل\s+المهام|مهامي|سجل\s+المهمة|المهام\s+السابقة)$/.test(t)){
+      const l=mh();
+      schedNote('🗂️ **سجل المهام ('+l.length+'):**\n\n'+(l.length?l.map((x,i)=>(i+1)+') '+(x.status==='done'?'✅':x.status==='error'?'⚠️':x.status==='blocked'?'🔒':'⏱️')+' '+String(x.task).replace(/\s+/g,' ').slice(0,90)+' — '+x.steps+' خطوة · '+fmtMs(x.ms)+' · '+new Date(x.ts).toLocaleString('ar-u-nu-latn',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})).join('\n'):'_(لا مهام محفوظة بعد)_')+'\n\n**أوامر:** `أعد المهمة 1` · `تقرير المهمة 1` · `إحصاءات المهام` · `تصدير سجل المهام` · `مسح سجل المهام`');
+      return true;
+    }
+    m=t.match(/^(?:أعد|اعد|كرر|أعد\s+تشغيل|اعد\s+تشغيل)\s+(?:المهمة|مهمة|رقم)?\s*#?(\d+)$/);
+    if(m){
+      const rec=mh()[+m[1]-1];
+      if(!rec){ schedNote('لا توجد مهمة بالرقم '+m[1]+' في السجل. اكتب `سجل المهام` لعرض القائمة.'); return true; }
+      if(isPhoneDevice()){ schedNote('المهمة تعمل على الحاسوب فقط.'); return true; }
+      if(busy){ schedNote('هناك عملية جارية الآن — انتظر انتهاءها ثم أعد المحاولة.'); return true; }
+      setMode('mission'); setTimeout(()=>{ try{ send(rec.task); }catch(e){} },80);
+      schedNote('🔁 **إعادة تشغيل المهمة '+m[1]+':** '+String(rec.task).slice(0,160));
+      return true;
+    }
+    m=t.match(/^(?:تقرير|صدّر|صدر|تصدير)\s+(?:المهمة|مهمة)\s*#?(\d+)$/);
+    if(m){
+      const rec=mh()[+m[1]-1];
+      if(!rec){ schedNote('لا توجد مهمة بالرقم '+m[1]+' في السجل.'); return true; }
+      schedNote(rec.report||buildReport({status:rec.status,steps:[],ms:rec.ms,model:rec.model},rec.task,rec.report||''));
+      return true;
+    }
+    if(/^(?:إحصاءات\s+المهام|احصائيات\s+المهام|إحصائيات\s+المهام)$/.test(t)){
+      const l=mh(), done=l.filter(x=>x.status==='done').length, err=l.filter(x=>x.status==='error').length, blk=l.filter(x=>x.status==='blocked').length, oth=l.length-done-err-blk;
+      const totalMs=l.reduce((a,x)=>a+(x.ms||0),0), steps=l.reduce((a,x)=>a+(x.steps||0),0), okS=l.reduce((a,x)=>a+(x.ok||0),0);
+      schedNote('📊 **إحصاءات المهام:**\n\n- إجمالي المهام: '+l.length+'\n- ✅ مكتملة: '+done+' · ⚠️ فاشلة: '+err+' · 🔒 متوقفة للتأكيد: '+blk+' · أخرى (متوقفة/حد أقصى): '+oth+'\n- نسبة النجاح: '+(l.length?Math.round(done/l.length*100):0)+'%\n- إجمالي الخطوات: '+steps+' (نجحت '+okS+')\n- إجمالي الزمن: '+fmtMs(totalMs)+'\n- متوسط زمن المهمة: '+(l.length?fmtMs(Math.round(totalMs/l.length)):'0')+'\n- آخر مهمة: '+(l[0]?String(l[0].task).slice(0,90):'—'));
+      return true;
+    }
+    if(/^(?:صدّر|صدر|تصدير)\s+سجل\s+المهام$/.test(t)){
+      try{ const blob=new Blob([JSON.stringify(mh(),null,2)],{type:'application/json'}); const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='nexa-missions-'+new Date().toISOString().slice(0,10)+'.json'; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),2000); schedNote('⬇️ نُزّل سجل المهام ('+mh().length+' مهمة).'); }catch(e){ schedNote('تعذّر التصدير.'); }
+      return true;
+    }
+    if(/^(?:مسح|حذف|إفراغ|افراغ)\s+سجل\s+المهام$/.test(t)){ mhSave([]); schedNote('🗑️ مُسح سجل المهام.'); return true; }
+    return origCmd(txt);
+  };
+})();
+
+/* mobile sidebar backdrop: tap outside to close */
+(function(){
+  if(document.getElementById('navBackdrop'))return;
+  const b=document.createElement('div'); b.id='navBackdrop'; document.body.appendChild(b);
+  b.addEventListener('click',()=>document.body.classList.remove('mobile-open'));
+})();

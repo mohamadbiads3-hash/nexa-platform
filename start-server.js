@@ -80,28 +80,36 @@ function isAuthorized(req) {
   const exp = authValue();
   return v.length === exp.length && crypto.timingSafeEqual(Buffer.from(v), Buffer.from(exp));
 }
-const loginTimes = [];
-function loginRateOk() {
-  const now = Date.now();
-  while (loginTimes.length && now - loginTimes[0] > 60000) loginTimes.shift();
-  if (loginTimes.length >= 12) return false;
-  loginTimes.push(now); return true;
+/* per-IP rate limit for password login: generous for a real user, strict against guessing */
+const loginFails = new Map();
+function loginIp(req){
+  // use the right-most hop: it is appended by the edge proxy (Render) and cannot be spoofed by the client
+  const xf = String(req.headers['x-forwarded-for'] || '').split(',').map(s => s.trim()).filter(Boolean);
+  if (xf.length) return xf[xf.length - 1];
+  return String((req.socket && req.socket.remoteAddress) || 'unknown');
 }
-function loginPage(res, code, failed) {
-  const html = '<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NEXA — دخول خاص</title>'
-    + '<style>body{font-family:Segoe UI,Tahoma,sans-serif;background:linear-gradient(135deg,#0f172a,#1e293b);color:#e2e8f0;display:grid;place-items:center;min-height:100vh;margin:0}'
-    + '.box{background:#0b1220;border:1px solid #253248;border-radius:18px;padding:34px 30px;width:min(92vw,380px);box-shadow:0 20px 60px #0008}'
-    + 'h1{font-size:22px;margin:0 0 6px}p{color:#94a3b8;font-size:13px;margin:0 0 20px}'
-    + 'input{width:100%;box-sizing:border-box;padding:12px 14px;border-radius:11px;border:1px solid #334155;background:#0f172a;color:#fff;font-size:15px;margin-bottom:12px}'
-    + 'button{width:100%;padding:12px;border:0;border-radius:11px;background:linear-gradient(135deg,#22c55e,#0d9488);color:#fff;font-size:15px;font-weight:700;cursor:pointer}'
-    + '.err{color:#f87171;font-size:13px;margin-bottom:10px}.hint{color:#64748b;font-size:12px;margin-top:14px}'
-    + '.gbtn{display:block;margin-top:10px;padding:11px;border-radius:11px;background:#fff;color:#111;font-weight:700;text-decoration:none;font-size:14px}</style></head><body><div class="box">'
+function loginRateOk(req) {
+  const now = Date.now(), ip = loginIp(req);
+  let arr = (loginFails.get(ip) || []).filter(t => now - t < 60000);
+  if (arr.length >= 25) { loginFails.set(ip, arr); return false; }
+  arr.push(now); loginFails.set(ip, arr);
+  if (loginFails.size > 5000) loginFails.clear();
+  return true;
+}
+function loginPage(res, code, failed, msg) {
+  const html = '<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0b1220"><title>NEXA — دخول خاص</title>'
+    + '<style>*,*::before,*::after{box-sizing:border-box}html{height:100%}body{font-family:Segoe UI,Tahoma,system-ui,sans-serif;background:radial-gradient(1200px 600px at 80% -10%,#1e3a5f 0,#0f172a 45%,#0b1220 100%);color:#e2e8f0;display:grid;place-items:center;min-height:100vh;min-height:100dvh;margin:0;padding:max(16px,env(safe-area-inset-top)) 16px max(16px,env(safe-area-inset-bottom))}'
+    + '.box{background:#0b1220;border:1px solid #253248;border-radius:20px;padding:clamp(22px,6vw,34px) clamp(18px,5.5vw,30px);width:min(100%,380px);max-width:100%;box-shadow:0 20px 60px #0008}'
+    + 'h1{font-size:clamp(20px,5.5vw,23px);margin:0 0 6px}p{color:#94a3b8;font-size:13.5px;line-height:1.7;margin:0 0 18px}'
+    + 'input{width:100%;padding:13px 14px;border-radius:12px;border:1px solid #334155;background:#0f172a;color:#fff;font-size:16px;margin-bottom:10px;outline:none}input:focus{border-color:#22c55e;box-shadow:0 0 0 3px #22c55e33}'
+    + 'button{width:100%;min-height:48px;padding:12px;border:0;border-radius:12px;background:linear-gradient(135deg,#22c55e,#0d9488);color:#fff;font-size:15.5px;font-weight:700;cursor:pointer;touch-action:manipulation}button:disabled{opacity:.65;cursor:progress}'
+    + '.err{color:#f87171;font-size:13.5px;margin:0 0 10px;min-height:18px;line-height:1.6}.hint{color:#64748b;font-size:12px;margin-top:14px;line-height:1.7}'
+    + '.gbtn{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:10px;min-height:46px;padding:11px;border-radius:12px;background:#fff;color:#111;font-weight:700;text-decoration:none;font-size:14px}.gbtn:active{transform:scale(.99)}</style></head><body><form class="box" id="lf" novalidate>'
     + '<h1>🔐 NEXA</h1><p>هذه المنصة خاصة — أدخل كلمة المرور للمتابعة.</p>'
-    + (failed ? '<div class="err">كلمة المرور غير صحيحة، حاول مرة أخرى.</div>' : '')
-    + '<input id="pw" type="password" placeholder="كلمة المرور" autofocus>'
-    + '<button id="go">دخول</button><a class="gbtn" href="/__auth/google">الدخول بحساب Google</a><div class="hint">الجلسة تبقى على هذا المتصفح 7 أيام.</div></div>'
-    + '<script>async function go(){const b=document.getElementById("go"),pw=document.getElementById("pw").value;b.disabled=true;b.textContent="جارٍ الدخول…";try{const r=await fetch("/__login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({password:pw,next:location.pathname})});if(r.ok){location.reload();return}const j=await r.json().catch(()=>({}));document.querySelector(".err")?.remove();const d=document.createElement("div");d.className="err";d.textContent=j.error||"كلمة المرور غير صحيحة";document.querySelector("p").after(d)}catch(e){document.querySelector(".err")?.remove();const d=document.createElement("div");d.className="err";d.textContent="تعذّر الاتصال بالخادم — تحقق من الشبكة";document.querySelector("p").after(d)}b.disabled=false;b.textContent="دخول"}'
-    + 'document.getElementById("go").onclick=go;document.getElementById("pw").addEventListener("keydown",e=>{if(e.key==="Enter")go()});</script></body></html>';
+    + '<div class="err" id="lerr">' + (failed ? 'كلمة المرور غير صحيحة، حاول مرة أخرى.' : (msg ? String(msg).replace(/[<>&"]/g, '') : '')) + '</div>'
+    + '<input id="pw" type="password" placeholder="كلمة المرور" autocomplete="current-password" enterkeyhint="go" dir="ltr">'
+    + '<button id="go" type="submit">دخول</button><a class="gbtn" href="/__auth/google">الدخول بحساب Google</a><div class="hint">الجلسة تبقى على هذا المتصفح 7 أيام.</div></form>'
+    + '<script>(function(){var f=document.getElementById("lf"),b=document.getElementById("go"),i=document.getElementById("pw"),e=document.getElementById("lerr");function show(m){e.textContent=m}f.addEventListener("submit",async function(ev){ev.preventDefault();if(b.disabled)return;var pw=i.value;if(!pw){show("أدخل كلمة المرور أولاً");i.focus();return}b.disabled=true;b.textContent="جارٍ الدخول…";show("");try{var r=await fetch("/__login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({password:pw,next:location.pathname+location.search})});if(r.ok){location.reload();return}var j={};try{j=await r.json()}catch(x){}show((j&&j.error)||"كلمة المرور غير صحيحة")}catch(x){show("تعذّر الاتصال بالخادم — تحقق من الشبكة ثم أعد المحاولة")}b.disabled=false;b.textContent="دخول"});})();</script></body></html>';
   res.writeHead(code, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
   res.end(html);
 }
@@ -950,11 +958,12 @@ const server = http.createServer(async (req, res) => {
   if (ACCESS_PASSWORD) {
     const publicAsset = req.method === 'GET' && ['/manifest.json', '/icon.svg', '/sw.js', '/favicon.ico'].includes(u.pathname);
     if (req.method === 'POST' && u.pathname === '/__login') {
-      if (!loginRateOk()) return json(res, 429, { error: 'محاولات كثيرة — انتظر دقيقة' });
+      if (!loginRateOk(req)) return json(res, 429, { error: 'محاولات كثيرة خلال وقت قصير — انتظر دقيقة ثم أعد المحاولة' });
       const body = await readBody(req);
       const pass = String((body && body.password) || '');
       const ok = pass.length === ACCESS_PASSWORD.length && crypto.timingSafeEqual(Buffer.from(pass), Buffer.from(ACCESS_PASSWORD));
       if (!ok) return json(res, 401, { error: 'كلمة المرور غير صحيحة' });
+      loginFails.delete(loginIp(req));
       const next = String((body && body.next) || '/');
       res.writeHead(200, { 'Set-Cookie': [AUTH_COOKIE + '=' + authValue() + '; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800', userCookieHeader('owner@local')], 'Content-Type': 'application/json; charset=utf-8' });
       return res.end(JSON.stringify({ ok: true, next: next.startsWith('/') ? next : '/' }));
@@ -989,7 +998,10 @@ const server = http.createServer(async (req, res) => {
   if (!file.startsWith(ROOT)) { res.writeHead(403); return res.end('Forbidden'); }
   fs.readFile(file, (err, data) => {
     if (err) { res.writeHead(404); return res.end('Not found'); }
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream' });
+    const ext = path.extname(file).toLowerCase();
+    /* code + HTML must always revalidate so a fresh deploy/update is picked up immediately */
+    const cc = ['.html', '.js', '.css', '.json'].includes(ext) ? 'no-cache' : 'public, max-age=3600';
+    res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream', 'Cache-Control': cc });
     res.end(data);
   });
 });

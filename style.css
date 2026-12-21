@@ -1378,3 +1378,152 @@ body.phone-device .pill.mission-pill{display:none!important}
 .var-body{flex:1;max-height:52vh;overflow:auto;font-size:13px;line-height:1.8}
 .var-col .btn-ghost{margin-top:8px}
 @media (max-width:640px){ .var-body{max-height:30vh} }
+
+
+/* ================= NEXA vNext — power tools UI ================= */
+.cbtn:disabled{opacity:.45;cursor:progress}
+#loginGate{padding:max(16px,env(safe-area-inset-top)) 16px max(16px,env(safe-area-inset-bottom));overflow:auto}
+.lg-box{width:min(100%,340px);max-width:100%;margin:auto;padding:clamp(22px,6vw,28px) clamp(16px,5vw,24px)}
+.lg-box input{font-size:16px;padding:13px 12px;min-height:48px}
+.lg-box button{min-height:48px;transition:.15s}
+.lg-box button:disabled{opacity:.65;cursor:progress}
+.lg-google{min-height:46px;display:flex;align-items:center;justify-content:center}
+.lg-err{min-height:20px;line-height:1.6}
+
+/* AI chat summary banner */
+.chat-summary{border:1px solid var(--border);background:var(--side,#f7f7f5);border-radius:16px;padding:10px 14px;margin-bottom:2px}
+.cs-head{display:flex;align-items:center;gap:6px;margin-bottom:4px}
+.cs-head b{font-size:13.5px}
+.cs-head button{width:28px;height:28px;border-radius:8px;display:grid;place-items:center;font-size:13px;color:var(--muted)}
+.cs-head button:hover{background:var(--hover);color:var(--text)}
+.cs-body{font-size:13.5px;line-height:1.8;color:var(--text)}
+.cs-body p{margin:0 0 6px}
+.cs-body ul,.cs-body ol{padding-inline-start:20px;margin:4px 0}
+
+/* smart follow-up suggestions */
+.nx-followups{margin-top:10px}
+.nx-follow-chip{border-color:var(--border);background:var(--panel);color:var(--text)}
+.nx-follow-chip:hover{background:var(--hover);border-color:var(--faint)}
+.nx-follow-load{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted)}
+
+/* smart todos */
+.todo-box{width:min(96vw,560px)}
+.todo-head{display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap}
+.todo-head b{font-size:15.5px}
+.todo-head small{font-size:12px;color:var(--muted);background:var(--hover);padding:2px 9px;border-radius:99px}
+#todoBody{display:flex;flex-direction:column;gap:6px;max-height:50vh;overflow:auto;padding-inline-end:2px}
+.todo-row{display:flex;align-items:center;gap:8px;border:1px solid var(--border);border-radius:12px;padding:7px 9px;background:var(--panel)}
+.todo-row.done .todo-txt{text-decoration:line-through;color:var(--muted)}
+.todo-chk{width:24px;height:24px;border-radius:8px;border:1.5px solid var(--faint);display:grid;place-items:center;flex:none;font-size:13px;font-weight:800;color:#16a34a;background:transparent}
+.todo-row.done .todo-chk{background:#16a34a22;border-color:#16a34a}
+.todo-txt{flex:1;min-width:0;font-size:13.5px;line-height:1.6;overflow-wrap:anywhere}
+.todo-go,.todo-del{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;color:var(--muted);flex:none;font-size:14px}
+.todo-go:hover{background:var(--hover);color:var(--text)}
+.todo-del:hover{background:#ef444422;color:#ef4444}
+.todo-add{display:flex;gap:6px;margin-top:8px}
+.todo-add input{flex:1;min-width:0;border:1px solid var(--border);border-radius:11px;padding:10px 12px;font-size:14px;background:var(--panel)}
+.todo-add .btn-dark{flex:none;padding:0 16px;border-radius:11px;min-height:42px;font-weight:700}
+.todo-foot{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px;border-top:1px solid var(--border);padding-top:10px}
+.todo-foot .btn-ghost{font-size:12.5px;padding:7px 11px;border:1px solid var(--border);border-radius:10px}
+
+/* mission v4 */
+.mission-extra{display:flex;flex-wrap:wrap;gap:6px;padding:8px 12px 2px}
+.mchip{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:600;color:var(--muted);background:var(--hover);border:1px solid var(--border);border-radius:99px;padding:2px 9px;white-space:nowrap}
+.mchip-live{color:var(--text)}
+.mchip-live .dotst{width:7px;height:7px}
+.mchip-fail{color:#b45309}
+.mchip-scope{color:#0369a1;background:#0ea5e91a;border-color:#0ea5e955}
+:root.dark .mchip-scope{color:#7dd3fc}
+.m-progress{height:5px;border-radius:99px;background:var(--hover);margin:7px 12px 3px;overflow:hidden}
+.m-progress i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#22c55e,#0d9488);transition:width .4s ease}
+.mission-tools{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:8px 12px 10px;border-top:1px dashed var(--border);margin-top:8px}
+.mt-btn{font:inherit;font-size:12px;font-weight:600;color:var(--text);background:var(--panel);border:1px solid var(--border);border-radius:9px;padding:5px 10px;line-height:1.5;white-space:nowrap}
+.mt-btn:hover{background:var(--hover)}
+.mt-btn.danger{color:#dc2626;border-color:#dc262655}
+.mt-btn:disabled{opacity:.5;cursor:progress}
+.scope-chip{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;font-weight:600;color:#0369a1;background:#0ea5e914;border:1px solid #0ea5e944;border-radius:11px;padding:5px 10px;margin-bottom:8px}
+:root.dark .scope-chip{color:#7dd3fc}
+.scope-chip button{font:inherit;font-size:11.5px;padding:2px 10px;border-radius:99px;border:1px solid #0ea5e966;color:inherit;background:transparent;margin-inline-start:auto}
+.scope-chip button:hover{background:#0ea5e922}
+
+/* side navigation backdrop (mobile) */
+#navBackdrop{display:none}
+@media (max-width:900px){
+  body.mobile-open #navBackdrop{display:block;position:fixed;inset:0;background:rgba(0,0,0,.42);z-index:85}
+}
+
+/* ================= Responsive v2 — auto-fit on every screen ================= */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+@supports (height:100dvh){ .app{height:100dvh} }
+body{overscroll-behavior:none}
+.msg.ai .body{overflow-wrap:anywhere}
+.msg.user .bubble{overflow-wrap:anywhere}
+.msg.ai .body pre{max-width:100%;overflow-x:auto}
+.msg.ai .body table{display:block;max-width:100%;overflow-x:auto}
+.msg.ai .body img{max-width:100%;height:auto}
+.set-tabs{overflow-x:auto;scrollbar-width:none;flex-wrap:nowrap!important}
+.set-tabs::-webkit-scrollbar{display:none}
+.set-tabs button{white-space:nowrap;flex:none}
+.modal-box{overflow-wrap:anywhere}
+.mm-stage,.cmp-body,.var-body,.gal-body{-webkit-overflow-scrolling:touch}
+
+@media (max-width:900px){
+  .sidebar{width:min(84vw,300px);max-width:300px;padding-top:max(14px,env(safe-area-inset-top));padding-bottom:max(14px,env(safe-area-inset-bottom))}
+  .topbar{padding-top:env(safe-area-inset-top)}
+  .dock{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+}
+
+@media (max-width:640px){
+  .thread{padding-inline:13px;gap:24px}
+  .msg.user .bubble{max-width:92%;font-size:15px;padding:10px 14px}
+  .msg.ai .body{font-size:15.5px}
+  .topbar{height:52px;padding-inline:10px;gap:4px}
+  .model-btn{font-size:14px;padding:7px 8px;max-width:46vw}
+  .model-btn span,.model-btn b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .empty{padding:8vh 16px 24px}
+  .empty h1{font-size:clamp(23px,7vw,30px)}
+  .greet-sub{font-size:clamp(17px,5vw,21px);margin-bottom:20px}
+  .suggest-grid{gap:8px;margin-top:18px}
+  .suggest{padding:12px}
+  .gal-body{grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:8px}
+  .var-grid{grid-template-columns:1fr}
+  .mm-head b,.cmp-head b,.gal-head b,.var-head b{font-size:14px}
+  .thread .follow-chip{font-size:12.5px;padding:7px 12px}
+  .msg-actions{flex-wrap:wrap}
+  input:not([type=checkbox]):not([type=radio]),select,textarea{font-size:16px}
+  .side-search input{font-size:16px}
+  .todo-foot .btn-ghost{flex:1 1 auto;text-align:center}
+  /* modals become bottom sheets that always fit */
+  .modal{padding:0;place-items:end center}
+  .modal .modal-box{width:100%!important;max-width:100%!important;max-height:90dvh!important;border-radius:22px 22px 0 0!important;padding:16px 14px calc(16px + env(safe-area-inset-bottom))!important;overflow:auto}
+  .modal .modal-box.todo-box,.modal .modal-box.mm-box{max-height:92dvh!important}
+  #todoBody{max-height:44dvh}
+  .gal-box{max-height:88dvh!important}
+  .mm-stage{padding:4px}
+  .mstep-out{max-width:100%}
+  .mission-head{padding:10px 11px}
+  .mission-title{font-size:13.5px}
+  .mission-tools{padding:8px 10px 10px}
+  .mt-btn{font-size:11.5px;padding:5px 8px}
+}
+
+@media (hover:none){
+  .msg-actions button{width:38px;height:38px}
+  .hist-item{padding-top:11px;padding-bottom:11px}
+}
+
+@media (max-height:520px) and (orientation:landscape){
+  .empty{padding-top:3vh}
+  .empty h1{font-size:24px}
+  .greet-sub{margin-bottom:12px}
+  .suggest-grid{margin-top:12px}
+  .topbar{height:46px}
+}
+
+@media (min-width:1700px){
+  .thread,.empty{max-width:860px}
+  .dock .comp-slot{max-width:820px}
+}
+
+/* nicer scrollbars for the new panels */
+#todoBody::-webkit-scrollbar,.mm-stage::-webkit-scrollbar,.gal-body::-webkit-scrollbar{width:6px;height:6px}
