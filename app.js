@@ -2119,6 +2119,7 @@ function applyName(name){
 /* ---------- Command palette ---------- */
 function paletteItems(q){
   const actions=[
+    ...(window.__nexa30Palette?window.__nexa30Palette():[]),
     {label:'محادثة جديدة',icon:IC.plus,fn:()=>newChat()},
     {label:'إنشاء صورة',icon:IC.chat,fn:()=>{newChat(false);setMode('image')}},
     {label:'كتابة كود',icon:IC.chat,fn:()=>{newChat(false);setMode('code')}},
@@ -7628,7 +7629,8 @@ async function renderAccountPane(){
       const prov=localStorage.getItem('nexa2_provider');
       if(!prov||prov==='webllm'||prov==='llm7'){
         localStorage.setItem('nexa2_provider','nvidia');
-        if(!localStorage.getItem('nexa2_model'))localStorage.setItem('nexa2_model','nvidia/nemotron-3.5-super-vl-120b-a12b');
+        const curM=localStorage.getItem('nexa2_model')||'';
+        if(!curM||curM==='default'||curM==='gpt-4o-mini'||!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.:-]+$/.test(curM))localStorage.setItem('nexa2_model','nvidia/nemotron-3.5-super-vl-120b-a12b');
         try{ renderModels&&renderModels(); }catch(e){}
         toast('☁️ الذكاء الاصطناعي السحابي جاهز — بدون أي مفتاح');
       }
@@ -7642,9 +7644,10 @@ if(isPhoneDevice()){
     const sel=document.querySelector('#apiProvider');
     if(sel){ ['local','webllm'].forEach(v=>{ const o=sel.querySelector('option[value="'+v+'"]'); if(o)o.remove(); }); }
     const prov=localStorage.getItem('nexa2_provider');
-    if(!prov||prov==='local'||prov==='webllm'){
+    if(!prov||prov==='local'||prov==='webllm'||prov==='llm7'){
       localStorage.setItem('nexa2_provider','nvidia');
-      if(!localStorage.getItem('nexa2_model'))localStorage.setItem('nexa2_model','nvidia/nemotron-3.5-super-vl-120b-a12b');
+      const curM=localStorage.getItem('nexa2_model')||'';
+      if(!curM||curM==='default'||curM==='gpt-4o-mini'||!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.:-]+$/.test(curM))localStorage.setItem('nexa2_model','nvidia/nemotron-3.5-super-vl-120b-a12b');
     }
   }catch(e){}
 }

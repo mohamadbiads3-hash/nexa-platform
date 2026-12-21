@@ -12,6 +12,7 @@ try {
   }
 } catch (e) {}
 const DB = require('./db.js');
+let NX30 = null; try { NX30 = require('./nexa30-server.js'); } catch (e) { console.error('[nx30] load failed:', e.message); }
 const ACCESS_PASSWORD = String(process.env.NEXA_PASSWORD || '').trim();
 const BRIDGE_KEY = String(process.env.NEXA_BRIDGE_KEY || '').trim();
 const GOOGLE_CLIENT_ID = String(process.env.GOOGLE_CLIENT_ID || '').trim();
@@ -30,15 +31,54 @@ const USER_COOKIE = 'nexa_user';
 const OWNER_EMAILS = String(process.env.OWNER_EMAILS || 'mohamadbiadsy1@gmail.com,owner@local').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
 const FREE_DAILY = Math.max(1, +(process.env.FREE_DAILY_CREDITS || 100));
 const PREMIUM_DAILY = Math.max(1, +(process.env.PREMIUM_DAILY_CREDITS || 100000));
-function userCookieValue(email){ return Buffer.from(String(email), 'utf8').toString('base64url') + '.' + crypto.createHmac('sha256', COOKIE_SECRET).update('u:' + String(email).toLowerCase()).digest('hex').slice(0, 32); }
+/* user cookie = base64url(email) . HMAC(email:issuedAt) . issuedAt(ms)
+   - expires after 7 days
+   - "revoke all sessions" stores a timestamp in revokedAt: older cookies are rejected */
+function cookieSig(email, ts){ return crypto.createHmac('sha256', COOKIE_SECRET).update('u:' + String(email).toLowerCase() + ':' + ts).digest('hex').slice(0, 32); }
+function userCookieValue(email, ts){ ts = ts || Date.now(); return Buffer.from(String(email), 'utf8').toString('base64url') + '.' + cookieSig(email, ts) + '.' + ts; }
+function cookieTs(req){ const p = String(cookiesOf(req)[USER_COOKIE] || '').split('.'); const ts = +p[2]; return Number.isFinite(ts) && ts > 0 ? ts : 0; }
 function currentUser(req){
   const v = cookiesOf(req)[USER_COOKIE]; if (!v) return null;
-  const [b, h] = v.split('.'); if (!b || !h) return null;
+  const [b, h, tsRaw] = v.split('.'); if (!b || !h || !tsRaw) return null;
+  const ts = +tsRaw; if (!Number.isFinite(ts) || ts <= 0) return null;
+  if (Date.now() - ts > 7 * 24 * 3600 * 1000 || ts - Date.now() > 5 * 60 * 1000) return null;
   let email = ''; try { email = Buffer.from(b, 'base64url').toString('utf8'); } catch (e) { return null; }
-  const exp = crypto.createHmac('sha256', COOKIE_SECRET).update('u:' + email.toLowerCase()).digest('hex').slice(0, 32);
-  return h === exp ? email.toLowerCase() : null;
+  const exp = cookieSig(email, ts);
+  if (h.length !== exp.length || !crypto.timingSafeEqual(Buffer.from(h), Buffer.from(exp))) return null;
+  const rev = revokedAt.get(email.toLowerCase());
+  if (rev && ts < rev) return null;
+  return email.toLowerCase();
+}
+const revokedAt = new Map();
+async function revokeSessions(email, ts){
+  email = String(email || '').toLowerCase(); if (!email) return;
+  revokedAt.set(email, ts || Date.now());
+  try { await DB.put('server:revoked', JSON.stringify(Object.fromEntries(revokedAt))); } catch (e) {}
 }
 const userCookieHeader = email => USER_COOKIE + '=' + userCookieValue(email) + '; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800';
+
+/* TOTP (RFC 6238) — used by 2FA on password login and in the security center */
+function b32decode(s){ const A='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'; s=String(s||'').toUpperCase().replace(/[^A-Z2-7]/g,''); let bits=0,val=0; const out=[]; for(const ch of s){ const i=A.indexOf(ch); if(i<0)continue; val=(val<<5)|i; bits+=5; if(bits>=8){ out.push((val>>>(bits-8))&255); bits-=8; } } return Buffer.from(out); }
+function totpAt(secret, t){ const key=b32decode(secret); const ctr=Math.floor((t||Date.now())/1000/30); const buf=Buffer.alloc(8); buf.writeUInt32BE(Math.floor(ctr/0x100000000),0); buf.writeUInt32BE(ctr>>>0,4); const h=crypto.createHmac('sha1',key).update(buf).digest(); const o=h[h.length-1]&15; const n=(((h[o]&127)<<24)|(h[o+1]<<16)|(h[o+2]<<8)|h[o+3])%1000000; return String(n).padStart(6,'0'); }
+function verifyTotp(secret, code){ code=String(code||'').replace(/\s+/g,''); if(!secret||!/^\d{6}$/.test(code))return false; const now=Date.now(); for(const d of [-1,0,1]){ const c=totpAt(secret, now+d*30000); if(c===code)return true; } return false; }
+async function recordLogin(email, req, method){
+  try{
+    const u = await userRecord(email);
+    u.logins = Array.isArray(u.logins) ? u.logins : [];
+    u.logins.unshift({ ts: Date.now(), m: method || 'password', ip: String(req.headers['x-forwarded-for'] || (req.socket && req.socket.remoteAddress) || '').split(',').map(s=>s.trim()).filter(Boolean).slice(-1)[0] || '', ua: String(req.headers['user-agent'] || '').slice(0, 160) });
+    u.logins = u.logins.slice(0, 20);
+    await saveUser(u);
+  }catch(e){}
+}
+/* endpoints that do their own auth (API keys / webhook tokens / signature) or are public viewers */
+function publicApi(p, method){
+  if (/^\/api\/share\/[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(p) && (method === 'GET' || method === 'HEAD')) return true;
+  if (/^\/api\/share\/[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\/unlock$/.test(p) && method === 'POST') return true;
+  if (p.startsWith('/api/v1/')) return true;
+  if (p.startsWith('/api/hooks/') && method === 'POST') return true;
+  if (p.startsWith('/api/bot/')) return true;
+  return false;
+}
 function todayKey(){ const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
 function identityOf(req){
   const u = currentUser(req); if (u) return u;
@@ -56,7 +96,7 @@ async function userRecord(email){
 }
 async function saveUser(u){ u.email = String(u.email).toLowerCase(); await DB.put('user:' + u.email, JSON.stringify(u)); }
 function planOf(u){ if (OWNER_EMAILS.includes(u.email)) return 'owner'; if (u.plan === 'premium') return 'premium'; return 'free'; }
-function limitOf(u){ const pl = planOf(u); return pl === 'owner' ? Infinity : pl === 'premium' ? PREMIUM_DAILY : FREE_DAILY; }
+function limitOf(u){ const pl = planOf(u); return pl === 'owner' ? Infinity : (pl === 'premium' ? PREMIUM_DAILY : FREE_DAILY) + Math.max(0, Math.floor(+u.bonus || 0)); }
 async function consumeCredit(req, n){
   if (!ACCESS_PASSWORD) return { ok: true, unlimited: true, plan: 'owner' };
   const email = currentUser(req);
@@ -108,8 +148,9 @@ function loginPage(res, code, failed, msg) {
     + '<h1>🔐 NEXA</h1><p>هذه المنصة خاصة — أدخل كلمة المرور للمتابعة.</p>'
     + '<div class="err" id="lerr">' + (failed ? 'كلمة المرور غير صحيحة، حاول مرة أخرى.' : (msg ? String(msg).replace(/[<>&"]/g, '') : '')) + '</div>'
     + '<input id="pw" type="password" placeholder="كلمة المرور" autocomplete="current-password" enterkeyhint="go" dir="ltr">'
+    + '<input id="totp" inputmode="numeric" autocomplete="one-time-code" placeholder="رمز المصادقة الثنائية (6 أرقام)" maxlength="8" dir="ltr" hidden>'
     + '<button id="go" type="submit">دخول</button><a class="gbtn" href="/__auth/google">الدخول بحساب Google</a><div class="hint">الجلسة تبقى على هذا المتصفح 7 أيام.</div></form>'
-    + '<script>(function(){var f=document.getElementById("lf"),b=document.getElementById("go"),i=document.getElementById("pw"),e=document.getElementById("lerr");function show(m){e.textContent=m}f.addEventListener("submit",async function(ev){ev.preventDefault();if(b.disabled)return;var pw=i.value;if(!pw){show("أدخل كلمة المرور أولاً");i.focus();return}b.disabled=true;b.textContent="جارٍ الدخول…";show("");try{var r=await fetch("/__login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({password:pw,next:location.pathname+location.search})});if(r.ok){location.reload();return}var j={};try{j=await r.json()}catch(x){}show((j&&j.error)||"كلمة المرور غير صحيحة")}catch(x){show("تعذّر الاتصال بالخادم — تحقق من الشبكة ثم أعد المحاولة")}b.disabled=false;b.textContent="دخول"});})();</script></body></html>';
+    + '<script>(function(){var f=document.getElementById("lf"),b=document.getElementById("go"),i=document.getElementById("pw"),e=document.getElementById("lerr"),t=document.getElementById("totp");function show(m){e.textContent=m}f.addEventListener("submit",async function(ev){ev.preventDefault();if(b.disabled)return;var pw=i.value;if(!pw){show("أدخل كلمة المرور أولاً");i.focus();return}b.disabled=true;b.textContent="جارٍ الدخول…";show("");var body={password:pw,next:location.pathname+location.search};if(t&&!t.hidden&&t.value.trim())body.totp=t.value.trim();try{var r=await fetch("/__login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});if(r.ok){location.reload();return}var j={};try{j=await r.json()}catch(x){}if(j&&j.needTotp&&t){t.hidden=false;t.focus();show(j.error||"أدخل رمز المصادقة الثنائية");b.disabled=false;b.textContent="تحقق";return}show((j&&j.error)||"كلمة المرور غير صحيحة")}catch(x){show("تعذّر الاتصال بالخادم — تحقق من الشبكة ثم أعد المحاولة")}b.disabled=false;b.textContent="دخول"});})();</script></body></html>';
   res.writeHead(code, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
   res.end(html);
 }
@@ -287,10 +328,11 @@ async function api(req, res, u){
   if (origin) {
     let same = false;
     try { const ou = new URL(origin); same = ou.host === (req.headers.host || ''); } catch (e) {}
-    if (!same && !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin) && !(p === '/api/pc' && bridgeOk(req))) return json(res, 403, { error: 'origin not allowed' });
+    const selfAuth = p.startsWith('/api/v1/') || p.startsWith('/api/hooks/') || p.startsWith('/api/bot/') || p.startsWith('/api/share/');
+    if (!same && !selfAuth && !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin) && !(p === '/api/pc' && bridgeOk(req))) return json(res, 403, { error: 'origin not allowed' });
   }
   if (p === '/api/token') return json(res, 200, { token: TOKEN });
-  if (!authed(req) && !(p === '/api/pc' && bridgeOk(req))) return json(res, 401, { error: 'unauthorized' });
+  if (!authed(req) && !(p === '/api/pc' && bridgeOk(req)) && !publicApi(p, req.method)) return json(res, 401, { error: 'unauthorized' });
   // ---- CLOUD DATABASE (sync of chats/settings/library) ----
   if (p === '/api/db/status') { await dbReady; return json(res, 200, { ok: true, ...(await DB.status()) }); }
   if (p === '/api/db/pull') { await dbReady; const data = await DB.all(''); return json(res, 200, { ok: true, data }); }
@@ -337,7 +379,7 @@ async function api(req, res, u){
   if (p === '/api/me') {
     const email = identityOf(req);
     const u = await userRecord(email), pl = planOf(u), lim = limitOf(u);
-    return json(res, 200, { ok: true, email, plan: pl, owner: pl === 'owner', premium: pl === 'premium' || pl === 'owner', credits: lim === Infinity ? null : Math.max(0, lim - u.used), limit: lim === Infinity ? null : lim, used: u.used, premiumUntil: u.premiumUntil || 0, dailyFree: FREE_DAILY, dailyPremium: PREMIUM_DAILY });
+    return json(res, 200, { ok: true, email, plan: pl, owner: pl === 'owner', premium: pl === 'premium' || pl === 'owner', credits: lim === Infinity ? null : Math.max(0, lim - u.used), limit: lim === Infinity ? null : lim, used: u.used, premiumUntil: u.premiumUntil || 0, dailyFree: FREE_DAILY, dailyPremium: PREMIUM_DAILY, bonus: Math.max(0, +u.bonus || 0), streak: Math.max(0, +u.streak || 0), totp: !!(u.totp && u.totp.enabled) });
   }
   if (p === '/api/redeem' && req.method === 'POST') {
     const email = currentUser(req); if (!email) return json(res, 401, { error: 'سجّل الدخول أولاً' });
@@ -350,8 +392,10 @@ async function api(req, res, u){
     if (!c) return json(res, 404, { error: 'كود غير صالح' });
     if (c.usedBy) return json(res, 400, { error: 'هذا الكود مستخدم من قبل' });
     const u = await userRecord(email);
+    const daysN = +c.days || 30;
     u.plan = 'premium';
-    u.premiumUntil = Math.max(u.premiumUntil || 0, Date.now()) + (+c.days || 30) * 86400000;
+    u.premiumUntil = Math.max(u.premiumUntil || 0, Date.now()) + daysN * 86400000;
+    u.invoices = [{ id: 'inv_' + Date.now().toString(36), title: 'تفعيل كود بريميوم (' + daysN + ' يوم)', amount: 0, method: 'redeem-code', date: Date.now() }, ...(u.invoices || [])].slice(0, 40);
     await saveUser(u);
     c.usedBy = email; c.usedAt = Date.now();
     await DB.put('code:' + code, JSON.stringify(c));
@@ -399,7 +443,11 @@ async function api(req, res, u){
     if (meter.credits != null) res.setHeader('x-nexa-credits', String(meter.credits));
     res.setHeader('x-nexa-plan', meter.plan || 'free');
     const body = await readBody(req);
-    const payload = { ...body, reasoning_effort: body.reasoning_effort || 'high', chat_template_kwargs: body.chat_template_kwargs || { enable_thinking: true } };
+    /* Only forward real provider model ids (vendor/model); placeholders like "default" or
+       "gpt-4o-mini" from a stale client UI fall back to the server-selected model. */
+    const rawModel = String((body && body.model) || '').trim();
+    const model = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.:-]+$/.test(rawModel) ? rawModel : (process.env.NVIDIA_MODEL || 'nvidia/nemotron-3.5-super-vl-120b-a12b');
+    const payload = { ...body, model, reasoning_effort: body.reasoning_effort || 'high', chat_template_kwargs: body.chat_template_kwargs || { enable_thinking: true } };
     try {
       const up = await fetch('https://integrate.api.nvidia.com/v1/chat/completions', {
         method: 'POST',
@@ -899,11 +947,21 @@ async function api(req, res, u){
       return json(res, 200, { url: dj.ssl_url || dj.url || ('https://' + name + '.netlify.app') });
     } catch (e) { return json(res, 502, { error: e.message }); }
   }
+  if (NX30) {
+    try {
+      const handled = await NX30.route({ req, res, u, p, json, readBody, DB, currentUser, identityOf, consumeCredit, planOf, limitOf, userRecord, saveUser, OWNER_EMAILS, ACCESS_PASSWORD, TOKEN, loadNvKey, logCommand, revokeSessions, userCookieHeader, verifyTotp, cookieTs });
+      if (handled) return;
+    } catch (e) { return json(res, e.httpStatus || 500, { error: String(e.message || e).slice(0, 300) }); }
+  }
   return json(res, 404, { error: 'unknown api' });
 }
 
 const dbReady = DB.init(ROOT).then(async s => {
   console.log('NEXA database:', s.backend, s.cloud ? '(cloud)' : (s.file || ''));
+  try {
+    const rv = await DB.get('server:revoked');
+    if (rv) { const o = JSON.parse(rv); for (const [k, v] of Object.entries(o || {})) revokedAt.set(String(k).toLowerCase(), +v || 0); }
+  } catch (e) {}
   try {
     if (!fs.existsSync(NVKEY_FILE)) {
       const b64 = await DB.get('server:nvkey_enc');
@@ -940,11 +998,16 @@ const server = http.createServer(async (req, res) => {
       try { const payload = JSON.parse(Buffer.from(String(j.id_token || '').split('.')[1] || '', 'base64url').toString('utf8')); email = String(payload.email || '').toLowerCase(); verified = payload.email_verified !== false; } catch (e) {}
       if (!email || !verified) return fail('لم يتحقق بريد جوجل.');
       if (ALLOWED_EMAILS.length && !ALLOWED_EMAILS.includes(email)) return fail('هذا البريد غير مسموح بالدخول: ' + email);
+      await recordLogin(email, req, 'google');
       res.writeHead(302, { 'Set-Cookie': [AUTH_COOKIE + '=' + authValue() + '; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800', userCookieHeader(email)], Location: '/' });
       return res.end();
     } catch (e) { return fail('خطأ في الاتصال بجوجل: ' + String(e.message).slice(0, 150)); }
   }
   const isBridgeCall = u.pathname === '/api/pc';
+  if (u.pathname.startsWith('/s/') && (req.method === 'GET' || req.method === 'HEAD')) {
+    if (NX30) return NX30.sharePage(res, req, u);
+    res.writeHead(503, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('share viewer unavailable');
+  }
   const origin = req.headers.origin;
   if (isBridgeCall && origin) {
     res.setHeader('Access-Control-Allow-Origin', origin);
@@ -963,12 +1026,23 @@ const server = http.createServer(async (req, res) => {
       const pass = String((body && body.password) || '');
       const ok = pass.length === ACCESS_PASSWORD.length && crypto.timingSafeEqual(Buffer.from(pass), Buffer.from(ACCESS_PASSWORD));
       if (!ok) return json(res, 401, { error: 'كلمة المرور غير صحيحة' });
+      try {
+        const lu = await userRecord('owner@local');
+        if (lu.totp && lu.totp.enabled) {
+          const code = String((body && body.totp) || '').replace(/\s+/g, '').toUpperCase();
+          const recIdx = (lu.totp.recovery || []).indexOf(crypto.createHash('sha256').update('rec:' + code).digest('hex'));
+          if (!code) return json(res, 401, { error: 'أدخل رمز المصادقة الثنائية (6 أرقام) من تطبيق المصادقة', needTotp: true });
+          if (!verifyTotp(lu.totp.secret, code) && recIdx < 0) return json(res, 401, { error: 'رمز المصادقة الثنائية غير صحيح', needTotp: true });
+          if (recIdx >= 0) { lu.totp.recovery = lu.totp.recovery.filter((_, i) => i !== recIdx); await saveUser(lu); }
+        }
+      } catch (e) {}
       loginFails.delete(loginIp(req));
+      await recordLogin('owner@local', req, 'password');
       const next = String((body && body.next) || '/');
       res.writeHead(200, { 'Set-Cookie': [AUTH_COOKIE + '=' + authValue() + '; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800', userCookieHeader('owner@local')], 'Content-Type': 'application/json; charset=utf-8' });
       return res.end(JSON.stringify({ ok: true, next: next.startsWith('/') ? next : '/' }));
     }
-    if (!isAuthorized(req) && !publicAsset && !(isBridgeCall && bridgeOk(req))) {
+    if (!isAuthorized(req) && !publicAsset && !(isBridgeCall && bridgeOk(req)) && !publicApi(u.pathname, req.method)) {
       const wantsHtml = /text\/html/.test(String(req.headers.accept || '')) || (req.method === 'GET' && !u.pathname.startsWith('/api/'));
       if (wantsHtml) return loginPage(res, 200, false);
       return json(res, 401, { error: 'unauthorized' });
@@ -1005,6 +1079,7 @@ const server = http.createServer(async (req, res) => {
     res.end(data);
   });
 });
+if (NX30) { try { NX30.init({ DB, json, readBody, currentUser, identityOf, consumeCredit, planOf, limitOf, userRecord, saveUser, OWNER_EMAILS, ACCESS_PASSWORD, TOKEN, loadNvKey, logCommand, revokeSessions, userCookieHeader, verifyTotp, cookieTs }); } catch (e) { console.error('[nx30] init', e.message); } }
 server.listen(PORT, HOST, () => {
   const url = 'http://localhost:' + PORT;
   console.log('NEXA running at ' + url + '  (Ctrl+C to stop)');

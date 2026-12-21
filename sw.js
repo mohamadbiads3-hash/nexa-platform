@@ -1,6 +1,6 @@
 // NEXA service worker — cache static shell, network-first so updates always win
-const CACHE = 'nexa-v2';
-const ASSETS = ['/', '/index.html', '/style.css', '/app.js', '/manifest.json', '/icon.svg'];
+const CACHE = 'nexa-v3';
+const ASSETS = ['/', '/index.html', '/style.css', '/app.js', '/nexa30.css', '/nexa30.js', '/manifest.json', '/icon.svg'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).catch(() => {}));
   self.skipWaiting();

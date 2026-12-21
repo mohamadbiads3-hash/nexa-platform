@@ -427,3 +427,217 @@ test('متصفح الوكيل /api/pc web يعمل: فتح صفحة، DOM، نق
     try { fs.rmSync(path.join(os.homedir(), 'NEXA-Projects', 'downloads', 'hello-' + process.pid + '.txt'), { force: true }); } catch (e) {}
   }
 });
+
+/* ==================== NEXA 30: الأصول والواجهة ==================== */
+const post = (p, body) => fetch(base + p, { method: 'POST', headers: H(), body: JSON.stringify(body || {}) }).then(r => r.json().then(j => ({ s: r.status, j, h: r.headers })));
+const get = p => fetch(base + p, { headers: H() }).then(r => r.json().then(j => ({ s: r.status, j, h: r.headers })));
+
+test('أصول NEXA 30 تُخدَم سليمة والواجهة تحتوي الميزات الثلاثين', async () => {
+  const html = await (await fetch(base + '/')).text();
+  assert.ok(html.includes('href="nexa30.css"'), 'nexa30.css link missing');
+  assert.ok(html.includes('src="nexa30.js"'), 'nexa30.js script missing');
+  assert.ok(html.indexOf('nexa30.js') > html.indexOf('src="app.js"'), 'nexa30.js must load after app.js');
+  const css = await fetch(base + '/nexa30.css'); assert.equal(css.status, 200);
+  const cssT = await css.text(); for (const c of ['.n30-modal', '.n30-hub-grid', '.n30-fcard', '.n30-chip2', '.n30-art-wrap', '.n30-console', '@media']) assert.ok(cssT.includes(c), 'css missing ' + c);
+  const jsR = await fetch(base + '/nexa30.js'); assert.equal(jsR.status, 200);
+  assert.match(jsR.headers.get('content-type'), /javascript/);
+  const js = await jsR.text();
+  new (require('node:vm').Script)(js, { filename: 'nexa30.js' });
+  for (const fn of ['openResearch', 'openRouterInfo', 'openCouncil', 'openRag', 'openMemory', 'openWeb', 'openArtifacts', 'openSandbox', 'openVision', 'openPublishHub', 'openSlides', 'openPwa', 'openGhost', 'openMacros', 'openBackups', 'openQueue', 'openMissionCenter', 'openTutor', 'openJobs', 'openBots', 'openVoice', 'openNotes', 'openMeetings', 'openWorkspaces', 'openShareCenter', 'openRewards', 'openBilling', 'openSecurity', 'openAgents', 'openDev', 'openHub', 'installN30UI', 'installRouter', 'installRiskGate', 'vaultEncrypt', 'vaultDecrypt', 'runAgent', 'zipStore']) assert.ok(js.includes('function ' + fn), 'nexa30.js missing ' + fn);
+  // 30 features exactly
+  assert.equal((js.match(/\{ id: \d+, icon:/g) || []).length, 30, 'FEATURES must define exactly 30 entries');
+  // palette wiring in app.js
+  const app = await (await fetch(base + '/app.js')).text();
+  assert.ok(app.includes('window.__nexa30Palette'), 'palette not wired into app.js');
+  // service worker updated
+  const sw = await (await fetch(base + '/sw.js')).text();
+  assert.ok(sw.includes("nexa-v3") && sw.includes('/nexa30.js') && sw.includes('/nexa30.css'), 'sw.js not updated');
+});
+
+/* ==================== NEXA 30: الخلفية ==================== */
+test('NEXA 30: قائمة الانتقال والمهام المجدولة والتنبيهات', async () => {
+  const q1 = await post('/api/queue', { text: 'أرسل لي التقرير', kind: 'chat', title: 'تقرير' });
+  assert.equal(q1.s, 200); assert.equal(q1.j.ok, true); const qid = q1.j.item.id; assert.ok(qid);
+  const q2 = await get('/api/queue'); assert.ok(q2.j.items.some(x => x.id === qid && x.status === 'pending'));
+  const up = await post('/api/queue/update', { id: qid, status: 'done', result: 'تم التنفيذ' }); assert.equal(up.j.item.status, 'done');
+  assert.equal((await post('/api/queue', { text: '' })).s, 400, 'empty queue text must be rejected');
+  // scheduled cloud job of kind=queue (no LLM call needed)
+  const jb = await post('/api/jobs', { name: 'مهمة اختبار', prompt: 'راجع الملفات', kind: 'queue', queueKind: 'mission', everyMin: 60 });
+  assert.equal(jb.s, 200); assert.equal(jb.j.ok, true); const jid = jb.j.job.id; assert.equal(jb.j.job.kind, 'queue'); assert.ok(jb.j.job.nextRun > Date.now());
+  const jl = await get('/api/jobs'); assert.ok(jl.j.jobs.some(j => j.id === jid)); assert.equal(typeof jl.j.serverKey, 'boolean');
+  const run = await post('/api/jobs', { action: 'run', id: jid }); assert.equal(run.s, 200); assert.equal(run.j.ok, true);
+  const q3 = await get('/api/queue'); assert.ok(q3.j.items.some(x => x.kind === 'mission' && x.text === 'راجع الملفات'), 'queue job must add a handoff item');
+  const del = await post('/api/jobs', { action: 'delete', id: jid }); assert.ok(!del.j.jobs.some(j => j.id === jid));
+  // notifications created by the queue job, then read all & clear
+  const nt = await get('/api/notifications'); assert.ok(nt.j.items.length >= 1 && nt.j.unread >= 1);
+  const rd = await post('/api/notifications/read', { all: true }); assert.equal(rd.j.ok, true);
+  const nt2 = await get('/api/notifications'); assert.equal(nt2.j.unread, 0);
+  assert.equal((await post('/api/notifications/clear', {})).j.ok, true);
+  assert.equal((await get('/api/notifications')).j.items.length, 0);
+  // clear done items from queue
+  assert.equal((await post('/api/queue/clear', { doneOnly: true })).j.items.every(x => x.status !== 'done'), true);
+  assert.equal((await post('/api/queue/clear', {})).j.items.length, 0);
+});
+
+test('NEXA 30: المشاركة الموقّعة (كلمة مرور، عداد مشاهدات، صفحة /s/)', async () => {
+  assert.equal((await post('/api/share', { content: '   ' })).s, 400);
+  const sh = await post('/api/share', { title: 'ملف سري', kind: 'text', content: 'النص السري للمشاركة', pw: 'pass-123', days: 7 });
+  assert.equal(sh.s, 200); assert.equal(sh.j.ok, true); assert.ok(sh.j.url.startsWith('/s/')); assert.equal(sh.j.protected, true);
+  const signed = sh.j.id;
+  assert.ok((await get('/api/shares')).j.shares.some(x => x.id === signed && x.protected));
+  // public page viewer
+  const pg = await fetch(base + '/s/' + encodeURIComponent(signed)); assert.equal(pg.status, 200); assert.match(await pg.text(), /NEXA/);
+  // password protection
+  const noPw = await fetch(base + '/api/share/' + encodeURIComponent(signed)); assert.equal(noPw.status, 401); assert.equal((await noPw.json()).needPassword, true);
+  const badPw = await fetch(base + '/api/share/' + encodeURIComponent(signed) + '?pw=nope'); assert.equal(badPw.status, 403);
+  const okPw = await fetch(base + '/api/share/' + encodeURIComponent(signed) + '?pw=pass-123'); assert.equal(okPw.status, 200);
+  const okJson = await okPw.json(); assert.equal(okJson.content, 'النص السري للمشاركة'); assert.equal(okJson.views, 1);
+  const unlock = await fetch(base + '/api/share/' + encodeURIComponent(signed) + '/unlock', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pw: 'pass-123' }) });
+  assert.equal(unlock.status, 200); assert.equal((await unlock.json()).views, 2);
+  // html share (artifact render in sandboxed iframe)
+  const hsh = await post('/api/share', { title: 'تطبيق', kind: 'html', content: '<h1>مرحبا</h1>' });
+  assert.equal(hsh.s, 200); const hj = await (await fetch(base + '/api/share/' + encodeURIComponent(hsh.j.id))).json(); assert.equal(hj.kind, 'html'); assert.ok(hj.content.includes('مرحبا'));
+  // delete
+  assert.equal((await post('/api/share/delete', { id: signed })).j.ok, true);
+  assert.equal((await fetch(base + '/api/share/' + encodeURIComponent(signed))).status, 404);
+  await post('/api/share/delete', { id: hsh.j.id });
+});
+
+test('NEXA 30: المكافآت والفواتير والفوترة (503 صريح بدون بوابة دفع)', async () => {
+  const rw = await get('/api/rewards'); assert.equal(rw.s, 200); assert.equal(rw.j.ok, true); assert.match(rw.j.code, /^[A-F0-9]{8}$/); assert.ok(Array.isArray(rw.j.badges) && rw.j.badges.length >= 5);
+  const d1 = await post('/api/rewards/daily', {}); assert.equal(d1.s, 200); assert.equal(d1.j.ok, true);
+  if (d1.j.already) { assert.ok(d1.j.bonus >= 5); } else { assert.equal(d1.j.added, 5); assert.equal(d1.j.streak, 1); assert.equal(d1.j.bonus, 5); }
+  const d2 = await post('/api/rewards/daily', {}); assert.equal(d2.j.already, true);
+  assert.equal((await post('/api/rewards/claim', { code: rw.j.code })).s, 400, 'own referral code must be rejected');
+  assert.equal((await post('/api/rewards/claim', { code: 'NOPE1234' })).s, 404);
+  const rw2 = await get('/api/rewards'); assert.equal(rw2.j.checkedToday, true); assert.ok(rw2.j.bonus >= 5); assert.ok(rw2.j.bonuses.length >= 1);
+  const bl = await get('/api/billing'); assert.equal(bl.s, 200); assert.equal(bl.j.ok, true); assert.equal(bl.j.plan, 'owner'); assert.ok(Array.isArray(bl.j.invoices) && bl.j.invoices.length >= 1); assert.equal(bl.j.checkoutReady, false);
+  const co = await post('/api/billing/checkout', {}); assert.equal(co.s, 503); assert.ok(['NO_PAYMENT_PROVIDER', 'PAYMENT_NOT_WIRED'].includes(co.j.code), 'checkout must honestly report missing provider, got ' + co.j.code);
+});
+
+test('NEXA 30: مركز الأمان — 2FA TOTP حقيقي + أكواد استرجاع + إنهاء الجلسات + الخزنة', async () => {
+  const crypto = require('node:crypto');
+  const b32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  const totp = secret => {
+    let bits = 0, val = 0; const out = [];
+    for (const ch of secret) { val = (val << 5) | b32.indexOf(ch); bits += 5; if (bits >= 8) { out.push((val >>> (bits - 8)) & 255); bits -= 8; } }
+    const buf = Buffer.alloc(8); buf.writeUInt32BE(0, 0); buf.writeUInt32BE(Math.floor(Date.now() / 1000 / 30), 4);
+    const h = crypto.createHmac('sha1', Buffer.from(out)).update(buf).digest(); const o = h[h.length - 1] & 15;
+    return String((((h[o] & 127) << 24) | (h[o + 1] << 16) | (h[o + 2] << 8) | h[o + 3]) % 1000000).padStart(6, '0');
+  };
+  const ov = await get('/api/security/overview'); assert.equal(ov.s, 200); assert.equal(ov.j.email, 'owner@local'); assert.equal(ov.j.totp.enabled, false); assert.equal(ov.j.sessions[0].current, true);
+  // 2FA setup + wrong code rejected
+  const su = await post('/api/security/2fa/setup', {}); assert.equal(su.s, 200); assert.match(su.j.secret, /^[A-Z2-7]{20,32}$/); assert.ok(su.j.otpauth.includes('otpauth://totp/') && su.j.otpauth.includes(su.j.secret));
+  assert.equal((await post('/api/security/2fa/enable', { code: '000000' })).s, 400, 'wrong TOTP code must be rejected');
+  const en = await post('/api/security/2fa/enable', { code: totp(su.j.secret) }); assert.equal(en.s, 200); assert.equal(en.j.ok, true); assert.equal(en.j.recoveryCodes.length, 8);
+  assert.equal((await post('/api/security/2fa/setup', {})).s, 400, 'setup while enabled must be rejected');
+  const ov2 = await get('/api/security/overview'); assert.equal(ov2.j.totp.enabled, true); assert.equal(ov2.j.totp.recoveryLeft, 8);
+  // revoke-all returns fresh cookie
+  const ra = await post('/api/security/revoke-all', {}); assert.equal(ra.s, 200); assert.equal(ra.j.ok, true); assert.match(ra.h.get('set-cookie') || '', /nexa_user=/);
+  // disable with a recovery code (single-use list consumed)
+  assert.equal((await post('/api/security/2fa/disable', { code: 'BADCODE' })).s, 403);
+  const dis = await post('/api/security/2fa/disable', { code: en.j.recoveryCodes[0] }); assert.equal(dis.s, 200); assert.equal(dis.j.ok, true);
+  const ov3 = await get('/api/security/overview'); assert.equal(ov3.j.totp.enabled, false);
+  // vault (client-side AES-GCM blob stored server-side; server only stores ciphertext fields)
+  const v0 = await get('/api/vault'); assert.equal(v0.s, 200); assert.equal(v0.j.vault, null);
+  assert.equal((await post('/api/vault', { blob: {} })).s, 400);
+  const blob = { ct: 'cipher-text-base64', iv: 'iv-base64', salt: 'salt-base64', iter: 150000, v: 1 };
+  const vp = await post('/api/vault', { blob }); assert.equal(vp.s, 200); assert.equal(vp.j.ok, true);
+  const v1 = await get('/api/vault'); assert.equal(v1.j.vault.ct, blob.ct); assert.equal(v1.j.vault.salt, blob.salt); assert.equal(v1.j.vault.iter, 150000);
+  const ov4 = await get('/api/security/overview'); assert.equal(ov4.j.vault.hasData, true);
+  assert.equal((await post('/api/vault', { action: 'delete' })).j.ok, true, 'vault delete action must work');
+  assert.equal((await get('/api/vault')).j.vault, null);
+  // notes cloud sync
+  assert.equal((await post('/api/notes', { notes: 'bad' })).s, 400);
+  const ns = await post('/api/notes', { notes: [{ id: 'n1', title: 'فكرة', body: 'محتوى الملاحظة', tags: ['عمل'] }] }); assert.equal(ns.s, 200); assert.equal(ns.j.count, 1);
+  const ng = await get('/api/notes'); assert.equal(ng.j.notes[0].title, 'فكرة'); assert.deepEqual(ng.j.notes[0].tags, ['عمل']);
+});
+
+test('NEXA 30: مساحات العمل المشتركة (دور، رصيد مشترك، مشاركة، حذف)', async () => {
+  const cr = await post('/api/workspaces', { action: 'create', name: 'فريق الاختبار' }); assert.equal(cr.s, 200); const id = cr.j.workspace.id; assert.equal(cr.j.workspace.myRole, 'owner'); assert.match(cr.j.workspace.invite, /^[A-F0-9]{8}$/);
+  const ls = await get('/api/workspaces'); assert.ok(ls.j.workspaces.some(w => w.id === id));
+  assert.equal((await post('/api/workspaces', { action: 'join', code: 'ZZZZZZZZ' })).s, 404);
+  // ensure bonus exists
+  await post('/api/rewards/daily', {});
+  const rw = await get('/api/rewards'); const bonus0 = rw.j.bonus; assert.ok(bonus0 >= 5, 'daily bonus expected');
+  const con = await post('/api/workspaces', { action: 'contribute', id, amount: 3 }); assert.equal(con.s, 200); assert.equal(con.j.workspace.pool, 3);
+  assert.equal((await get('/api/rewards')).j.bonus, bonus0 - 3);
+  assert.equal((await post('/api/workspaces', { action: 'contribute', id, amount: 9999 })).s, 400, 'contribute more than bonus must fail');
+  const cl = await post('/api/workspaces', { action: 'claim', id, amount: 2 }); assert.equal(cl.s, 200); assert.equal(cl.j.workspace.pool, 1); assert.equal(cl.j.claimedToday, 2);
+  assert.equal((await get('/api/rewards')).j.bonus, bonus0 - 1);
+  const sh = await post('/api/workspaces', { action: 'share', id, title: 'مستند مشترك', content: 'نص مشترك للفريق' }); assert.equal(sh.s, 200); assert.ok(sh.j.workspace.shared.some(x => x.title === 'مستند مشترك'));
+  const rn = await post('/api/workspaces', { action: 'rename', id, name: 'فريق NEXA' }); assert.equal(rn.j.workspace.name, 'فريق NEXA');
+  const li = await post('/api/workspaces', { action: 'limits', id, limit: 500 }); assert.equal(li.j.workspace.memberDailyCredits, 500);
+  // audit log kept
+  assert.ok((li.j.workspace.audit || []).length >= 5);
+  const dl = await post('/api/workspaces', { action: 'delete', id }); assert.equal(dl.j.deleted, true);
+  assert.ok(!(await get('/api/workspaces')).j.workspaces.some(w => w.id === id));
+});
+
+test('NEXA 30: منصة المطوّرين — مفاتيح API و /api/v1 وHooks وWebhooks وأدوات HTTP', async () => {
+  // keys
+  const k = await post('/api/dev/keys', { name: 'سكربت اختبار' }); assert.equal(k.s, 200); assert.match(k.j.key, /^nx_[a-f0-9]{48}$/); const kid = k.j.meta.id;
+  const kl = await get('/api/dev/keys'); assert.ok(kl.j.keys.some(x => x.id === kid && x.prefix.endsWith('…') && !x.revoked));
+  assert.ok(!JSON.stringify(kl.j).includes(k.j.key), 'raw key must never be listed again');
+  // /api/v1 auth + shape
+  const noKey = await fetch(base + '/api/v1/models'); assert.equal(noKey.status, 401);
+  const badKey = await fetch(base + '/api/v1/models', { headers: { Authorization: 'Bearer nx_' + '0'.repeat(48) } }); assert.equal(badKey.status, 401);
+  const v1m = await fetch(base + '/api/v1/models', { headers: { Authorization: 'Bearer ' + k.j.key } }); assert.equal(v1m.status, 200);
+  const v1j = await v1m.json(); assert.equal(v1j.object, 'list'); assert.ok(v1j.data.some(m => m.id === 'auto'));
+  const badChat = await fetch(base + '/api/v1/chat', { method: 'POST', headers: { Authorization: 'Bearer ' + k.j.key, 'Content-Type': 'application/json' }, body: JSON.stringify({ model: 'auto', messages: [] }) });
+  assert.equal(badChat.status, 400); const bj = await badChat.json(); assert.equal(bj.error.type, 'invalid_request_error');
+  const noAuthChat = await fetch(base + '/api/v1/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"messages":[{"role":"user","content":"hi"}]}' }); assert.equal(noAuthChat.status, 401);
+  const us = await get('/api/dev/usage'); assert.equal(us.s, 200); assert.equal(us.j.baseUrl, '/api/v1/chat'); assert.equal(typeof us.j.serverModelReady, 'boolean'); assert.ok(us.j.apiKeys.some(x => x.id === kid));
+  // revoke kills the key
+  assert.equal((await post('/api/dev/keys', { action: 'revoke', id: kid })).j.ok, true);
+  assert.equal((await fetch(base + '/api/v1/models', { headers: { Authorization: 'Bearer ' + k.j.key } })).status, 401, 'revoked key must stop working');
+  // webhooks: SSRF blocked, add/list/delete, secret shown once
+  assert.equal((await post('/api/dev/webhooks', { action: 'add', url: 'http://127.0.0.1:9/x' })).s, 400, 'private webhook url must be blocked');
+  assert.equal((await post('/api/dev/webhooks', { action: 'add', url: 'http://localhost/x' })).s, 400);
+  const wh = await post('/api/dev/webhooks', { action: 'add', url: 'https://example.com/nexa-hook-test', events: ['job.run'] }); assert.equal(wh.s, 200); assert.match(wh.j.webhook.secret, /^[a-f0-9]{32}$/); const wid = wh.j.webhook.id;
+  const whl = await get('/api/dev/webhooks'); const wl = whl.j.webhooks.find(w => w.id === wid); assert.ok(wl && wl.secretHint.endsWith('…') && !wl.secret, 'webhook secret must be hidden after creation');
+  const fired = await post('/api/dev/webhooks', { action: 'fire', event: 'other.event', data: { a: 1 } }); assert.equal(fired.s, 200); assert.ok(fired.j.fired >= 1);
+  assert.equal((await post('/api/dev/webhooks', { action: 'delete', id: wid })).j.ok, true);
+  assert.ok(!(await get('/api/dev/webhooks')).j.webhooks.some(w => w.id === wid));
+  // incoming hooks: notify + queue kinds work end-to-end without any token
+  const hk = await post('/api/dev/hooks', { name: 'Hook اختبار', kind: 'notify', prompt: 'تنبيه خارجي' }); assert.equal(hk.s, 200); const hurl = hk.j.hook.url; assert.ok(hurl.startsWith('/api/hooks/')); const hid = hk.j.hook.id;
+  const pub = await fetch(base + hurl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: 'حدث من خدمة خارجية' }) }); assert.equal(pub.status, 200); assert.equal((await pub.json()).ok, true);
+  const nt = await get('/api/notifications'); assert.ok(nt.j.items.some(x => x.title === 'تنبيه خارجي' && x.body === 'حدث من خدمة خارجية'), 'incoming hook must create notification');
+  const hq = await post('/api/dev/hooks', { name: 'Hook قائمة', kind: 'queue', prompt: 'عنوان القائمة' });
+  const pub2 = await fetch(base + hq.j.hook.url, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: 'نص خام للقائمة' }); assert.equal(pub2.status, 200);
+  assert.ok((await get('/api/queue')).j.items.some(x => x.title === 'عنوان القائمة' && x.text === 'نص خام للقائمة'));
+  assert.ok((await get('/api/dev/hooks')).j.hooks.some(x => x.id === hid && x.kind === 'notify'));
+  assert.equal((await post('/api/dev/hooks', { action: 'delete', id: hid })).j.ok, true);
+  assert.equal((await fetch(base + hurl, { method: 'POST', body: 'x' })).status, 404, 'deleted hook must stop working');
+  await post('/api/dev/hooks', { action: 'delete', id: hq.j.hook.id });
+  // HTTP tools: SSRF guard, save, run against a public URL, delete
+  assert.equal((await post('/api/dev/http-tools', { action: 'save', tools: [{ name: 'bad', method: 'GET', url: 'http://169.254.169.254/latest/meta-data/' }] })).s, 400);
+  assert.equal((await post('/api/dev/http-tools', { action: 'save', tools: [{ name: 'bad2', method: 'GET', url: 'http://192.168.1.1/' }] })).s, 400);
+  const sv = await post('/api/dev/http-tools', { action: 'save', tools: [{ name: 'مثال', method: 'GET', url: 'https://example.com/' }] }); assert.equal(sv.s, 200); assert.equal(sv.j.tools.length, 1); const tid = sv.j.tools[0].id;
+  assert.ok((await get('/api/dev/http-tools')).j.tools.some(x => x.id === tid));
+  const run = await post('/api/dev/http-tools', { action: 'run', toolId: tid }); assert.equal(run.s, 200); assert.equal(run.j.ok, true); assert.equal(run.j.status, 200); assert.ok(String(run.j.text).length > 15);
+  const sv2 = await post('/api/dev/http-tools', { action: 'save', tools: [] }); assert.equal(sv2.j.tools.length, 0);
+});
+
+test('NEXA 30: البوتات — ربط الحساب بكود والتحقق من الواجهة (بدون توكنات يعمل بصدق)', async () => {
+  const st = await get('/api/bots/status'); assert.equal(st.s, 200); assert.equal(typeof st.j.telegram.configured, 'boolean'); assert.equal(typeof st.j.whatsapp.configured, 'boolean');
+  assert.equal(st.j.telegram.webhookPath, '/api/bot/telegram'); assert.equal(st.j.whatsapp.webhookPath, '/api/bot/whatsapp');
+  const lk = await post('/api/bot/link', {}); assert.equal(lk.s, 200); assert.match(lk.j.code, /^[A-F0-9]{6}$/);
+  // Telegram webhook is public: secret header only enforced when TELEGRAM_WEBHOOK_SECRET is configured
+  const tg = await fetch(base + '/api/bot/telegram', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: { chat: { id: 778899 }, text: '/start ' + lk.j.code } }) });
+  assert.ok(tg.status === 200 || tg.status === 401, 'telegram webhook status: ' + tg.status);
+  if (tg.status === 200) {
+    const st2 = await get('/api/bots/status'); assert.ok(st2.j.linked.telegram.some(x => String(x.chatId) === '778899'), 'bot link must be stored');
+  }
+  // WhatsApp verification rejected without the configured verify token
+  const wa = await fetch(base + '/api/bot/whatsapp?hub.mode=subscribe&hub.verify_token=wrong&hub.challenge=123'); assert.equal(wa.status, 403);
+});
+
+test('NEXA 30: صفحة مشاركة عامة لا تتطلب دخولاً عند تفعيل كلمة المرور', async () => {
+  // sanity check on the viewer script: it must call the public /api/share endpoint with the signed token and handle needPassword
+  const src = require('fs').readFileSync(path.join(__dirname, '..', 'nexa30-server.js'), 'utf8');
+  assert.ok(src.includes('needPassword') && src.includes('/api/share/') && src.includes('sandbox'));
+  const start = require('fs').readFileSync(path.join(__dirname, '..', 'start-server.js'), 'utf8');
+  assert.ok(start.includes('function publicApi') && start.includes("'/s/'") && start.includes('NX30.sharePage'), 'public share must bypass the login gate');
+  assert.ok(start.includes('verifyTotp') && start.includes('totpAt') && start.includes('needTotp'), '2FA login wiring missing');
+});
