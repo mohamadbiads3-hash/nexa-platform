@@ -1368,3 +1368,13 @@ body.phone-device .pill.mission-pill{display:none!important}
 .gal-item.app a{color:inherit;text-decoration:none;display:block}
 .gal-cap{font-size:11px;color:var(--muted);padding:6px 8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .gal-full{grid-column:1/-1;max-width:100%;border-radius:12px;cursor:zoom-out}
+
+/* variants */
+.var-box{width:min(96vw,1100px)}
+.var-head{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.var-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px}
+.var-col{border:1px solid var(--border);border-radius:14px;padding:10px 12px;display:flex;flex-direction:column;min-width:0}
+.var-t{font-size:12px;font-weight:700;color:var(--muted);margin-bottom:6px}
+.var-body{flex:1;max-height:52vh;overflow:auto;font-size:13px;line-height:1.8}
+.var-col .btn-ghost{margin-top:8px}
+@media (max-width:640px){ .var-body{max-height:30vh} }

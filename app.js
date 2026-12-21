@@ -2170,6 +2170,7 @@ function paletteItems(q){
       try{ const r=await pcFetch('/api/pc',{method:'POST',body:JSON.stringify({op:'env'})}); toast(r.ok?('الجسر يعمل ✓ · مساحة العمل: '+r.workspace):'الجسر لم يستجب'); }
       catch(e){ toast('الجسر غير متاح: '+String(e.message||e).slice(0,80)); }
     }},
+    {label:'🔀 ثلاثة بدائل لآخر رد',icon:IC.chat,fn:replyVariants},
     {label:'🔊 اقرأ آخر رد بصوت',icon:IC.chat,fn:speakLastReply},
     {label:'📄 صدّر آخر رد PDF',icon:IC.dl,fn:exportLastReplyPdf},
     {label:'🗂️ أعمالي (صور ومشاريع وتطبيقات)',icon:IC.chat,fn:openGallery},
@@ -7835,4 +7836,29 @@ function exportLastReplyPdf(){
   w.document.write('<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>NEXA — تصدير</title><style>body{font-family:Segoe UI,Tahoma,sans-serif;padding:36px;line-height:1.9;color:#111;max-width:820px;margin:auto}h1,h2,h3{color:#0f172a}pre{background:#f5f5f5;padding:12px;border-radius:8px;overflow:auto;direction:ltr;text-align:left}code{background:#f0f0f0;padding:1px 4px;border-radius:4px}.head{color:#888;font-size:12px;margin-bottom:24px}</style></head><body><div class="head">NEXA · '+esc(new Date().toLocaleString('ar'))+'</div>'+md(t)+'</body></html>');
   w.document.close();
   setTimeout(()=>{ try{ w.focus(); w.print(); }catch(e){} },600);
+}
+
+/* ================= Phase 2: reply variants ================= */
+function showVariants(list){
+  const good=(list||[]).filter(Boolean);
+  if(!good.length)return toast('لا بدائل');
+  let m=$('#varModal');
+  if(!m){ m=document.createElement('div');m.id='varModal';m.className='modal';document.body.appendChild(m);m.addEventListener('click',e=>{ if(e.target===m)m.classList.remove('open'); }); }
+  m.innerHTML='<div class="modal-box var-box"><div class="var-head"><b>🔀 بدائل للرد ('+good.length+')</b><span class="fe-sp"></span><button class="icon-btn" id="varX" title="إغلاق">✕</button></div><div class="var-grid">'+good.map((t,i)=>'<div class="var-col"><div class="var-t">بديل '+(i+1)+'</div><div class="var-body">'+md(t)+'</div><button class="btn-ghost" data-var="'+i+'">استخدم هذا</button></div>').join('')+'</div></div>';
+  m.querySelector('#varX').onclick=()=>m.classList.remove('open');
+  m.querySelectorAll('[data-var]').forEach(b=>b.onclick=()=>{ input.value=good[+b.dataset.var];autoResize();input.focus();m.classList.remove('open');toast('وُضع البديل في مربع الكتابة'); });
+  m.classList.add('open');
+}
+async function replyVariants(){
+  if(busy)return toast('انتظر انتهاء الرد الحالي');
+  const chat=chats.find(c=>c.id===currentId),msgs=(chat&&chat.messages)||[];
+  let lastUser=null;for(let i=msgs.length-1;i>=0;i--){ if(msgs[i].role==='user'){ lastUser=msgs[i];break; } }
+  if(!lastUser)return toast('لا يوجد سؤال سابق');
+  const cur=localStorage.getItem('nexa2_provider');
+  const prov=['openai','openrouter','gemini','groq','nvidia'].includes(cur)?cur:'nvidia';
+  const sys=sysPrompt();
+  const styles=['أجب بإيجاز شديد وبعمق.','أجب بإجابة مفصلة منظمة بعناوين ونقاط.','أجب بأسلوب مبسّط جداً مع مثال عملي.'];
+  toast('أولّد 3 بدائل…');
+  const outs=await Promise.all(styles.map(async s=>{ try{ return await cloudReply(lastUser.text+'\n\n('+s+')',null,[],sys,prov,null); }catch(e){ return null; } }));
+  showVariants(outs);
 }
