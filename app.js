@@ -2170,6 +2170,7 @@ function paletteItems(q){
       try{ const r=await pcFetch('/api/pc',{method:'POST',body:JSON.stringify({op:'env'})}); toast(r.ok?('الجسر يعمل ✓ · مساحة العمل: '+r.workspace):'الجسر لم يستجب'); }
       catch(e){ toast('الجسر غير متاح: '+String(e.message||e).slice(0,80)); }
     }},
+    {label:'🗂️ أعمالي (صور ومشاريع وتطبيقات)',icon:IC.chat,fn:openGallery},
     {label:'⚖️ قارن آخر ردّين',icon:IC.chat,fn:compareLastTwo},
     {label:'🧠 خريطة ذهنية لآخر رد',icon:IC.chat,fn:mindMapLast},
     {label:'نسخ آخر رد كـ Markdown',icon:IC.chat,fn:copyLastMarkdown},
@@ -7790,4 +7791,35 @@ function compareLastTwo(){
   m.innerHTML='<div class="modal-box cmp-box"><div class="cmp-head"><b>⚖️ مقارنة آخر ردّين</b><span class="fe-sp"></span><button class="btn-ghost" id="cmpClose">إغلاق</button></div><div class="cmp-grid"><div class="cmp-col"><div class="cmp-t">الرد السابق</div><div class="cmp-body">'+md(prev.text)+'</div></div><div class="cmp-col"><div class="cmp-t">الرد الأخير</div><div class="cmp-body">'+md(last.text)+'</div></div></div></div>';
   m.querySelector('#cmpClose').onclick=()=>m.classList.remove('open');
   m.classList.add('open');
+}
+
+/* ================= Phase 2: unified gallery ================= */
+async function openGallery(){
+  let m=$('#galleryModal');
+  if(!m){
+    m=document.createElement('div');m.id='galleryModal';m.className='modal';document.body.appendChild(m);
+    m.addEventListener('click',e=>{ if(e.target===m)m.classList.remove('open'); });
+  }
+  m.innerHTML='<div class="modal-box gal-box"><div class="gal-head"><b>🗂️ أعمالي</b><span class="fe-sp"></span><button class="icon-btn" id="galX" title="إغلاق">✕</button></div><div class="gal-tabs"><button data-gal="img" class="on">الصور</button><button data-gal="proj">المشاريع</button><button data-gal="apps">التطبيقات المبنية</button></div><div class="gal-body" id="galBody"></div></div>';
+  m.querySelector('#galX').onclick=()=>m.classList.remove('open');
+  m.querySelectorAll('[data-gal]').forEach(b=>b.onclick=()=>{ m.querySelectorAll('[data-gal]').forEach(x=>x.classList.toggle('on',x===b)); renderGal(b.dataset.gal); });
+  m.classList.add('open');
+  renderGal('img');
+}
+async function renderGal(kind){
+  const body=$('#galBody'); if(!body)return;
+  if(kind==='img'){
+    body.innerHTML=images.length?images.map((im,i)=>'<div class="gal-item"><img src="'+im.thumb+'" data-gimg="'+i+'" alt="" loading="lazy"><div class="gal-cap">'+esc(String(im.prompt||'').slice(0,70))+'</div></div>').join(''):'<p class="muted">لا توجد صور بعد — ولّد صورة من وضع «صورة».</p>';
+    body.querySelectorAll('[data-gimg]').forEach(im=>im.onclick=()=>{ const x=images[+im.dataset.gimg]; if(x&&x.full){ const big=document.createElement('img'); big.src=x.full; big.className='gal-full'; body.appendChild(big); big.onclick=()=>big.remove(); big.scrollIntoView({block:'nearest'}); } });
+  } else if(kind==='proj'){
+    body.innerHTML=projects.length?projects.map(p=>'<div class="gal-item proj"><b>'+esc(p.name)+'</b><div class="gal-cap">'+esc(String(p.desc||'').slice(0,90))+'</div></div>').join(''):'<p class="muted">لا مشاريع محفوظة بعد.</p>';
+  } else {
+    body.innerHTML='<p class="muted">جارٍ التحميل…</p>';
+    try{
+      const r=await pcFetch('/api/pc',{method:'POST',body:JSON.stringify({op:'list',path:''})});
+      const dirs=(r.entries||[]).filter(e=>e.dir);
+      const base=pcBase();
+      body.innerHTML=dirs.length?dirs.map(d=>'<div class="gal-item app"><a href="'+(base||'')+'/preview/'+encodeURIComponent(d.name)+'/index.html" target="_blank" rel="noopener"><b>'+esc(d.name)+'</b><div class="gal-cap">افتح المعاينة ↗</div></a></div>').join(''):'<p class="muted">لا تطبيقات مبنية بعد.</p>';
+    }catch(e){ body.innerHTML='<p class="muted">تعذّر جلب التطبيقات (شغّل المنصة على الحاسوب).</p>'; }
+  }
 }
