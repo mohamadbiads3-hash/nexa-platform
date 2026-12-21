@@ -2170,6 +2170,9 @@ function paletteItems(q){
       try{ const r=await pcFetch('/api/pc',{method:'POST',body:JSON.stringify({op:'env'})}); toast(r.ok?('الجسر يعمل ✓ · مساحة العمل: '+r.workspace):'الجسر لم يستجب'); }
       catch(e){ toast('الجسر غير متاح: '+String(e.message||e).slice(0,80)); }
     }},
+    {label:'💾 احفظ آخر طلب كقالب مهمة',icon:IC.chat,fn:saveMissionTemplate},
+    {label:'📚 قوالب المهام',icon:IC.chat,fn:useMissionTemplate},
+    {label:'🧾 صدّر آخر مهمة كسكربت',icon:IC.dl,fn:exportMissionScript},
     {label:'🔀 ثلاثة بدائل لآخر رد',icon:IC.chat,fn:replyVariants},
     {label:'🔊 اقرأ آخر رد بصوت',icon:IC.chat,fn:speakLastReply},
     {label:'📄 صدّر آخر رد PDF',icon:IC.dl,fn:exportLastReplyPdf},
@@ -7861,4 +7864,33 @@ async function replyVariants(){
   toast('أولّد 3 بدائل…');
   const outs=await Promise.all(styles.map(async s=>{ try{ return await cloudReply(lastUser.text+'\n\n('+s+')',null,[],sys,prov,null); }catch(e){ return null; } }));
   showVariants(outs);
+}
+
+/* ================= Phase 3: mission templates + script export ================= */
+function lastUserText(){ const chat=chats.find(c=>c.id===currentId);const msgs=(chat&&chat.messages)||[];for(let i=msgs.length-1;i>=0;i--){ if(msgs[i].role==='user')return msgs[i].text; }return ''; }
+function missionTemplates(){ try{ return JSON.parse(localStorage.getItem('nexa2_mission_templates')||'[]'); }catch(e){ return []; } }
+function saveMissionTemplate(){
+  const last=lastUserText(); if(!last)return toast('لا يوجد طلب سابق');
+  const name=prompt('اسم القالب:', last.slice(0,30)); if(!name)return;
+  const l=missionTemplates(); l.unshift({name:name.trim(),text:last,ts:Date.now()});
+  try{ localStorage.setItem('nexa2_mission_templates',JSON.stringify(l.slice(0,20))); }catch(e){}
+  toast('حُفظ القالب ✓');
+}
+function useMissionTemplate(){
+  const l=missionTemplates(); if(!l.length)return toast('لا قوالب محفوظة');
+  const n=prompt('اختر رقم القالب:\n'+l.map((x,i)=>(i+1)+') '+x.name).join('\n'),'1');
+  const t=l[+n-1]; if(!t)return;
+  input.value=t.text;autoResize();input.focus();
+}
+async function exportMissionScript(){
+  const chat=chats.find(c=>c.id===currentId),msgs=(chat&&chat.messages)||[];
+  let m=null;for(let i=msgs.length-1;i>=0;i--){ if(msgs[i].mission){ m=msgs[i];break; } }
+  if(!m)return toast('لا توجد مهمة سابقة في هذه المحادثة');
+  const steps=(m.mission.steps||[]).filter(s=>s.input||s.brief);
+  if(!steps.length)return toast('لا شيء قابل للتصدير في المهمة');
+  const lines=['# NEXA mission export','# '+new Date().toLocaleString('ar'),''];
+  steps.forEach((s,i)=>{ lines.push('# --- خطوة '+(i+1)+': '+(s.label||s.tool||'')+' ---');if(s.input)lines.push(String(s.input));if(s.brief)lines.push('# النتيجة: '+String(s.brief).slice(0,120));lines.push(''); });
+  const file='NEXA-Mission-Export-'+Date.now()+'.ps1';
+  try{ const r=await pcFetch('/api/pc',{method:'POST',body:JSON.stringify({op:'write',path:file,content:lines.join('\n')})}); toast('صُدّر السكربت: '+file+' ('+steps.length+' أمر)'); return r; }
+  catch(e){ toast('تعذّر التصدير'); }
 }
