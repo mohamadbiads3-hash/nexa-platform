@@ -2170,6 +2170,9 @@ function paletteItems(q){
       try{ const r=await pcFetch('/api/pc',{method:'POST',body:JSON.stringify({op:'env'})}); toast(r.ok?('الجسر يعمل ✓ · مساحة العمل: '+r.workspace):'الجسر لم يستجب'); }
       catch(e){ toast('الجسر غير متاح: '+String(e.message||e).slice(0,80)); }
     }},
+    {label:'⚖️ قارن آخر ردّين',icon:IC.chat,fn:compareLastTwo},
+    {label:'🧠 خريطة ذهنية لآخر رد',icon:IC.chat,fn:mindMapLast},
+    {label:'نسخ آخر رد كـ Markdown',icon:IC.chat,fn:copyLastMarkdown},
     {label:'الاشتراكات والأرصدة',icon:IC.chat,fn:openPlans},
     {label:'الإعدادات',icon:IC.chat,fn:openSettings}];
   const qq=String(q||'').toLowerCase();
@@ -7445,12 +7448,16 @@ function showLoginOverlay(){
   ov.innerHTML='<div class="lg-box"><div class="lg-ico">🔐</div><h2>تسجيل الدخول</h2><p>سجّل الدخول للمتابعة إلى NEXA.</p><input id="lgPw" type="password" placeholder="كلمة المرور" autocomplete="current-password"><div class="lg-err" id="lgErr"></div><button id="lgGo">دخول</button><a class="lg-google" href="/__auth/google">الدخول بحساب Google</a></div>';
   document.body.appendChild(ov);
   const go=async()=>{
+    const btn=document.getElementById('lgGo');
     const pw=document.getElementById('lgPw').value;
+    if(btn){ btn.disabled=true; btn.textContent='جارٍ الدخول…'; }
     try{
       const r=await fetch('/__login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:pw,next:'/'})});
-      if(r.ok)location.reload();
-      else document.getElementById('lgErr').textContent='كلمة المرور غير صحيحة';
-    }catch(e){ document.getElementById('lgErr').textContent='تعذّر الاتصال بالخادم'; }
+      if(r.ok){ location.reload(); return; }
+      let msg='كلمة المرور غير صحيحة'; try{ const j=await r.json(); if(j&&j.error)msg=j.error; }catch(e){}
+      document.getElementById('lgErr').textContent=msg;
+    }catch(e){ document.getElementById('lgErr').textContent='تعذّر الاتصال بالخادم — تحقق من الشبكة'; }
+    if(btn){ btn.disabled=false; btn.textContent='دخول'; }
   };
   document.getElementById('lgGo').onclick=go;
   document.getElementById('lgPw').addEventListener('keydown',e=>{ if(e.key==='Enter')go(); });
@@ -7727,3 +7734,60 @@ if(isPhoneDevice()){
   };
   row.appendChild(btn);
 })();
+
+/* ================= Phase 2: mind map + markdown copy ================= */
+function mindMapFrom(text){
+  const lines=String(text||'').split('\n').map(l=>l.trim()).filter(Boolean);
+  const nodes=[];
+  for(const l of lines){
+    let m=l.match(/^#{1,3}\s+(.+)/); if(m){ nodes.push({level:1,text:m[1].replace(/[*_`]/g,'').slice(0,70)}); continue; }
+    m=l.match(/^(?:[-*•]|\d+[.)])\s+(.+)/); if(m){ nodes.push({level:2,text:m[1].replace(/[*_`]/g,'').slice(0,70)}); continue; }
+  }
+  const pool=nodes.length?nodes:lines.slice(0,10).map(t=>({level:1,text:t.replace(/[*_`#>]/g,'').slice(0,70)}));
+  if(!pool.length)return toast('لا يوجد نص لبناء الخريطة');
+  const root=pool[0].text, kids=pool.slice(1,14);
+  const W=780, rowH=36, H=Math.max(240, kids.length*rowH+90);
+  const cx=W-140, cy=H/2;
+  let svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+W+' '+H+'" class="mm-svg">';
+  kids.forEach((k,i)=>{
+    const y=45+i*rowH, x=W-420-(k.level>1?70:0);
+    svg+='<path d="M'+(cx-118)+' '+cy+' C '+(cx-190)+' '+cy+', '+(x+150)+' '+y+', '+(x+150)+' '+y+'" class="mm-link"/>';
+    svg+='<rect x="'+(x-150)+'" y="'+(y-14)+'" width="300" height="28" rx="14" class="mm-node lvl'+k.level+'"/>';
+    svg+='<text x="'+x+'" y="'+(y+4)+'" text-anchor="middle" class="mm-text">'+esc(k.text.slice(0,38))+'</text>';
+  });
+  svg+='<ellipse cx="'+cx+'" cy="'+cy+'" rx="124" ry="30" class="mm-root"/><text x="'+cx+'" y="'+(cy+5)+'" text-anchor="middle" class="mm-root-t">'+esc(root.slice(0,26))+'</text></svg>';
+  let m=$('#mindModal');
+  if(!m){
+    m=document.createElement('div');m.id='mindModal';m.className='modal';document.body.appendChild(m);
+    m.addEventListener('click',e=>{ if(e.target===m)m.classList.remove('open'); });
+  }
+  m.innerHTML='<div class="modal-box mm-box"><div class="mm-head"><b>🧠 خريطة ذهنية من الرد</b><span class="fe-sp"></span><button class="btn-ghost" id="mmDl">⬇️ تنزيل SVG</button><button class="icon-btn" id="mmX" title="إغلاق">✕</button></div><div class="mm-stage">'+svg+'</div></div>';
+  m.querySelector('#mmX').onclick=()=>m.classList.remove('open');
+  m.querySelector('#mmDl').onclick=()=>{ const blob=new Blob([svg],{type:'image/svg+xml'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='nexa-mindmap.svg';a.click(); };
+  m.classList.add('open');
+}
+function lastAiText(){
+  const chat=chats.find(c=>c.id===currentId);
+  const msgs=(chat&&chat.messages)||[];
+  for(let i=msgs.length-1;i>=0;i--){ if(msgs[i].role==='ai'&&msgs[i].text)return msgs[i].text; }
+  return '';
+}
+function mindMapLast(){ const t=lastAiText(); if(!t)return toast('لا يوجد رد بعد'); mindMapFrom(t); }
+function copyLastMarkdown(){
+  const t=lastAiText(); if(!t)return toast('لا يوجد رد بعد');
+  navigator.clipboard.writeText(t).then(()=>toast('نُسخ الرد كـ Markdown ✓')).catch(()=>toast('تعذّر النسخ'));
+}
+
+/* ================= Phase 2: compare last two replies ================= */
+function compareLastTwo(){
+  const chat=chats.find(c=>c.id===currentId);
+  const msgs=(chat&&chat.messages)||[];
+  const ais=msgs.filter(m=>m.role==='ai'&&m.text);
+  if(ais.length<2)return toast('تحتاج ردّين على الأقل للمقارنة');
+  const prev=ais[ais.length-2], last=ais[ais.length-1];
+  let m=$('#cmpView');
+  if(!m){ m=document.createElement('div');m.id='cmpView';m.className='modal';document.body.appendChild(m);m.addEventListener('click',e=>{ if(e.target===m)m.classList.remove('open'); }); }
+  m.innerHTML='<div class="modal-box cmp-box"><div class="cmp-head"><b>⚖️ مقارنة آخر ردّين</b><span class="fe-sp"></span><button class="btn-ghost" id="cmpClose">إغلاق</button></div><div class="cmp-grid"><div class="cmp-col"><div class="cmp-t">الرد السابق</div><div class="cmp-body">'+md(prev.text)+'</div></div><div class="cmp-col"><div class="cmp-t">الرد الأخير</div><div class="cmp-body">'+md(last.text)+'</div></div></div></div>';
+  m.querySelector('#cmpClose').onclick=()=>m.classList.remove('open');
+  m.classList.add('open');
+}
