@@ -438,6 +438,54 @@ async function api(req, res, u){
     if (req.method === 'DELETE') { try { fs.rmSync(NVKEY_FILE, { force: true }); } catch (e) {} return json(res, 200, { ok: true, set: false }); }
     return json(res, 200, { ok: true, set: !!loadNvKey() });
   }
+  // ---- Background-safe chat completion (continues even if user leaves) ----
+  if (p === '/api/chat/job' && req.method === 'POST') {
+    const body = await readBody(req);
+    const jobId = String((body && body.jobId) || '').replace(/[^a-zA-Z0-9_-]/g,'').slice(0,100);
+    if (!jobId) return json(res, 400, { error: 'jobId required' });
+    const user = identityOf(req);
+    const key = 'chatjob:' + user + ':' + jobId;
+    try {
+      const ex = await DB.get(key);
+      if (ex) {
+        const j = JSON.parse(ex);
+        if (j && j.status === 'done') return json(res, 200, j);
+        if (j && j.status === 'running' && (Date.now() - (+j.started||0)) < 180000) return json(res, 202, { ok:true, status:'running', jobId });
+      }
+    } catch (e) {}
+    const meter = await consumeCredit(req, 1);
+    if (!meter.ok) return json(res, meter.status || 429, { error: meter.error, plan: meter.plan, credits: meter.credits, limit: meter.limit, upgrade: true });
+    const messages = Array.isArray(body.messages) ? body.messages.slice(-24).map(m => ({ role: String((m&&m.role)||'user').slice(0,20), content: String((m&&m.content)||'').slice(0,24000) })) : [];
+    const rawModel = String(body.model || '').trim();
+    const model = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.:-]+$/.test(rawModel) ? rawModel : (process.env.NVIDIA_MODEL || 'nvidia/nemotron-3.5-super-vl-120b-a12b');
+    const maxTokens = Math.max(64, Math.min(4096, +(body.max_tokens || 1400)));
+    const temperature = body.temperature == null ? 0.6 : +body.temperature;
+    const payload = { model, messages, max_tokens: maxTokens, temperature, stream: false, reasoning_effort: body.reasoning_effort || 'high', chat_template_kwargs: body.chat_template_kwargs || { enable_thinking: true } };
+    const pending = { status:'running', jobId, started: Date.now() };
+    try { await DB.put(key, JSON.stringify(pending)); } catch (e) {}
+    (async () => {
+      try {
+        const r = await fetch('https://integrate.api.nvidia.com/v1/chat/completions', { method:'POST', headers:{ 'Content-Type':'application/json', 'Authorization':'Bearer '+loadNvKey(), 'Accept':'application/json' }, body: JSON.stringify(payload) });
+        const t = await r.text();
+        let j = null; try { j = JSON.parse(t); } catch (e) {}
+        const msg = j && j.choices && j.choices[0] && j.choices[0].message || {};
+        const text = String(msg.content || '').trim();
+        const reasoning = String(msg.reasoning_content || msg.reasoning || '').trim();
+        const out = { status: (r.ok && text) ? 'done' : 'error', jobId, text, reasoning, error: (!r.ok ? ((j && j.error && (j.error.message||j.error)) || t.slice(0,300)) : (!text ? 'empty_response' : '')), finished: Date.now(), credits: meter.credits ?? null, model };
+        try { await DB.put(key, JSON.stringify(out)); } catch (e) {}
+      } catch (e) {
+        try { await DB.put(key, JSON.stringify({ status:'error', jobId, error:String(e && e.message || e).slice(0,300), finished: Date.now() })); } catch (e2) {}
+      }
+    })();
+    return json(res, 202, { ok:true, status:'running', jobId, credits: meter.credits ?? null });
+  }
+  if (p === '/api/chat/job' && req.method === 'GET') {
+    const jobId = String(u.searchParams.get('id') || '').replace(/[^a-zA-Z0-9_-]/g,'').slice(0,100);
+    if (!jobId) return json(res, 400, { error: 'id required' });
+    const user = identityOf(req);
+    const key = 'chatjob:' + user + ':' + jobId;
+    try { const raw = await DB.get(key); if (!raw) return json(res, 404, { error: 'not found' }); return json(res, 200, JSON.parse(raw)); } catch (e) { return json(res, 500, { error: 'read failed' }); }
+  }
   if (p === '/api/nvidia' && req.method === 'POST') {
     const key = String(req.headers['x-nv-key'] || '').trim() || loadNvKey();
     if (!key) return json(res, 400, { error: 'NVIDIA key required' });
@@ -451,6 +499,10 @@ async function api(req, res, u){
     const rawModel = String((body && body.model) || '').trim();
     const model = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.:-]+$/.test(rawModel) ? rawModel : (process.env.NVIDIA_MODEL || 'nvidia/nemotron-3.5-super-vl-120b-a12b');
     const payload = { ...body, model, reasoning_effort: body.reasoning_effort || 'high', chat_template_kwargs: body.chat_template_kwargs || { enable_thinking: true } };
+    const jobId = String((body && body.jobId) || '').replace(/[^a-zA-Z0-9_-]/g,'').slice(0,100);
+    const jobKey = jobId ? ('chatjob:' + identityOf(req) + ':' + jobId) : '';
+    const saveJob = async (obj) => { if(!jobKey) return; try { await DB.put(jobKey, JSON.stringify(obj)); } catch(e){} };
+    if (jobKey) await saveJob({ status:'running', jobId, started: Date.now() });
     try {
       const up = await fetch('https://integrate.api.nvidia.com/v1/chat/completions', {
         method: 'POST',
@@ -460,13 +512,32 @@ async function api(req, res, u){
       if (body.stream && up.ok && up.body) {
         res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
         const reader = up.body.getReader();
-        while (true) { const { done, value } = await reader.read(); if (done) break; res.write(Buffer.from(value)); }
-        return res.end();
+        let acc=''; let accR='';
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          const buf = Buffer.from(value);
+          try { res.write(buf); } catch(e) { /* client left; keep collecting */ }
+          // best-effort parse for background resume
+          try {
+            const chunk = buf.toString('utf8');
+            for (const line of chunk.split('\n')) {
+              const t=line.trim(); if(!t.startsWith('data:')||t.includes('[DONE]')) continue;
+              try { const j=JSON.parse(t.slice(5).trim()); const d=j&&j.choices&&j.choices[0]&&j.choices[0].delta||{}; if(d.content) acc+=String(d.content); if(d.reasoning_content||d.reasoning) accR+=String(d.reasoning_content||d.reasoning); } catch(e){}
+            }
+          } catch(e){}
+        }
+        if (jobKey) await saveJob({ status: acc.trim() ? 'done' : 'error', jobId, text: acc.trim(), reasoning: accR.trim(), finished: Date.now(), model });
+        try { return res.end(); } catch(e){ return; }
       }
       const text = await up.text();
-      res.writeHead(up.status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
-      return res.end(text);
-    } catch (e) { return json(res, 502, { error: e.message }); }
+      if (jobKey) {
+        let j=null; try{ j=JSON.parse(text); }catch(e){}
+        const msg = j && j.choices && j.choices[0] && j.choices[0].message || {};
+        await saveJob({ status: (up.ok && (msg.content||'').trim()) ? 'done' : 'error', jobId, text: String(msg.content||'').trim(), reasoning: String(msg.reasoning_content||msg.reasoning||'').trim(), error: up.ok ? '' : String((j&&j.error&&(j.error.message||j.error))||text.slice(0,300)), finished: Date.now(), model });
+      }
+      try { res.writeHead(up.status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); return res.end(text); } catch(e){ return; }
+    } catch (e) { if (jobKey) await saveJob({ status:'error', jobId, error:String(e.message||e).slice(0,300), finished: Date.now() }); try { return json(res, 502, { error: e.message }); } catch(e2){ return; } }
   }
 
   if (p === '/api/imggen' && req.method === 'POST') {

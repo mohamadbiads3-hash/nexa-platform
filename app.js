@@ -400,12 +400,65 @@ async function streamSSE(r,onToken){
   }
   return out;
 }
+function nexaJobId(chatId, salt){ return 'bg_' + String(chatId||'c').replace(/[^a-zA-Z0-9_-]/g,'').slice(0,24) + '_' + String(salt||Date.now()); }
+function nexaPendingSave(obj){ try{ localStorage.setItem('nexa2_pending_reply', JSON.stringify(obj)); }catch(e){} }
+function nexaPendingClear(jobId){ try{ const cur=JSON.parse(localStorage.getItem('nexa2_pending_reply')||'null'); if(!cur || !jobId || cur.jobId===jobId) localStorage.removeItem('nexa2_pending_reply'); }catch(e){} }
+function nexaPendingGet(){ try{ return JSON.parse(localStorage.getItem('nexa2_pending_reply')||'null'); }catch(e){ return null; } }
+async function nexaResumePendingReply(){
+  const p = nexaPendingGet();
+  if(!p || !p.jobId || !p.chatId) return;
+  // don't interrupt active busy generation
+  if(typeof busy !== 'undefined' && busy) return;
+  try {
+    const tk = (typeof getToken==='function') ? await getToken().catch(()=>null) : null;
+    const headers = tk ? {'x-aios-token':tk} : {};
+    const r = await fetch('/api/chat/job?id='+encodeURIComponent(p.jobId), { headers });
+    if(!r.ok) { if(r.status===404 && (Date.now()-(+p.ts||0))>10*60*1000) nexaPendingClear(p.jobId); return; }
+    const j = await r.json();
+    if(j && j.status==='running') { setTimeout(nexaResumePendingReply, 2500); return; }
+    if(j && j.status==='done' && j.text){
+      const chat = (typeof chats!=='undefined' ? chats : []).find(c=>c.id===p.chatId);
+      if(chat){
+        const msgs = chat.messages||[];
+        const last = msgs[msgs.length-1];
+        // avoid duplicate if reply already present
+        if(!(last && last.role==='ai' && String(last.text||'').trim() === String(j.text).trim())){
+          const msg = {role:'ai', text:String(j.text), ts:Date.now(), stats:{words:(String(j.text).match(/[\p{L}\p{N}]+/gu)||[]).length, chars:String(j.text).length, ms:0, model:(j.model||'NEXA')}, resumed:true};
+          msgs.push(msg);
+          if(chat.messages.length===2&&chat.messages[0].role==='user'&&chat.title===String(chat.messages[0].text||'').slice(0,44)){
+            const st = (typeof smartTitle==='function') ? smartTitle(chat.messages[0].text) : null;
+            if(st&&st!==chat.title) chat.title=st;
+          }
+          try{ if(typeof save==='function') save(); }catch(e){}
+          try{ if(typeof currentId!=='undefined' && currentId===chat.id && typeof renderChat==='function') renderChat(chat); }catch(e){}
+          try{ if(typeof renderHistory==='function') renderHistory(); }catch(e){}
+          try{ toast('✅ اكتمل الرد الذي بدأته سابقاً'); }catch(e){}
+        }
+      }
+      nexaPendingClear(p.jobId);
+      return;
+    }
+    if(j && j.status==='error'){ nexaPendingClear(p.jobId); return; }
+  } catch(e) {
+    // network error -> retry later
+    setTimeout(nexaResumePendingReply, 4000);
+  }
+}
+document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState==='visible') nexaResumePendingReply(); });
+window.addEventListener('focus', ()=>nexaResumePendingReply());
+setTimeout(nexaResumePendingReply, 1200);
+
 async function apiReply(text,attachImgs,history,onToken){
   const prov=localStorage.getItem('nexa2_provider')||'webllm';
   const sys=sysPrompt(), hist=histMsgs(history);
+  const __bgChatId = (typeof currentId!=='undefined' && currentId) ? currentId : 'chat';
+  const __bgJobId = nexaJobId(__bgChatId, Date.now());
+  const __bgUse = (prov==='nvidia' || prov==='openai' || prov==='openrouter' || prov==='groq' || prov==='gemini');
+  if(__bgUse) nexaPendingSave({ jobId: __bgJobId, chatId: __bgChatId, ts: Date.now(), prov });
+  try {
   if(prov==='openai'||prov==='openrouter'||prov==='gemini'||prov==='groq'||prov==='nvidia'){
-    const r=await cloudReply(text,attachImgs,hist,sys,prov,onToken);
-    if(r)return r; // no key / failure -> fall through to real in-browser engines below
+    const r=await cloudReply(text,attachImgs,hist,sys,prov,onToken, __bgUse ? { jobId: __bgJobId } : undefined);
+    if(r){ nexaPendingClear(__bgJobId); return r; } // no key / failure -> fall through to real in-browser engines below
   }
   if(prov==='local'){
     const r=await localServerReply(text,attachImgs,hist,sys,null,onToken);
@@ -427,8 +480,10 @@ async function apiReply(text,attachImgs,history,onToken){
   const r=await webllmReply(text,hist,sys,true,onToken);
   if(r)return r;
   const tr=await transformersReply(text,hist,sys);
-  if(tr)return tr;
+  if(tr){ nexaPendingClear(__bgJobId); return tr; }
+  nexaPendingClear(__bgJobId);
   return null;
+  } catch(e) { /* keep pending for resume if it was a background-capable request */ if(!__bgUse) nexaPendingClear(__bgJobId); throw e; }
 }
 async function cloudReply(text,attachImgs,hist,sys,prov,onToken,opts){
   const key=localStorage.getItem('nexa2_apikey');
@@ -451,7 +506,8 @@ async function cloudReply(text,attachImgs,hist,sys,prov,onToken,opts){
     const hdr={'Content-Type':'application/json'};
     if(key)hdr.Authorization='Bearer '+key;
     if(prov==='nvidia'&&viaServer){ if(key)hdr['x-nv-key']=key; try{ const tk=await getToken(); if(tk)hdr['x-aios-token']=tk; }catch(e){} }
-    const r=await fetch(url,{method:'POST',headers:hdr,body:JSON.stringify({model:modelName,messages:[{role:'system',content:sys},...hist,{role:'user',content}],max_tokens:(opts&&opts.maxTokens)||65535,...(prov==='nvidia'?(opts&&opts.fast?{reasoning_effort:'low',chat_template_kwargs:{enable_thinking:false}}:{reasoning_effort:'high',chat_template_kwargs:{enable_thinking:true}}):{}),...(onToken?{stream:true}:{})})});
+    const jobId = (opts&&opts.jobId)||'';
+    const r=await fetch(url,{method:'POST',headers:hdr,body:JSON.stringify({model:modelName,messages:[{role:'system',content:sys},...hist,{role:'user',content}],max_tokens:(opts&&opts.maxTokens)||65535,...(jobId?{jobId}:{}),...(prov==='nvidia'?(opts&&opts.fast?{reasoning_effort:'low',chat_template_kwargs:{enable_thinking:false}}:{reasoning_effort:'high',chat_template_kwargs:{enable_thinking:true}}):{}),...(onToken?{stream:true}:{})})});
     if(r.status===429){
       let j=null;try{ j=await r.json(); }catch(e){}
       if(j&&j.upgrade){ try{ toast(j.error||'نفدت الأرصدة اليومية'); openPlans(); }catch(e){} }
