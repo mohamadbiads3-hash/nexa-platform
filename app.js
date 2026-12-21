@@ -2170,6 +2170,8 @@ function paletteItems(q){
       try{ const r=await pcFetch('/api/pc',{method:'POST',body:JSON.stringify({op:'env'})}); toast(r.ok?('الجسر يعمل ✓ · مساحة العمل: '+r.workspace):'الجسر لم يستجب'); }
       catch(e){ toast('الجسر غير متاح: '+String(e.message||e).slice(0,80)); }
     }},
+    {label:'🔊 اقرأ آخر رد بصوت',icon:IC.chat,fn:speakLastReply},
+    {label:'📄 صدّر آخر رد PDF',icon:IC.dl,fn:exportLastReplyPdf},
     {label:'🗂️ أعمالي (صور ومشاريع وتطبيقات)',icon:IC.chat,fn:openGallery},
     {label:'⚖️ قارن آخر ردّين',icon:IC.chat,fn:compareLastTwo},
     {label:'🧠 خريطة ذهنية لآخر رد',icon:IC.chat,fn:mindMapLast},
@@ -7822,4 +7824,15 @@ async function renderGal(kind){
       body.innerHTML=dirs.length?dirs.map(d=>'<div class="gal-item app"><a href="'+(base||'')+'/preview/'+encodeURIComponent(d.name)+'/index.html" target="_blank" rel="noopener"><b>'+esc(d.name)+'</b><div class="gal-cap">افتح المعاينة ↗</div></a></div>').join(''):'<p class="muted">لا تطبيقات مبنية بعد.</p>';
     }catch(e){ body.innerHTML='<p class="muted">تعذّر جلب التطبيقات (شغّل المنصة على الحاسوب).</p>'; }
   }
+}
+
+/* ================= Phase 2: smart reader + PDF export ================= */
+function speakLastReply(){ const t=lastAiText(); if(!t)return toast('لا يوجد رد بعد'); speakText(t); }
+function exportLastReplyPdf(){
+  const t=lastAiText(); if(!t)return toast('لا يوجد رد بعد');
+  const w=window.open('','_blank');
+  if(!w)return toast('اسمح بالنوافذ المنبثقة للتصدير');
+  w.document.write('<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>NEXA — تصدير</title><style>body{font-family:Segoe UI,Tahoma,sans-serif;padding:36px;line-height:1.9;color:#111;max-width:820px;margin:auto}h1,h2,h3{color:#0f172a}pre{background:#f5f5f5;padding:12px;border-radius:8px;overflow:auto;direction:ltr;text-align:left}code{background:#f0f0f0;padding:1px 4px;border-radius:4px}.head{color:#888;font-size:12px;margin-bottom:24px}</style></head><body><div class="head">NEXA · '+esc(new Date().toLocaleString('ar'))+'</div>'+md(t)+'</body></html>');
+  w.document.close();
+  setTimeout(()=>{ try{ w.focus(); w.print(); }catch(e){} },600);
 }
