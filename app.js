@@ -8789,3 +8789,19 @@ async function summarizeChatNow(){
     }
   }catch(e){}
 })();
+
+/* NEXA_PRO_FETURES_SPEAK */
+(function(){
+  const btn=document.getElementById('proSpeakBtn');
+  if(!btn)return;
+  btn.onclick=()=>{
+    if(!('speechSynthesis' in window))return;
+    const items=[...document.querySelectorAll('#lpanel-professional .pro-features-list li')];
+    let text=items.map(li=>li.innerText.replace(/\s+/g,' ')).filter(Boolean).join('. ');
+    const u=new SpeechSynthesisUtterance(text);
+    u.lang='ar-SA';
+    u.rate=1.0;
+    speechSynthesis.cancel();
+    speechSynthesis.speak(u);
+  };
+})();
