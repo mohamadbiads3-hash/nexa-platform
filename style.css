@@ -2046,3 +2046,18 @@ body{overscroll-behavior:none}
 .sr-alt{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
 .sr-alt button{font-size:11.5px;padding:4px 11px;border-radius:99px;border:1px solid var(--border);background:transparent;color:var(--muted);cursor:pointer}
 .sr-alt button:hover{background:var(--hover);color:var(--text)}
+
+/* compare replies */
+.cmp-ov{position:fixed;inset:0;z-index:9997;background:rgba(5,8,14,.72);display:flex;align-items:center;justify-content:center;padding:18px;backdrop-filter:blur(6px)}
+.cmp-box{width:min(980px,100%);max-height:86vh;display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--border);border-radius:18px;overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.5)}
+.cmp-head{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--border)}
+.cmp-head span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cmp-x{border:0;background:transparent;color:var(--muted);cursor:pointer;font-size:15px;padding:4px 8px;border-radius:8px}
+.cmp-x:hover{background:var(--hover);color:var(--text)}
+.cmp-grid{display:grid;grid-template-columns:1fr 1fr;gap:0;overflow:auto}
+.cmp-col{padding:12px 14px;display:flex;flex-direction:column;gap:8px;border-inline-end:1px solid var(--border)}
+.cmp-col:last-child{border-inline-end:0}
+.cmp-col h4{margin:0;font-size:12px;color:var(--muted);font-weight:700}
+.cmp-out{flex:1;overflow:auto;max-height:58vh;font-size:13px;line-height:1.85;white-space:pre-wrap}
+.cmp-col button{align-self:flex-start}
+@media(max-width:760px){.cmp-grid{grid-template-columns:1fr}.cmp-col{border-inline-end:0;border-bottom:1px solid var(--border)}}

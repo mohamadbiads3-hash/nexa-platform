@@ -9691,7 +9691,7 @@ async function summarizeChatNow(){
       +'<div class="cac-foot"><span class="cac-stars">'+[1,2,3,4,5].map(i=>'<span data-star="'+i+'" class="'+(i<=rating?'on':'')+'">★</span>').join('')+'</span>'
       +'<span class="cac-promo">✨ معاينة فورية داخل NEXA</span>'
       +'<span class="cac-icons"><button data-act="copy" title="نسخ الكود">⧉</button><button data-act="open" title="فتح في تبويب">↗</button></span></div>'
-      +'<div class="cac-tools"><button data-act="code">الكود</button><button data-act="dl">تنزيل</button><button data-act="edit">تعديل بأمر</button></div>'
+      +'<div class="cac-tools"><button data-act="code">الكود</button><button data-act="dl">تنزيل</button><button data-act="android">حزمة أندرويد</button><button data-act="edit">تعديل بأمر</button></div>'
       +'<pre class="cac-code" hidden></pre>';
     bubble.appendChild(card);
     const nameEl=card.querySelector('.cac-titles b'); nameEl.textContent=appName(desc);
@@ -9704,6 +9704,17 @@ async function summarizeChatNow(){
     card.querySelector('[data-act="copy"]').onclick=()=>{ navigator.clipboard.writeText(html); toast('تم نسخ الكود'); };
     card.querySelector('[data-act="dl"]').onclick=()=>{ const x=document.createElement('a'); x.href=URL.createObjectURL(new Blob([html],{type:'text/html'})); x.download='nexa-app.html'; x.click(); };
     card.querySelector('[data-act="code"]').onclick=()=>{ code.hidden=!code.hidden; };
+    card.querySelector('[data-act="android"]').onclick=async()=>{
+      try{
+        if(typeof androidBundle!=='function'||typeof zipFiles!=='function'){ toast('غير متاح'); return; }
+        const nm=document.getElementById('appName'); if(nm) nm.value=appName(desc);
+        const cl=document.getElementById('appColor'); if(cl) cl.value='#2f6df6';
+        const files=await androidBundle(html,{});
+        const zip=zipFiles(files);
+        const x=document.createElement('a'); x.href=URL.createObjectURL(zip); x.download='nexa-android-app.zip'; x.click();
+        toast('تم تنزيل حزمة أندرويد (PWA + مشروع WebView)');
+      }catch(e){ toast('تعذر إنشاء الحزمة'); }
+    };
     card.querySelector('[data-act="edit"]').onclick=()=>{ const inp=document.getElementById('input'); if(inp){ inp.value='عدّل التطبيق: '; inp.focus(); } };
     card.querySelector('.cac-stars').onclick=e=>{
       const st=e.target.closest('[data-star]'); if(!st) return;
@@ -9955,11 +9966,26 @@ async function summarizeChatNow(){
     if(!text.trim()) return;
     const q=qualityOf(text);
     const row=document.createElement('div'); row.className='q-badge-row';
-    row.innerHTML='<span class="q-badge" title="تقدير مبني على الطول واللغة والمصادر">جودة '+q+'/100</span><button class="q-fav" title="حفظ في المفضلة">☆</button>';
+    row.innerHTML='<span class="q-badge" title="تقدير مبني على الطول واللغة والمصادر">جودة '+q+'/100</span><button class="q-fav" title="حفظ في المفضلة">☆</button><button class="q-cmp" title="قارن ردّين لهذا السؤال">⇄</button>';
     body.appendChild(row);
     const fav=row.querySelector('.q-fav');
     const favs=lsGet('nexa2_favs',[]);
     if(favs.some(x=>x.text===text.slice(0,4000))){ fav.textContent='★'; fav.classList.add('on'); }
+    row.querySelector('.q-cmp').onclick=async()=>{
+      const msg=body.parentElement;
+      let prev=msg.previousElementSibling, qtxt='';
+      while(prev&&!prev.classList.contains('user')) prev=prev.previousElementSibling;
+      if(prev){ const bub=prev.querySelector('.bubble'); qtxt=(bub?bub.innerText:prev.innerText).replace(/\s+/g,' ').trim().slice(0,400); }
+      if(!qtxt){ toast('لم أجد سؤالاً سابقاً للمقارنة'); return; }
+      const old=document.getElementById('cmpOv'); if(old) old.remove();
+      const ov=document.createElement('div'); ov.className='cmp-ov'; ov.id='cmpOv';
+      ov.innerHTML='<div class="cmp-box"><div class="cmp-head"><b>مقارنة ردّين</b><span class="muted small">'+esc(qtxt.slice(0,80))+'</span><button class="cmp-x" id="cmpClose">✕</button></div><div class="cmp-grid"><div class="cmp-col"><h4>موجز</h4><div class="cmp-out" id="cmpA"><span class="spin-dot"></span> يكتب...</div><button class="btn-ghost small" data-cmpcopy="cmpA">نسخ</button></div><div class="cmp-col"><h4>مفصّل</h4><div class="cmp-out" id="cmpB"><span class="spin-dot"></span> يكتب...</div><button class="btn-ghost small" data-cmpcopy="cmpB">نسخ</button></div></div></div>';
+      document.body.appendChild(ov);
+      ov.querySelector('#cmpClose').onclick=()=>ov.remove();
+      ov.querySelectorAll('[data-cmpcopy]').forEach(b=>b.onclick=()=>{ const el=document.getElementById(b.dataset.cmpcopy); if(el){ navigator.clipboard.writeText(el.innerText); toast('تم النسخ'); } });
+      try{ const A=await rawGen(qtxt,450); const el=document.getElementById('cmpA'); if(el) el.innerHTML=md(A||'تعذر'); }catch(e){ const el=document.getElementById('cmpA'); if(el) el.textContent='تعذر'; }
+      try{ const B=await rawGen('أجب بالتفصيل مع مثال عملي وخلاصة في النهاية:\n'+qtxt,700); const el=document.getElementById('cmpB'); if(el) el.innerHTML=md(B||'تعذر'); }catch(e){ const el=document.getElementById('cmpB'); if(el) el.textContent='تعذر'; }
+    };
     fav.onclick=()=>{
       const list=lsGet('nexa2_favs',[]);
       const idx=list.findIndex(x=>x.text===text.slice(0,4000));
