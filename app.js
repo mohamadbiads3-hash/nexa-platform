@@ -1138,7 +1138,7 @@ function renderChat(chat){
   chat.messages.forEach((m,i)=>{
     if(m.role==='user')appendUser(m.text,i,m.attach,m.ts,m.quote);
     else if(m.type==='image')appendImageMsg(m);
-    else{const b=appendAiBody();if(m.think)b.parentElement.prepend(thinkDetailsEl(m.think));if(m.mission)b.parentElement.insertBefore(missionCardEl(m.mission),b);b.innerHTML=md(m.text);enhanceCodeBlocks(b);collapseLong(b);if(m.quizzes&&m.quizzes.length)b.parentElement.appendChild(quizzesEl(m.quizzes));b.parentElement.appendChild(actionsRow(m,i));
+    else{const b=appendAiBody();if(m.think){const td=thinkDetailsEl(m.think);if(i===chat.messages.length-1)td.open=true;b.parentElement.prepend(td);}if(m.mission)b.parentElement.insertBefore(missionCardEl(m.mission),b);b.innerHTML=md(m.text);enhanceCodeBlocks(b);collapseLong(b);if(m.quizzes&&m.quizzes.length)b.parentElement.appendChild(quizzesEl(m.quizzes));b.parentElement.appendChild(actionsRow(m,i));
       if(m.ts){const tm=document.createElement('div');tm.className='msg-time';tm.textContent=timeStr(m.ts);b.parentElement.appendChild(tm)}
       if(m.stats)b.parentElement.appendChild(statsEl(m.stats));
       if(m.actions&&m.actions.length)b.parentElement.appendChild(agentResultsEl(m.actions));
@@ -9775,6 +9775,9 @@ async function summarizeChatNow(){
     }catch(e){}
     if(!html && /<html/i.test(String(raw||''))) html=String(raw);
     if(html && typeof postProcessApp==='function') html=postProcessApp(html);
+    if(html){
+      html=html.replace(/\/\*[^*]*?(?:your css|your code|add your|todo)[\s\S]*?\*\//gi,'').replace(/<!--[\s\S]*?(?:your css|your code|add your|todo)[\s\S]*?-->/gi,'').replace(/\/\/[^\n]*(?:your code|add your|todo)[^\n]*\n/gi,'');
+    }
     return html;
   }
   function pushUser(chat, text){
@@ -9817,7 +9820,7 @@ async function summarizeChatNow(){
     /* NEXA_CHAT_APP_QUALITY_V1 */
     try{
       if(html){
-        for(let qr=0; qr<2; qr++){
+        for(let qr=0; qr<3; qr++){
           const placeholder=/your css|your code|your javascript|add your|todo\s*:|lorem ipsum|placeholder here|اكتب الكود هنا/i;
           const staticText=html.replace(/<script[\s\S]*?<\/script>/gi,'').replace(/<style[\s\S]*?<\/style>/gi,'').replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim();
           const missing=(typeof missingFeatures==='function')?missingFeatures(html,text):[];
@@ -9827,6 +9830,10 @@ async function summarizeChatNow(){
           if(html.length<3800) probs.push('الكود قصير جداً - طوّر التطبيق بالكامل');
           if(!/<script/i.test(html) && !/onclick=/i.test(html)) probs.push('لا يوجد أي منطق تفاعلي (JavaScript) - الأزرار يجب أن تعمل فعلاً');
           if(!/(addEventListener|onclick\s*=|onsubmit\s*=|onchange\s*=)/i.test(html)) probs.push('لا يوجد ربط أحداث - كل زر ونموذج يجب أن يكون له وظيفة');
+          const usedIds=[...html.matchAll(/getElementById\(\s*['"]([^'"]+)['"]\s*\)/g)].map(m=>m[1]).concat([...html.matchAll(/querySelector\(\s*['"]#([^'".\s]+)['"]\s*\)/g)].map(m=>m[1]));
+          const definedIds=new Set([...html.matchAll(/\bid=["']([^"']+)["']/g)].map(m=>m[1]));
+          const missingIds=[...new Set(usedIds)].filter(x=>!definedIds.has(x));
+          if(missingIds.length) probs.push('عناصر غير موجودة يشير إليها الكود: '+missingIds.slice(0,6).join(', '));
           if(staticText.length<150) probs.push('الواجهة شبه فارغة - أضف المحتوى والوظائف');
           missing.slice(0,4).forEach(m=>probs.push('ميزة ناقصة: '+m));
           if(!probs.length) break;
