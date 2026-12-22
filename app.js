@@ -2323,7 +2323,7 @@ async function apiFetch(pathname,opts){
           if(r2.ok) return r2.json();
         }
         const meR=await fetch('/api/me');
-        if(!meR.ok) showLoginOverlay();
+        if(meR.status===401) showLoginOverlay();
       }catch(e){}
     }
     let msg='',data=null;
@@ -7731,7 +7731,14 @@ function showLoginOverlay(){
   setTimeout(()=>document.getElementById('lgPw')?.focus(),80);
 }
 async function ensureLoggedIn(){
-  try{ const r=await fetch('/api/token'); if(r.ok)return; }catch(e){ return; }
+  for(let i=0;i<2;i++){
+    try{
+      const r=await fetch('/api/token');
+      if(r.ok) return;
+      if(r.status!==401){ if(i===0){ await new Promise(x=>setTimeout(x,1500)); continue; } try{toast('الخدمة غير متاحة مؤقتاً — أعد المحاولة بعد لحظات')}catch(e){} return; }
+      break;
+    }catch(e){ if(i===0){ await new Promise(x=>setTimeout(x,1500)); continue; } return; }
+  }
   showLoginOverlay();
 }
 ensureLoggedIn();
@@ -9818,6 +9825,8 @@ async function summarizeChatNow(){
           if(/طقس|مواقيت|صلاة|قرآن|قران|دول|عملات|أسعار|اخبار/i.test(text) && !/fetch\s*\(/i.test(html)) probs.push('التطبيق لا يتصل بأي API حقيقي لجلب البيانات المطلوبة (يجب fetch مع معالجة أخطاء)');
           if(placeholder.test(html)) probs.push('يوجد كود placeholder/تعليقات فارغة يجب استبدالها بتطبيق يعمل');
           if(html.length<3800) probs.push('الكود قصير جداً - طوّر التطبيق بالكامل');
+          if(!/<script/i.test(html) && !/onclick=/i.test(html)) probs.push('لا يوجد أي منطق تفاعلي (JavaScript) - الأزرار يجب أن تعمل فعلاً');
+          if(!/(addEventListener|onclick\s*=|onsubmit\s*=|onchange\s*=)/i.test(html)) probs.push('لا يوجد ربط أحداث - كل زر ونموذج يجب أن يكون له وظيفة');
           if(staticText.length<150) probs.push('الواجهة شبه فارغة - أضف المحتوى والوظائف');
           missing.slice(0,4).forEach(m=>probs.push('ميزة ناقصة: '+m));
           if(!probs.length) break;
