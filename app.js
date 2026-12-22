@@ -9814,7 +9814,9 @@ async function summarizeChatNow(){
     try{
       const desc=text.replace(/^(?:ابن|ابني|ابنِ|أنشئ|انشئ|اصنع|صمم|اعمل|طور|حسّن|حسن)\s*(?:لي|لنا)?\s*/,'').trim()||text;
       const tpl=(typeof pickTpl==='function')?pickTpl(desc):'landing';
-      const raw=await aiGenerateApp(desc.length>1800?desc.slice(0,1800):desc,tpl);
+      const __sections=String(text).split(/\n|،|\.|؛/).map(x=>x.trim()).filter(x=>x.length>12);
+      const __baseAsk=__sections.length>6 ? (desc.slice(0,900)+' | المطلوب الآن: الأساس فقط (هيكل التطبيق والتبويبات الرئيسية مع أول ميزتين تعملان)، بلا تفاصيل إضافية.') : desc;
+      const raw=await aiGenerateApp(__baseAsk,tpl);
       html=normalizeResult(raw);
     }catch(e){}
     try{
@@ -9906,6 +9908,7 @@ async function summarizeChatNow(){
       const sections=String(text).split(/\n|،|\.|؛/).map(x=>x.trim()).filter(x=>x.length>12);
       if(sections.length>6 && html){
         for(let pass=0; pass<2; pass++){
+          if(!html || html.length<400){ break; }
           const part=sections.slice(2+pass*4, 6+pass*4).join('، ');
           if(!part) break;
           body.innerHTML='<div class="bstemp"><span class="spin-dot"></span> أضيف ميزة إضافية ('+(pass+1)+'): '+esc(part.slice(0,60))+'...</div>';
