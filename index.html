@@ -811,6 +811,18 @@ ollama pull qwen2.5:3b</pre>
   </div>
   <div class="avo-stage" id="avoStage"><iframe id="avoFrame" sandbox="allow-scripts allow-same-origin"></iframe></div>
 </div>
+<div class="nexa-browser" id="nexaBrowser" hidden>
+  <div class="nb-bar">
+    <button class="nb-ic" id="nbBack" title="رجوع">‹</button>
+    <button class="nb-ic" id="nbFwd" title="تقدم">›</button>
+    <button class="nb-ic" id="nbReload" title="تحديث">⟳</button>
+    <input id="nbUrl" dir="ltr" placeholder="https://... أو /preview/..." value="/">
+    <button class="nb-go" id="nbGo">فتح</button>
+    <button class="nb-ic" id="nbClose" title="إغلاق">✕</button>
+  </div>
+  <div class="nb-status" id="nbStatus">متصفح NEXA — يتحكم به الذكاء الاصطناعي داخل المنصة فقط</div>
+  <iframe id="nbFrame" class="nb-frame" sandbox="allow-scripts allow-same-origin allow-forms"></iframe>
+</div>
 <div class="toast" id="toast"></div>
 <script src="app.js"></script>
 <script src="nexa30.js"></script>

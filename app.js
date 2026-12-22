@@ -10279,3 +10279,49 @@ async function multiAgentBuild(text, body, nameHint){
     return base+extra;
   };
 })();
+
+/* NEXA_BROWSER_V1 */
+(function(){
+  const ov=document.getElementById('nexaBrowser'); if(!ov) return;
+  const frame=ov.querySelector('#nbFrame'), url=ov.querySelector('#nbUrl'), status=ov.querySelector('#nbStatus');
+  const hist=[]; let hi=-1;
+  function setStatus(t){ if(status) status.textContent=t||''; }
+  function open(u){
+    try{
+      const abs=new URL(String(u||'').trim()||'/', location.href).href;
+      if(hi<hist.length-1) hist.splice(hi+1);
+      hist.push(abs); hi=hist.length-1;
+      frame.src=abs; url.value=abs;
+      setStatus('جارٍ الفتح: '+abs);
+    }catch(e){ setStatus('رابط غير صالح'); }
+  }
+  frame.addEventListener('load',()=>{
+    try{
+      const d=frame.contentDocument;
+      setStatus('تم التحميل'+(d&&d.title?': '+d.title:'')+' — '+(d?('نص: '+((d.body&&d.body.innerText||'').length)+' حرف'):''));
+    }catch(e){ setStatus('محتوى خارجي — القراءة والتحكم محدودان أمنياً'); }
+  });
+  ov.querySelector('#nbGo').onclick=()=>open(url.value);
+  url.addEventListener('keydown',e=>{ if(e.key==='Enter') open(url.value); });
+  ov.querySelector('#nbBack').onclick=()=>{ if(hi>0){ hi--; frame.src=hist[hi]; url.value=hist[hi]; } };
+  ov.querySelector('#nbFwd').onclick=()=>{ if(hi<hist.length-1){ hi++; frame.src=hist[hi]; url.value=hist[hi]; } };
+  ov.querySelector('#nbReload').onclick=()=>{ try{ frame.contentWindow.location.reload(); }catch(e){ frame.src=hist[hi]||'about:blank'; } };
+  ov.querySelector('#nbClose').onclick=()=>{ ov.hidden=true; };
+  window.NexaBrowser={
+    open:u=>{ ov.hidden=false; open(u); },
+    close:()=>{ ov.hidden=true; },
+    back:()=>{ ov.querySelector('#nbBack').click(); },
+    forward:()=>{ ov.querySelector('#nbFwd').click(); },
+    url:()=>hist[hi]||'',
+    read:()=>{ try{ const d=frame.contentDocument; return d&&d.body?String(d.body.innerText).slice(0,5000):''; }catch(e){ return ''; } },
+    click:sel=>{ try{ const el=frame.contentDocument.querySelector(sel); if(el){ el.click(); return true; } }catch(e){} return false; },
+    type:(sel,txt)=>{ try{ const el=frame.contentDocument.querySelector(sel); if(el){ el.focus(); el.value=txt; el.dispatchEvent(new Event('input',{bubbles:true})); return true; } }catch(e){} return false; }
+  };
+  const origSend=send;
+  send=async function(preset){
+    const t=(preset!==undefined?preset:((document.getElementById('input')||{}).value||'')).trim();
+    const m=t.match(/^(?:متصفح|browser)\s*[:\-]?\s*(\S+)/i);
+    if(m && !busy){ window.NexaBrowser.open(m[1]); return; }
+    return origSend.apply(this,arguments);
+  };
+})();
