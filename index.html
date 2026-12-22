@@ -315,7 +315,6 @@
           <button class="stab" data-ltab="exam">امتحان رياضي</button>
           <button class="stab" data-ltab="focus">مؤقت تركيز</button>
           <button class="stab" data-ltab="video">فيديو تعليمي</button>
-          <button class="stab" data-ltab="professional">المميزات الاحترافية</button>
         </div>
 
         <div class="lpanel active" id="lpanel-tutor">
@@ -441,46 +440,7 @@
       </div></div>
     
         
-        <div class="lpanel" id="lpanel-professional">
-          <div class="panel">
-            <h1>المميزات الاحترافية المتطورة</h1>
-            <p class="muted small">٢٠ قدرة حقيقية يمكن استخدامها من هنا ومن أدوات التعليم. هذه الميزات تظهر داخل قسم «التعليم» تحت تبويب «المميزات الاحترافية».</p>
-
-            <div class="pro-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-top:14px">
-              <div class="pro-card panel"><h3>1) سلسلة التفكير</h3><p class="muted small">إظهار خطوات التفكير قبل الإجابة.</p><label class="check-row"><input type="checkbox" id="proCoT"> تفعيل سلسلة التفكير للمدرّس</label></div>
-              <div class="pro-card panel"><h3>2) ذاكرة طويلة الأمد</h3><input id="proMemKey" placeholder="مفتاح (مثال: مادة الرياضيات)"><textarea id="proMemVal" rows="2" placeholder="ما الذي تريد حفظه؟"></textarea><div class="row-btns"><button class="btn-dark small" id="proMemSave">حفظ</button><button class="btn-ghost small" id="proMemLoad">استرجاع</button></div><div class="muted small" id="proMemOut"></div></div>
-              <div class="pro-card panel"><h3>3) استدعاء الأدوات</h3><p class="muted small">تشغيل أداة حسب الطلب.</p><div class="row-btns"><button class="btn-ghost small" id="proToolCalc">حاسبة</button><button class="btn-ghost small" id="proToolSearch">بحث</button><button class="btn-ghost small" id="proToolTranslate">ترجمة</button></div><input id="proToolInput" placeholder="أدخل نص/معادلة/سؤال"><div class="muted small" id="proToolOut"></div></div>
-              <div class="pro-card panel"><h3>4) تعلم من الملاحظات</h3><p class="muted small">قيّم آخر رد من المدرّس.</p><div class="row-btns"><button class="btn-ghost small" id="proFbUp">👍 مفيد</button><button class="btn-ghost small" id="proFbDown">👎 غير مفيد</button></div><div class="muted small" id="proFbOut"></div></div>
-              <div class="pro-card panel"><h3>5) محرك الصوتيات</h3><select id="proVoiceSel"></select><label class="muted small">السرعة <input id="proVoiceRate" type="range" min="0.7" max="1.4" step="0.1" value="1"></label><div class="row-btns"><button class="btn-dark small" id="proSpeak20">🔊 قراءة القائمة</button><button class="btn-ghost small" id="proStopSpeak">إيقاف</button></div></div>
-              <div class="pro-card panel"><h3>6) فهم الصورة/المحتوى</h3><input type="file" id="proImgInput" accept="image/*"><button class="btn-dark small" id="proImgAsk">حلّل الصورة</button><div class="muted small" id="proImgOut"></div></div>
-              <div class="pro-card panel"><h3>7) وكيل مهام مستقل</h3><textarea id="proAgentTask" rows="2" placeholder="مثال: أنشئ خطة دراسة 7 أيام ثم اصنع اختباراً"></textarea><button class="btn-dark small" id="proAgentRun">تشغيل المهمة</button><div class="muted small" id="proAgentOut"></div></div>
-              <div class="pro-card panel"><h3>8) فهم السياق الوثائقي</h3><input type="file" id="proDocInput" accept=".txt,.md,.html,.json,.csv,.js,.py"><button class="btn-dark small" id="proDocSum">تلخيص المستند</button><div class="muted small" id="proDocOut"></div></div>
-              <div class="pro-card panel"><h3>9) تفكير إبداعي منظم</h3><input id="proBriefTopic" placeholder="موضوع/منتج"><button class="btn-dark small" id="proBriefMake">إنشاء Brief</button><div class="muted small" id="proBriefOut"></div></div>
-              <div class="pro-card panel"><h3>10) كشف الأخطاء والنصح</h3><textarea id="proCodeIn" rows="2" placeholder="ألصق كوداً للفحص"></textarea><button class="btn-dark small" id="proCodeCheck">فحص الكود</button><div class="muted small" id="proCodeOut"></div></div>
-              <div class="pro-card panel"><h3>11) دعم اللغات/اللهجات</h3><input id="proDialectIn" placeholder="نص للترجمة أو التبسيط"><div class="row-btns"><button class="btn-ghost small" id="proToAr">تبسيط عربي</button><button class="btn-ghost small" id="proToEn">ترجمة English</button></div><div class="muted small" id="proDialectOut"></div></div>
-              <div class="pro-card panel"><h3>12) تحقق متعدد المصادر</h3><input id="proVerifyIn" placeholder="ادعاء/سؤال للتحقق"><button class="btn-dark small" id="proVerifyRun">تحقق بالمصادر</button><div class="muted small" id="proVerifyOut"></div></div>
-              <div class="pro-card panel"><h3>13) التفكير بالعكس (خطة بديلة)</h3><input id="proPlanBIn" placeholder="هدفك"><button class="btn-dark small" id="proPlanBRun">أنشئ خطة بديلة</button><div class="muted small" id="proPlanBOut"></div></div>
-              <div class="pro-card panel"><h3>14) واجهات API جاهزة</h3><div class="row-btns"><button class="btn-ghost small" id="proApiWeather">طقس</button><button class="btn-ghost small" id="proApiWiki">ويكيبيديا</button></div><input id="proApiIn" placeholder="مدينة أو موضوع"><div class="muted small" id="proApiOut"></div></div>
-              <div class="pro-card panel"><h3>15) تقييم ذاتي قبل الإجابة</h3><label class="check-row"><input type="checkbox" id="proSelfAssess"> اسألني قبل الإجابات المهمة (موجز/مفصل)</label></div>
-              <div class="pro-card panel"><h3>16) خبير متعدد التخصصات</h3><label class="check-row"><input type="checkbox" id="proMultiExpert"> تفعيل وضع لجنة الخبراء</label></div>
-              <div class="pro-card panel"><h3>17) ذاكرة إجرائية</h3><textarea id="proProcIn" rows="2" placeholder="احفظ خطوات كيفية إنجاز مهمة"></textarea><div class="row-btns"><button class="btn-dark small" id="proProcSave">حفظ الإجراء</button><button class="btn-ghost small" id="proProcLoad">عرض الإجراءات</button></div><div class="muted small" id="proProcOut"></div></div>
-              <div class="pro-card panel"><h3>18) عمق السياق</h3><label class="muted small">عدد الرسائل المستخدمة: <span id="proCtxVal">12</span></label><input id="proCtxRange" type="range" min="4" max="40" value="12"></div>
-              <div class="pro-card panel"><h3>19) التحدي العقلي</h3><button class="btn-dark small" id="proChallenge">أنشئ تحدياً</button><div class="muted small" id="proChallengeOut"></div></div>
-              <div class="pro-card panel"><h3>20) لوحة تحكم المطورين</h3><button class="btn-dark small" id="proInsights">تحديث الإحصائيات</button><div class="muted small" id="proInsightsOut"></div></div>
-            </div>
-
-            <div class="panel" style="margin-top:14px">
-              <h3>المكالمة/الصوت</h3>
-              <div class="row-btns">
-                <button class="btn-dark small" id="proCallStart">🎙️ بدء مكالمة صوتية</button>
-                <button class="btn-ghost small" id="proCallStop">إيقاف</button>
-                <button class="btn-ghost small" id="proSpeakToTextBtn">🎤 تحويل كلام إلى نص</button>
-              </div>
-              <div class="muted small" id="proCallOut">اضغط "بدء مكالمة صوتية" وتحدث، ثم سيتم تحويل كلامك إلى نص وإرساله للمدرّس.</div>
-            </div>
-          </div>
-        </div>
-</section>
+        </section>
 
 
   </main>
