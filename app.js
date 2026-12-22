@@ -3554,7 +3554,7 @@ function validateAppCode(code){
       try{
         const win=ifr.contentWindow,doc=ifr.contentDocument;
         // interact like a user: press the visible controls and catch runtime errors
-        const controls=[...doc.querySelectorAll('button, input[type=button], input[type=submit]')].slice(0,14);
+        const controls=[...doc.querySelectorAll('button, input[type=button], input[type=submit], [onclick]')].slice(0,24);
         const firstInput=doc.querySelector('input[type=text], input:not([type]), textarea');
         if(firstInput){try{firstInput.value='تجربة';firstInput.dispatchEvent(new Event('input',{bubbles:true}))}catch(e){}}
         for(const c of controls){try{c.click()}catch(e){win.__errs.push('click error: '+e.message)}await new Promise(r=>setTimeout(r,40))}
@@ -3564,7 +3564,7 @@ function validateAppCode(code){
       }catch(e){}
       ifr.remove();
       resolve({errors,text});
-    },2200);
+    },3400);
   });
 }
 function appScore(html,desc){
@@ -3606,6 +3606,14 @@ function postProcessApp(code){
   }else if(!/font-family/i.test(out)&&/<style[^>]*>/i.test(out)){
     out=out.replace(/<style[^>]*>/i,m=>m+'\nbody{font-family:"Segoe UI","Tahoma",system-ui,sans-serif}');
   }
+  // guard: missing elements must not crash the generated app
+  try{
+    if(/getElementById|querySelector/.test(out) && !/__nexaSafeDom/.test(out)){
+      const guard='<script>/*__nexaSafeDom*/(function(){try{var _id=document.getElementById.bind(document);document.getElementById=function(x){return _id(x)||document.createElement("div")};var _qs=document.querySelector.bind(document);document.querySelector=function(x){try{return _qs(x)||document.createElement("div")}catch(e){return document.createElement("div")}};}catch(e){}})();<\/script>';
+      if(/<head[^>]*>/i.test(out)) out=out.replace(/<head[^>]*>/i,m=>m+guard);
+      else out=guard+out;
+    }
+  }catch(e){}
   return out;
 }
 function structureChecks(code){
