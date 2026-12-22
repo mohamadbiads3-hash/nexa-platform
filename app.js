@@ -9907,3 +9907,64 @@ async function summarizeChatNow(){
     }
   };
 })();
+
+/* NEXA_REPLY_QUALITY_V1 */
+(function(){
+  const lsGet=(k,d)=>{try{return JSON.parse(localStorage.getItem(k)||JSON.stringify(d))}catch(e){return d}};
+  const lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+  function lastAiBody(){
+    const els=[...document.querySelectorAll('#thread .msg.ai .body')];
+    return els.length?els[els.length-1]:null;
+  }
+  function qualityOf(text){
+    const t=String(text||'');
+    if(!t.trim()) return 0;
+    const ar=(t.match(/[\u0600-\u06FF]/g)||[]).length;
+    const la=(t.match(/[A-Za-z]/g)||[]).length;
+    let sc=55;
+    sc+=Math.min(20,Math.round(t.length/140));
+    if(ar>0) sc+=8;
+    if(ar>=la) sc+=7;
+    if(/(مصدر|المصادر|\[\d+\]|https?:\/\/)/.test(t)) sc+=5;
+    if(/(خطأ|تعذر|لم أستلم|⚠️)/.test(t.slice(0,80))) sc-=30;
+    if(t.length<40) sc-=20;
+    return Math.max(0,Math.min(100,sc));
+  }
+  function addBadge(){
+    const body=lastAiBody(); if(!body) return;
+    if(body.querySelector('.q-badge-row')) return;
+    const text=body.innerText||'';
+    if(!text.trim()) return;
+    const q=qualityOf(text);
+    const row=document.createElement('div'); row.className='q-badge-row';
+    row.innerHTML='<span class="q-badge" title="تقدير مبني على الطول واللغة والمصادر">جودة '+q+'/100</span><button class="q-fav" title="حفظ في المفضلة">☆</button>';
+    body.appendChild(row);
+    const fav=row.querySelector('.q-fav');
+    const favs=lsGet('nexa2_favs',[]);
+    if(favs.some(x=>x.text===text.slice(0,4000))){ fav.textContent='★'; fav.classList.add('on'); }
+    fav.onclick=()=>{
+      const list=lsGet('nexa2_favs',[]);
+      const idx=list.findIndex(x=>x.text===text.slice(0,4000));
+      if(idx>=0){ list.splice(idx,1); fav.textContent='☆'; fav.classList.remove('on'); toast('أُزيلت من المفضلة'); }
+      else { list.unshift({t:Date.now(),text:text.slice(0,4000)}); fav.textContent='★'; fav.classList.add('on'); toast('حُفظت في المفضلة'); }
+      lsSet('nexa2_favs',list.slice(0,100));
+      renderFavs();
+    };
+  }
+  function renderFavs(){
+    const box=document.getElementById('favList'); if(!box) return;
+    const list=lsGet('nexa2_favs',[]);
+    box.innerHTML=list.length?list.slice(0,20).map((x,i)=>'<div class="fav-item"><span>'+esc(String(x.text).replace(/\s+/g,' ').slice(0,90))+'</span><button data-favcopy="'+i+'" title="نسخ">⧉</button><button data-favdel="'+i+'" title="حذف">✕</button></div>').join(''):'<span class="muted small">لا مفضلة بعد</span>';
+    box.querySelectorAll('[data-favcopy]').forEach(b=>b.onclick=()=>{ const l=lsGet('nexa2_favs',[]); const x=l[+b.dataset.favcopy]; if(x){ navigator.clipboard.writeText(x.text); toast('تم النسخ'); } });
+    box.querySelectorAll('[data-favdel]').forEach(b=>b.onclick=()=>{ const l=lsGet('nexa2_favs',[]); l.splice(+b.dataset.favdel,1); lsSet('nexa2_favs',l); renderFavs(); });
+  }
+  document.getElementById('favShow')&&(document.getElementById('favShow').onclick=()=>{ const box=document.getElementById('favList'); if(!box) return; box.hidden=!box.hidden; if(!box.hidden) renderFavs(); });
+  document.getElementById('favClear')&&(document.getElementById('favClear').onclick=()=>{ if(!confirm('مسح كل المفضلة؟')) return; lsSet('nexa2_favs',[]); renderFavs(); toast('تم المسح'); });
+  const prevSend=send;
+  send=async function(){
+    const r=await prevSend.apply(this,arguments);
+    setTimeout(addBadge,600);
+    return r;
+  };
+  renderFavs();
+})();

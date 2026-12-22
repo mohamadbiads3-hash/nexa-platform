@@ -2024,3 +2024,13 @@ body{overscroll-behavior:none}
 .sr-src{display:inline-flex;align-items:center;gap:6px;font-size:11px;padding:3px 9px 3px 4px;border-radius:99px;border:1px solid var(--border);background:transparent;color:var(--muted);cursor:pointer;max-width:180px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sr-src:hover{background:var(--hover);color:var(--text)}
 .sr-src-ic{width:18px;height:18px;border-radius:50%;display:grid;place-items:center;font-size:9.5px;font-weight:800;background:linear-gradient(135deg,#2f6df6,#22d3ee);color:#fff;flex:none}
+
+/* reply quality + favorites */
+.q-badge-row{display:flex;align-items:center;gap:6px;margin-top:6px}
+.q-badge{font-size:10px;padding:2px 8px;border-radius:99px;border:1px solid var(--border);color:var(--muted)}
+.q-fav{border:1px solid var(--border);background:transparent;color:var(--muted);border-radius:99px;font-size:11px;padding:1px 8px;cursor:pointer}
+.q-fav.on{color:#f5b301;border-color:#f5b30155}
+.fav-list{display:flex;flex-direction:column;gap:4px;margin-top:6px;max-height:180px;overflow:auto}
+.fav-item{display:flex;align-items:center;gap:6px;font-size:11.5px;border:1px solid var(--border);border-radius:8px;padding:4px 8px}
+.fav-item span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fav-item button{border:0;background:transparent;color:var(--muted);cursor:pointer;font-size:11px}
