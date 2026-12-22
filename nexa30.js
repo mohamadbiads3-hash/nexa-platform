@@ -118,6 +118,7 @@ async function openResearch(prefill) {
     + '<div id="rsOut" class="n30-out"></div>'
     + '<div id="rsActions" class="n30-actions" hidden><button id="rsCopy" class="btn-ghost">📋 نسخ التقرير</button><button id="rsDl" class="btn-ghost">⬇️ تنزيل Markdown</button><button id="rsPdf" class="btn-ghost">📄 حفظ PDF</button><button id="rsNote" class="btn-ghost">📝 حفظ في ملاحظاتي</button><button id="rsChat" class="btn-ghost">💬 أرسل إلى المحادثة</button></div>');
   const topicEl = m.querySelector('#rsTopic'); setTimeout(() => topicEl.focus(), 60);
+  try { m.insertAdjacentHTML('beforeend', window.__proSection('verify')); } catch (e) {}
   m.querySelector('#rsGo').onclick = async () => {
     const topic = topicEl.value.trim(); if (!topic) return toastOk('اكتب موضوع البحث أولاً');
     const depth = m.querySelector('#rsDepth').value, btn = m.querySelector('#rsGo'); btn.disabled = true;
@@ -522,6 +523,7 @@ function openMemory() {
   m.querySelector('#memImportBtn').onclick = () => m.querySelector('#memImport').click();
   m.querySelector('#memImport').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { const j = JSON.parse(await f.text()); const arr = Array.isArray(j) ? j : (j.memories || []); const add2 = arr.filter(x => x && (typeof x === 'string' ? x : x.text)).map(x => ({ text: String(typeof x === 'string' ? x : x.text).slice(0, 300), ts: +x.ts || NOW() })); const l = memories(); add2.forEach(x => { if (!l.some(y => low(y.text) === low(x.text))) l.push(x); }); saveMemories(l); render(); toastOk('استُوردت ' + add2.length + ' معلومة'); } catch (err) { toastOk('ملف JSON غير صالح'); } e.target.value = ''; };
   m.querySelector('#memClear').onclick = () => { if (!memories().length) return; if (confirm('مسح كل الذاكرة الدائمة نهائياً؟')) { localStorage.removeItem('nexa2_memories'); render(); toastOk('🧹 مُسحت الذاكرة'); } };
+  try { m.insertAdjacentHTML('beforeend', window.__proSection('memory')); } catch (e) {}
 }
 
 /* ============================ 6) البحث المباشر في الويب ============================ */
@@ -2080,6 +2082,7 @@ function openAgents() {
   };
   q('#agDel').onclick = () => { if (!cur || !agLoad().some(x => x.id === cur.id)) { toastOk('الوكيل غير محفوظ بعد'); return; } if (!confirm('حذف الوكيل «' + cur.name + '» نهائياً؟')) return; agSave(agLoad().filter(x => x.id !== cur.id)); toastOk('🗑️ حُذف الوكيل'); const l = agLoad(); if (l.length) selectAgent(l[0].id); else newAgent(null); };
   const first = agLoad(); if (first.length) selectAgent(first[0].id); else { paintList(); newAgent(null); }
+  try { m.insertAdjacentHTML('beforeend', window.__proSection('task')); } catch (e) {}
 }
 
 /* ============================ 30) منصة المطوّرين ============================ */
@@ -2089,6 +2092,7 @@ async function openDev() {
     + '<div class="n30-tabs"><button class="on" data-dvtab="keys">🔑 المفاتيح</button><button data-dvtab="usage">📊 الاستخدام</button><button data-dvtab="webhooks">📡 Webhooks</button><button data-dvtab="hooks">📥 Hooks واردة</button><button data-dvtab="tools">🧰 أدوات HTTP</button><button data-dvtab="docs">📖 التوثيق</button></div>'
     + '<div id="dvKeys" class="n30-tabp"></div><div id="dvUsage" class="n30-tabp" hidden></div><div id="dvWebhooks" class="n30-tabp" hidden></div><div id="dvHooks" class="n30-tabp" hidden></div><div id="dvTools" class="n30-tabp" hidden></div><div id="dvDocs" class="n30-tabp" hidden></div>', { wide: true });
   const P = { keys: m.querySelector('#dvKeys'), usage: m.querySelector('#dvUsage'), webhooks: m.querySelector('#dvWebhooks'), hooks: m.querySelector('#dvHooks'), tools: m.querySelector('#dvTools'), docs: m.querySelector('#dvDocs') };
+  try { m.insertAdjacentHTML('beforeend', window.__proSection('api')); } catch (e) {}
   const loaded = {};
   const tabs = m.querySelectorAll('[data-dvtab]');
   tabs.forEach(t => t.onclick = () => { tabs.forEach(x => x.classList.toggle('on', x === t)); Object.keys(P).forEach(k => P[k].hidden = k !== t.dataset.dvtab); show(t.dataset.dvtab); });
