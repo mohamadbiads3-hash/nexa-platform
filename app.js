@@ -6203,6 +6203,17 @@ async function runSiteAction(a){
     showView(v);closeMobile();
     return 'فتحت قسم '+(viewNames[v]||v);
   }
+  if(d==='browser'){
+    const u=String(a.url||'/').trim();
+    if(window.NexaBrowser&&window.NexaBrowser.open){ window.NexaBrowser.open(u); return 'فتحت متصفح NEXA على: '+u.slice(0,60); }
+    return null;
+  }
+  if(d==='browser_click'||d==='browser_type'||d==='browser_read'){
+    if(!window.NexaBrowser) return null;
+    if(d==='browser_click'){ const ok=window.NexaBrowser.click(String(a.selector||'')); return ok?('نقرت: '+String(a.selector).slice(0,40)):('لم أجد العنصر: '+String(a.selector).slice(0,40)); }
+    if(d==='browser_type'){ const ok=window.NexaBrowser.type(String(a.selector||''),String(a.text||'')); return ok?('كتبت في: '+String(a.selector).slice(0,40)):('لم أجد الحقل: '+String(a.selector).slice(0,40)); }
+    const txt=window.NexaBrowser.read(); return txt?('قرأت الصفحة: '+txt.slice(0,200)):'لا أستطيع قراءة هذه الصفحة';
+  }
   if(d==='learn'){
     showView('learn');closeMobile();
     const t=String(a.tab||'tutor');
