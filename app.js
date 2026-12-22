@@ -9309,7 +9309,7 @@ async function summarizeChatNow(){
     const vs=voices(); const ar=vs.filter(v=>/^ar/i.test(v.lang));
     const el=$('#callVoiceInfo');
     if(!el) return;
-    el.textContent='الصوت: سحابي ☁ (احتياطي: الجهاز '+vs.length+' صوت · عربي '+ar.length+') · لغة الاستماع: '+inputLang();
+    el.textContent='الصوت: سحابي ☁ (Edge Neural) · احتياطي: الجهاز '+vs.length+' صوت · عربي '+ar.length+' · لغة الاستماع: '+inputLang();
   }
   function fillVoices(){
     const sel=$('#callVoiceSel'); if(!sel) return;

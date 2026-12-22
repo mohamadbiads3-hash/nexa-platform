@@ -508,23 +508,36 @@ async function api(req, res, u){
       });
     } catch (e) { return json(res, 502, { error: 'weather failed' }); }
   }
-  // ---- Cloud text-to-speech (free Google endpoint, no key needed) ----
+  // ---- Cloud text-to-speech (free Edge neural voices, no key needed) ----
   if (p === '/api/tts' && req.method === 'GET') {
-    const text = String(u.searchParams.get('text') || '').slice(0, 300);
+    const text = String(u.searchParams.get('text') || '').slice(0, 500);
     if (!text.trim()) return json(res, 400, { error: 'text required' });
     const lang = (String(u.searchParams.get('lang') || 'ar').replace(/[^a-zA-Z-]/g, '').slice(0, 6)) || 'ar';
+    const two = lang.slice(0, 2).toLowerCase();
+    const sendAudio = (buf, type) => { res.writeHead(200, { 'Content-Type': type || 'audio/mpeg', 'Content-Length': buf.length, 'Cache-Control': 'no-store' }); res.end(buf); };
+    // 1) free Edge neural voices
     try {
-      const up = await fetch('https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=' + encodeURIComponent(lang) + '&q=' + encodeURIComponent(text), {
-        headers: {
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36',
-          'Referer': 'https://translate.google.com/'
-        }
-      });
+      const vj = await (await fetch('https://freeapi.pro/api/voices')).json();
+      const pool = (vj.voices || []).filter(v => String(v.edgeVoice || '').toLowerCase().startsWith(two));
+      const rank = v => { const e = String(v.edgeVoice || ''); let sc = 0; if (/Neural/.test(e)) sc += 3; if (/^ar-SA/i.test(e)) sc += 3; if (/^ar-EG/i.test(e)) sc += 2; if (/Zariyah|Salma|Hamed|Amany/i.test(e)) sc += 2; return sc; };
+      const best = pool.slice().sort((a, b) => rank(b) - rank(a))[0];
+      const tr = await fetch('https://freeapi.pro/api/tts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, voiceIndex: best ? best.index : 1 }) });
+      const ct = tr.headers.get('content-type') || '';
+      if (tr.ok && /audio/.test(ct)) return sendAudio(Buffer.from(await tr.arrayBuffer()), ct);
+    } catch (e) {}
+    // 2) public edge tts fallback
+    try {
+      const zr = await fetch('https://zyraxonai.lovable.app/api/public/tts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, locale: two }) });
+      const ct = zr.headers.get('content-type') || '';
+      if (zr.ok && /audio/.test(ct)) return sendAudio(Buffer.from(await zr.arrayBuffer()), ct);
+    } catch (e) {}
+    // 3) google translate tts fallback
+    try {
+      const up = await fetch('https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=' + encodeURIComponent(lang) + '&q=' + encodeURIComponent(text), { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36', 'Referer': 'https://translate.google.com/' } });
       if (!up.ok) return json(res, 502, { error: 'tts upstream ' + up.status });
       const buf = Buffer.from(await up.arrayBuffer());
       if (!buf.length) return json(res, 502, { error: 'tts empty' });
-      res.writeHead(200, { 'Content-Type': 'audio/mpeg', 'Content-Length': buf.length, 'Cache-Control': 'no-store' });
-      return res.end(buf);
+      return sendAudio(buf, 'audio/mpeg');
     } catch (e) { return json(res, 502, { error: 'tts failed' }); }
   }
   if (p === '/api/nvidia' && req.method === 'POST') {
