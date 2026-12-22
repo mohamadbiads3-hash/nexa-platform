@@ -481,7 +481,7 @@ async function apiReply(text,attachImgs,history,onToken){
   if(r)return r;
   const tr=await transformersReply(text,hist,sys);
   if(tr){ nexaPendingClear(__bgJobId); return tr; }
-  nexaPendingClear(__bgJobId);
+  if(!__bgUse) nexaPendingClear(__bgJobId);
   return null;
   } catch(e) { /* keep pending for resume if it was a background-capable request */ if(!__bgUse) nexaPendingClear(__bgJobId); throw e; }
 }
@@ -3691,7 +3691,7 @@ async function aiGenerateApp(desc,tpl,priorHtml,instruction){
   const base='أنت مهندس منتج ومطور واجهات أمامية محترف. ';
   let prompt;
   if(priorHtml){
-    prompt=base+'هذا كود التطبيق الحالي:\n```html\n'+String(priorHtml).slice(0,120000)+'\n```\nالمطلوب: '+(instruction||desc)+'\n\nقواعد التعديل:\n- أعد الملف HTML كاملاً بعد التعديل (ملف واحد).\n- حافظ على الميزات التي تعمل ولا تكسرها.\n- نفّذ المطلوب فعلياً في الواجهة والمنطق.\n- أصلح أي أخطاء واضحة تراها.\n- أعد الكود فقط داخل كتلة ```html ...```.';
+    prompt=base+'هذا كود التطبيق الحالي:\n```html\n'+String(priorHtml).slice(0,120000)+'\n```\nالمطلوب: '+(instruction||desc)+'\n\nإن احتاج التطبيق بيانات حية استخدم واجهات حقيقية: Open-Meteo للطقس، Aladhan للمواقيت، Alquran Cloud للقرآن، REST Countries للدول، open.er-api للعملات — بدل أي بيانات وهمية.\n\nقواعد التعديل:\n- أعد الملف HTML كاملاً بعد التعديل (ملف واحد).\n- حافظ على الميزات التي تعمل ولا تكسرها.\n- نفّذ المطلوب فعلياً في الواجهة والمنطق.\n- أصلح أي أخطاء واضحة تراها.\n- أعد الكود فقط داخل كتلة ```html ...```.';
   }else{
     const styleKey=$('#appStyle')?.value||'clean';
     const accent=$('#appColor')?.value||'#1c1c1c';
@@ -3713,6 +3713,13 @@ async function aiGenerateApp(desc,tpl,priorHtml,instruction){
       +(bp.actions.length?('سلوكيات واجبة:\n- '+bp.actions.join('\n- ')+'\n\n'):'')
       +(bp.screens.length?('أقسام الواجهة:\n- '+bp.screens.join('\n- ')+'\n\n'):'')
       +'قائمة قبول الجودة (يجب أن تتحقق كلها):\n- '+checklist.join('\n- ')+'\n\n'
+      +'واجهات API حقيقية مجانية (استخدمها بأسماء ونطاقات صحيحة بدل أي بيانات وهمية):\n'
+      +'- الطقس: https://api.open-meteo.com/v1/forecast?latitude=..&longitude=..&current_weather=true (ومعه https://geocoding-api.open-meteo.com/v1/search?name=المدينة&count=1&language=ar)\n'
+      +'- مواقيت الصلاة والتقويم الهجري: https://api.aladhan.com/v1/timingsByCity?city=..&country=..&method=4\n'
+      +'- القرآن الكريم: https://api.alquran.cloud/v1/surah/1 و https://api.alquran.cloud/v1/ayat/1/1\n'
+      +'- الدول وعواصمها وأعلامها: https://restcountries.com/v3.1/name/اسم الدولة\n'
+      +'- أسعار العملات: https://open.er-api.com/v6/latest/USD\n'
+      +'استخدم fetch مع try/catch وحالة تحميل ورسالة خطأ واضحة، واعرض البيانات الحقيقية في الواجهة.\n\n'
       +'نظام التصميم المطلوب (التزم به):\n- متغيرات ألوان في :root مع تباين كافٍ\n- خط عربي احترافي وارتفاع سطر 1.7\n- مسافات منتظمة (4/8/12/16/24)\n- بطاقات بحواف 14-20 وظل خفيف\n- أزرار بارتفاع 40px على الأقل مع hover/focus وانتقالات ناعمة\n- تصميم متجاوب على 3 مقاسات (media queries)\n- وضع داكن عبر prefers-color-scheme\n- حالات فراغ وتحميل ورسائل خطأ واضحة\n- RTL كامل ووصف aria للأيقونات\n\n'
       +'قواعد تقنية إلزامية:\n'
       +'1) '+(multi?'اكتب كل ملف كاملاً وجاهزاً للتشغيل (استيرادات صحيحة، معالجة أخطاء، أسماء واضحة).':'ابدأ بـ <!DOCTYPE html> وانتهِ بـ </html> مع <html lang="ar" dir="rtl"> و<meta viewport> و<title مناسب.')+'\n'
@@ -9633,6 +9640,29 @@ async function summarizeChatNow(){
     }catch(e){ toast('فشل النشر: '+((e&&e.message)||e)); }
   }
 
+  function injectLiveWidget(html, desc){
+    const src=String(desc||'');
+    let title='بيانات حقيقية', field='مدينة', fn='', out='';
+    if(/طقس|حرارة/.test(src)){
+      title='🌤️ الطقس الحقيقي';
+      fn='var g=await (await fetch("https://geocoding-api.open-meteo.com/v1/search?name="+encodeURIComponent(city)+"&count=1&language=ar")).json();var rr=g.results&&g.results[0];if(!rr)throw 0;var w=await (await fetch("https://api.open-meteo.com/v1/forecast?latitude="+rr.latitude+"&longitude="+rr.longitude+"&current_weather=true")).json();var cw=w.current_weather||{};o.textContent=rr.name+" : "+cw.temperature+" درجة · رياح "+cw.windspeed+" كم/س";';
+    } else if(/مواقيت|صلاة|أذان|اذان/.test(src)){
+      title='🕌 مواقيت الصلاة الحقيقية';
+      fn='var c=await (await fetch("https://api.aladhan.com/v1/timingsByCity?city="+encodeURIComponent(city)+"&country=&method=4")).json();var t=(c.data&&c.data.timings)||{};o.textContent="الفجر "+t.Fajr+" · الظهر "+t.Dhuhr+" · العصر "+t.Asr+" · المغرب "+t.Maghrib+" · العشاء "+t.Isha;';
+    } else if(/قرآن|قران|سورة/.test(src)){
+      title='📖 القرآن الكريم';
+      field='رقم السورة';
+      fn='var q=await (await fetch("https://api.alquran.cloud/v1/surah/"+encodeURIComponent(city||1))).json();var d=q.data||{};o.textContent=(d.name||"")+" — "+((d.ayahs||[]).slice(0,3).map(function(x){return x.text}).join(" "));';
+    } else return html;
+    const widget='<div id="nxLive" style="position:fixed;bottom:14px;left:14px;z-index:99999;font-family:system-ui;direction:rtl;max-width:320px">'
+      +'<button id="nxLiveT" style="background:#111;color:#fff;border:0;border-radius:99px;padding:10px 16px;cursor:pointer;box-shadow:0 8px 24px #0004">'+title+'</button>'
+      +'<div id="nxLiveP" hidden style="margin-top:8px;background:#fff;border:1px solid #e5e5e5;border-radius:16px;padding:14px;width:min(320px,86vw);box-shadow:0 16px 40px #0003;color:#111">'
+      +'<b style="display:block;margin-bottom:8px">'+title+'</b>'
+      +'<div style="display:flex;gap:6px"><input id="nxLiveI" placeholder="'+field+'" style="flex:1;padding:9px;border:1px solid #ddd;border-radius:9px"><button id="nxLiveGo" style="background:#111;color:#fff;border:0;border-radius:9px;padding:0 14px;cursor:pointer">جلب</button></div>'
+      +'<div id="nxLiveOut" style="margin-top:10px;font-size:13px;line-height:1.8">جارٍ التحميل...</div></div></div>'
+      +'<script>(function(){var T=document.getElementById("nxLiveT"),P=document.getElementById("nxLiveP"),O=document.getElementById("nxLiveOut"),I=document.getElementById("nxLiveI"),B=document.getElementById("nxLiveGo");T.onclick=function(){P.hidden=!P.hidden};async function go(){var city=(I.value||"").trim();O.textContent="جارٍ الجلب...";try{'+fn+'}catch(e){O.textContent="تعذر الجلب — تحقق من الاتصال"}}B.onclick=go;I.addEventListener("keydown",function(e){if(e.key==="Enter")go()});go();})();</script>';
+    return html.includes('</body>')?html.replace('</body>',widget+'\n</body>'):html+widget;
+  }
   function appCard(bubble, html, desc, ts){
     bubble.innerHTML='';
     const card=document.createElement('div'); card.className='chat-app-card';
@@ -9738,6 +9768,7 @@ async function summarizeChatNow(){
           const staticText=html.replace(/<script[\s\S]*?<\/script>/gi,'').replace(/<style[\s\S]*?<\/style>/gi,'').replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim();
           const missing=(typeof missingFeatures==='function')?missingFeatures(html,text):[];
           const probs=[];
+          if(/طقس|مواقيت|صلاة|قرآن|قران|دول|عملات|أسعار|اخبار/i.test(text) && !/fetch\s*\(/i.test(html)) probs.push('التطبيق لا يتصل بأي API حقيقي لجلب البيانات المطلوبة (يجب fetch مع معالجة أخطاء)');
           if(placeholder.test(html)) probs.push('يوجد كود placeholder/تعليقات فارغة يجب استبدالها بتطبيق يعمل');
           if(html.length<3800) probs.push('الكود قصير جداً - طوّر التطبيق بالكامل');
           if(staticText.length<150) probs.push('الواجهة شبه فارغة - أضف المحتوى والوظائف');
@@ -9749,6 +9780,9 @@ async function summarizeChatNow(){
           const nh=normalizeResult(better);
           if(!nh) break;
           html=nh;
+        }
+        if(/طقس|مواقيت|صلاة|قرآن|قران/i.test(text) && !/fetch\s*\(/i.test(html)){
+          html=injectLiveWidget(html, text);
         }
       }
     }catch(e){}
