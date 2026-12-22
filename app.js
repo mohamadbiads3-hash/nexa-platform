@@ -9842,6 +9842,10 @@ async function summarizeChatNow(){
           const definedIds=new Set([...html.matchAll(/\bid=["']([^"']+)["']/g)].map(m=>m[1]));
           const missingIds=[...new Set(usedIds)].filter(x=>!definedIds.has(x));
           if(missingIds.length) probs.push('عناصر غير موجودة يشير إليها الكود: '+missingIds.slice(0,6).join(', '));
+          const usedCls=[...html.matchAll(/querySelector(?:All)?\(\s*['"]\.([A-Za-z][\w-]*)['"]\s*\)/g)].map(m=>m[1]);
+          const definedCls=new Set([...html.matchAll(/class=['"]([^'"]+)['"]/g)].flatMap(m=>m[1].split(/\s+/)));
+          const missingCls=[...new Set(usedCls)].filter(x=>!definedCls.has(x));
+          if(missingCls.length) probs.push('كلاسات غير موجودة يشير إليها الكود: '+missingCls.slice(0,6).join(', '));
           const lowT=String(text||'').toLowerCase(), lowH=String(html||'').toLowerCase();
           const typeChecks=[
             [/حاسب|آلة حاسبة|الة حاسبة|calculator/, /(calculator|حاسب|آلة|الة)/, /[+\-*/×÷=]/, 'آلة حاسبة'],
