@@ -736,7 +736,9 @@ async function api(req, res, u){
           }
           if (b64) {
             if (!/^data:/.test(b64)) b64 = 'data:image/png;base64,' + b64;
-            return json(res, 200, { image: b64, source: 'NVIDIA FLUX 3 Klein' });
+            const rawLen = String(b64).replace(/^data:[^,]+,/, '').length;
+            if (rawLen > 12000) return json(res, 200, { image: b64, source: 'NVIDIA FLUX 3 Klein' });
+            return json(res, 502, { error: 'النموذج السحابي للصور أعاد صورة فارغة حالياً. جرّب لاحقاً أو استخدم المولّد المحلي على جهازك.' });
           }
         }
       }
