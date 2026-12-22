@@ -9127,21 +9127,29 @@ async function summarizeChatNow(){
     box.innerHTML='<p class="muted">أبحث في عدة مصادر...</p>';
     const sb=$('#srSummaryBox'); if(sb){sb.hidden=true;sb.textContent=''}
     let results=[];
-    const addAll=(arr,src)=>{(arr||[]).forEach(r=>{if(r&&r.title&&r.url)results.push({title:String(r.title),url:String(r.url),extract:String(r.extract||r.snippet||''),src})})};
-    const cleaned=q.replace(/\b(ما|ماذا|من|كيف|لماذا|هل|اين|أين|متى|كم|هو|هي|عن|في|على)\b/g,' ').replace(/\s+/g,' ').trim();
-    const variants=[...new Set([q, cleaned.length>2?cleaned:q])];
-    for(const v of variants){
-      try{const j=await apiFetch('/api/websearch?q='+encodeURIComponent(v));addAll(j.results,'web')}catch(e){}
-      try{const j=await apiFetch('/api/search?q='+encodeURIComponent(v));addAll(j.results,'search')}catch(e){}
+    const addAll=(arr,src,limit)=>{(arr||[]).slice(0,limit||2).forEach(r=>{if(r&&r.title&&r.url)results.push({title:String(r.title),url:String(r.url),extract:String(r.extract||r.snippet||''),src})})};
+    await Promise.allSettled([
+      (async()=>{ try{ const j=await apiFetch('/api/websearch?q='+encodeURIComponent(q)); addAll(j.results,'web',2); }catch(e){} })(),
+      (async()=>{ try{
+          const j=await apiFetch('/api/search?q='+encodeURIComponent(q));
+          const by={}; (j.results||[]).forEach(r=>{ const k=(r&&r.source)||'google'; by[k]=by[k]||[]; if(by[k].length<2) by[k].push(r); });
+          Object.values(by).forEach(arr=>addAll(arr,'search',2));
+        }catch(e){} })(),
+      (async()=>{ try{ const j=await apiFetch('/api/news?q='+encodeURIComponent(q)); addAll((j.results||[]).map(n=>({title:n.title,url:n.link,extract:'خبر · '+(n.date||'')})),'news',2); }catch(e){} })()
+    ]);
+    if(results.length<4){
+      const cleaned=q.replace(/\b(ما|ماذا|من|كيف|لماذا|هل|اين|أين|متى|كم|هو|هي|عن|في|على)\b/g,' ').replace(/\s+/g,' ').trim();
+      if(cleaned && cleaned!==q){ try{ const j=await apiFetch('/api/websearch?q='+encodeURIComponent(cleaned)); addAll(j.results,'web',2); }catch(e){} }
     }
-    if(results.length<3){try{const j=await apiFetch('/api/news?q='+encodeURIComponent(q));addAll((j.results||[]).map(n=>({title:n.title,url:n.link,extract:'خبر · '+(n.date||'')})),'news')}catch(e){}}
     weatherCard='';
     if(/طقس|الطقس|حرارة|درجة الحرارة|مطر|رياح|رطوبة|weather/i.test(q)){
       let city=q.replace(/حالة|الطقس|طقس|الجو|اليوم|غدا|غداً|الآن|درجة|الحرارة|بمدينة|مدينة|كيف|ما|هو|عن/gi,' ').replace(/في/g,' ').replace(/[^\u0600-\u06FFA-Za-z\s]/g,' ').replace(/\s+/g,' ').trim();
       if(city.length<2) city=localStorage.getItem('nexa2_last_city')||'الرياض';
+      const CITY_ALIAS={'القدس':'Jerusalem','مكة المكرمة':'Mecca','مكة':'Mecca','المدينة المنورة':'Medina','المدينة':'Medina','الرياض':'Riyadh','جدة':'Jeddah','دمشق':'Damascus','بغداد':'Baghdad','القاهرة':'Cairo','عمان':'Amman','عمّان':'Amman','بيروت':'Beirut','دبي':'Dubai','الدوحة':'Doha','الكويت':'Kuwait City','مسقط':'Muscat','صنعاء':'Sanaa','الخرطوم':'Khartoum','طرابلس':'Tripoli','تونس':'Tunis','الجزائر':'Algiers','الرباط':'Rabat','مراكش':'Marrakesh'};
+      const cityQ=CITY_ALIAS[city]||city;
       try{
-        const w=await apiFetch('/api/weather?q='+encodeURIComponent(city));
-        weatherCard='<div class="panel sr-weather"><div class="wx-top"><b>'+esc(w.city||city)+'</b><span>'+esc(w.desc||'')+'</span></div><div class="wx-temp">'+esc(w.temp==null?'--':w.temp)+'°</div><div class="muted small">محسوسة '+esc(w.feels||'')+'° · رطوبة '+esc(w.humidity||'')+'% · رياح '+esc(w.wind||'')+' كم/س</div>'+((w.days||[]).length?'<div class="wx-days">'+w.days.map(d=>'<span>'+esc(d.date||'')+': '+esc(d.min||'')+'° - '+esc(d.max||'')+'°</span>').join('')+'</div>':'')+'</div>';
+        const w=await apiFetch('/api/weather?q='+encodeURIComponent(cityQ));
+        weatherCard='<div class="panel sr-weather"><div class="wx-top"><b>'+esc(city)+'</b><span>'+esc(w.desc||'')+'</span></div><div class="wx-temp">'+esc(w.temp==null?'--':w.temp)+'°</div><div class="muted small">'+esc(w.city||'')+' · محسوسة '+esc(w.feels||'')+'° · رطوبة '+esc(w.humidity||'')+'% · رياح '+esc(w.wind||'')+' كم/س</div>'+((w.days||[]).length?'<div class="wx-days">'+w.days.map(d=>'<span>'+esc(d.date||'')+': '+esc(d.min||'')+'° - '+esc(d.max||'')+'°</span>').join('')+'</div>':'')+'</div>';
         localStorage.setItem('nexa2_last_city', city);
       }catch(e){ weatherCard='<div class="panel sr-weather"><b>تعذر جلب الطقس الآن</b><div class="muted small">تحقق من الاتصال وأعد المحاولة</div></div>'; }
     }
@@ -9170,7 +9178,7 @@ async function summarizeChatNow(){
     lastQ=q;lastMs=Math.round(performance.now()-t0);
     try{const hs=JSON.parse(localStorage.getItem('nexa2_search_history')||'[]');localStorage.setItem('nexa2_search_history',JSON.stringify([q].concat(hs.filter(x=>x!==q)).slice(0,10)))}catch(e){}
     render(); renderRelated(); renderHistory();
-    if(/^(?:\?|ما|ماذا|من |كيف|لماذا|هل |اين|أين|متى|كم|وش |ليش )/.test(q.trim())) setTimeout(()=>{ makeAnswer(q); }, 250);
+    if(lastResults.length) setTimeout(()=>{ makeAnswer(q); }, 250);
     if(!lastResults.length){
       box.innerHTML='<p class="muted">لا نتائج من المصادر الآن.</p><button class="btn-ghost" id="srRetry">إعادة المحاولة</button>';
       const rb=$('#srRetry'); if(rb) rb.onclick=run;
@@ -9229,7 +9237,7 @@ async function summarizeChatNow(){
     boxA.hidden=false; boxA.textContent='أكوّن إجابة مبنية على المصادر...';
     const ctx=lastResults.slice(0,5).map((r,i)=>(i+1)+') '+r.title+' — '+r.extract.slice(0,240)+' ('+r.url+')').join('\n');
     try{
-      const out=await rawGen('أجب عن سؤال المستخدم بالعربية بدقة بالاعتماد فقط على المصادر التالية. إذا لم تكفِ المصادر قل ذلك بصراحة. اذكر [رقم] بعد كل معلومة.\nالسؤال: '+q+'\nالمصادر:\n'+ctx,600);
+      const out=await rawGen('أجب عن طلب المستخدم بالعربية بدقة بالاعتماد فقط على المصادر التالية (طقس، أخبار، ويكيبيديا، أي موضوع). إذا لم تكفِ المصادر قل ذلك بصراحة. اذكر [رقم] بعد كل معلومة.\nالطلب: '+q+'\nالمصادر:\n'+ctx,600);
       boxA.textContent=out||'تعذر تكوين إجابة.';
     }catch(e){ boxA.textContent='تعذر تكوين إجابة.'; }
   }
