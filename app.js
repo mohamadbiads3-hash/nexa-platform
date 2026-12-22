@@ -9706,7 +9706,7 @@ async function summarizeChatNow(){
       +'<script>(function(){var T=document.getElementById("nxLiveT"),P=document.getElementById("nxLiveP"),O=document.getElementById("nxLiveOut"),I=document.getElementById("nxLiveI"),B=document.getElementById("nxLiveGo");T.onclick=function(){P.hidden=!P.hidden};async function go(){var city=(I.value||"").trim();O.textContent="جارٍ الجلب...";try{'+fn+'}catch(e){O.textContent="تعذر الجلب — تحقق من الاتصال"}}B.onclick=go;I.addEventListener("keydown",function(e){if(e.key==="Enter")go()});go();})();</script>';
     return html.includes('</body>')?html.replace('</body>',widget+'\n</body>'):html+widget;
   }
-  function appCard(bubble, html, desc, ts){
+  function appCard(bubble, html, desc, ts, files){
     bubble.innerHTML='';
     const card=document.createElement('div'); card.className='chat-app-card';
     const when=new Date(ts||Date.now()).toLocaleTimeString('ar-u-nu-latn',{hour:'2-digit',minute:'2-digit'});
@@ -9717,7 +9717,7 @@ async function summarizeChatNow(){
       +'<div class="cac-foot"><span class="cac-stars">'+[1,2,3,4,5].map(i=>'<span data-star="'+i+'" class="'+(i<=rating?'on':'')+'">★</span>').join('')+'</span>'
       +'<span class="cac-promo">✨ معاينة فورية داخل NEXA</span>'
       +'<span class="cac-icons"><button data-act="copy" title="نسخ الكود">⧉</button><button data-act="open" title="فتح في تبويب">↗</button></span></div>'
-      +'<div class="cac-tools"><button data-act="code">الكود</button><button data-act="dl">تنزيل</button><button data-act="android">حزمة أندرويد</button><button data-act="edit">تعديل بأمر</button></div>'
+      +'<div class="cac-tools"><button data-act="code">الكود</button><button data-act="dl">تنزيل</button>'+((files&&files.length>1)?'<button data-act="zip">مشروع ZIP ('+files.length+' ملف)</button>':'')+'<button data-act="android">حزمة أندرويد</button><button data-act="edit">تعديل بأمر</button></div>'
       +'<pre class="cac-code" hidden></pre>';
     bubble.appendChild(card);
     const nameEl=card.querySelector('.cac-titles b'); nameEl.textContent=appName(desc);
@@ -9730,6 +9730,14 @@ async function summarizeChatNow(){
     card.querySelector('[data-act="copy"]').onclick=()=>{ navigator.clipboard.writeText(html); toast('تم نسخ الكود'); };
     card.querySelector('[data-act="dl"]').onclick=()=>{ const x=document.createElement('a'); x.href=URL.createObjectURL(new Blob([html],{type:'text/html'})); x.download='nexa-app.html'; x.click(); };
     card.querySelector('[data-act="code"]').onclick=()=>{ code.hidden=!code.hidden; };
+    const zipBtn=card.querySelector('[data-act="zip"]');
+    if(zipBtn) zipBtn.onclick=()=>{
+      try{
+        const z=zipFiles((files||[]).map(f=>({name:f.name,data:new TextEncoder().encode(f.content)})));
+        const x=document.createElement('a'); x.href=URL.createObjectURL(z); x.download='nexa-project.zip'; x.click();
+        toast('تم تنزيل المشروع ('+files.length+' ملف)');
+      }catch(e){ toast('تعذر إنشاء ZIP'); }
+    };
     card.querySelector('[data-act="android"]').onclick=async()=>{
       try{
         if(typeof androidBundle!=='function'||typeof zipFiles!=='function'){ toast('غير متاح'); return; }
@@ -9760,7 +9768,7 @@ async function summarizeChatNow(){
       chat.messages.forEach(m=>{
         if(m.role==='user'||m.type==='image') return;
         const el=aiEls[n++]; if(!el) return;
-        if(m.app){ const b=el.querySelector('.body'); if(b) appCard(b, m.app, m.text||'تطبيق', m.ts); }
+        if(m.app){ const b=el.querySelector('.body'); if(b) appCard(b, m.app, m.text||'تطبيق', m.ts, m.files); }
       });
     }catch(e){}
   };
@@ -9834,6 +9842,19 @@ async function summarizeChatNow(){
           const definedIds=new Set([...html.matchAll(/\bid=["']([^"']+)["']/g)].map(m=>m[1]));
           const missingIds=[...new Set(usedIds)].filter(x=>!definedIds.has(x));
           if(missingIds.length) probs.push('عناصر غير موجودة يشير إليها الكود: '+missingIds.slice(0,6).join(', '));
+          const lowT=String(text||'').toLowerCase(), lowH=String(html||'').toLowerCase();
+          const typeChecks=[
+            [/حاسب|آلة حاسبة|الة حاسبة|calculator/, /(calculator|حاسب|آلة|الة)/, /[+\-*/×÷=]/, 'آلة حاسبة'],
+            [/مهام|مهم|todo|task/, /(مهم|task|todo)/, /(add|أضف|اضف|حذف|delete)/, 'إدارة مهام'],
+            [/طقس|weather/, /(طقس|weather|temperature|حرارة)/, /(fetch\s*\(|open-meteo|api)/, 'تطبيق طقس'],
+            [/إسلام|اسلام|صلاة|قرآن|قران|أذكار|اذكار/, /(صلاة|prayer|قرآن|قران|quran|أذكار|اذكار)/, /(fetch\s*\(|aladhan|alquran)/, 'تطبيق إسلامي']
+          ];
+          typeChecks.forEach(([want, theme, logic, label])=>{
+            if(want.test(lowT)){
+              if(!theme.test(lowH)) probs.push('التطبيق لا يطابق المطلوب ('+label+'): الموضوع المطلوب غير موجود');
+              else if(!logic.test(lowH)) probs.push('التطبيق '+label+' ناقص: لا يوجد منطق عمل حقيقي');
+            }
+          });
           if(staticText.length<150) probs.push('الواجهة شبه فارغة - أضف المحتوى والوظائف');
           missing.slice(0,4).forEach(m=>probs.push('ميزة ناقصة: '+m));
           if(!probs.length) break;
@@ -9858,10 +9879,20 @@ async function summarizeChatNow(){
       try{save()}catch(e){}
       return;
     }
-    const msg={role:'ai',text:text.slice(0,70),app:html,ts:Date.now()};
+    let __files=[];
+    try{
+      __files=(typeof extractProjectFiles==='function')?extractProjectFiles(raw):[];
+      const want=(typeof wantedFileCount==='function')?wantedFileCount():10;
+      if(__files.length && __files.length<want && typeof scaffoldNames==='function'){
+        const kind=(typeof projectFiles==='function')?projectFiles(text).kind:'web';
+        scaffoldNames(kind, want-__files.length, __files.map(f=>f.name)).forEach(nm=>__files.push({name:nm,lang:(typeof fileLang==='function'?fileLang(nm):'text'),content:(typeof scaffoldContent==='function'?scaffoldContent(nm,text):'')}));
+      }
+      if(!__files.length) __files=[{name:'index.html',lang:'html',content:html}];
+    }catch(e){ __files=[{name:'index.html',lang:'html',content:html}]; }
+    const msg={role:'ai',text:text.slice(0,70),app:html,files:__files,ts:Date.now()};
     chat.messages.push(msg);
     try{save()}catch(e){}
-    appCard(body, html, text, msg.ts);
+    appCard(body, html, text, msg.ts, __files);
     try{ if(window.innerWidth>900) openAppView(html, appName(text)); }catch(e){}
     try{scrollDown()}catch(e){}
     try{logAct('studio','تطبيق داخل المحادثة: '+text.slice(0,50))}catch(e){}
