@@ -5892,7 +5892,10 @@ localStorage.setItem('nexa2_only_nvidia','1');
       {name:'NVIDIA NIM',label:'NVIDIA · Nemotron',desc:'نماذج NVIDIA عبر مفتاحك المحفوظ',tag:'NVIDIA',cloud:'nvidia',cloudModel:'nvidia/nemotron-3.5-lightning-30b-a3b',group:0},
       {name:'Kimi K3.1',label:'NVIDIA · Kimi',desc:'kimi-k3.1-pro — قد لا يستجيب من حسابك',tag:'NVIDIA',cloud:'nvidia',cloudModel:'moonshotai/kimi-k3.1-pro',group:0},
       {name:'Nemotron Ultra',label:'NVIDIA · Nemotron Ultra',desc:'nemotron-3-ultra-550b-a55b — قد يكون غير متاح مؤقتاً',tag:'NVIDIA',cloud:'nvidia',cloudModel:'nvidia/nemotron-3-ultra-550b-a55b',group:0},
-      {name:'Nemotron Super VL',label:'NVIDIA · Nemotron Super',desc:'nemotron-3.5-super-vl-120b-a12b — نموذج ثقيل 120B',tag:'NVIDIA',cloud:'nvidia',cloudModel:'nvidia/nemotron-3.5-super-vl-120b-a12b',group:0}
+      {name:'Nemotron Super VL',label:'NVIDIA · Nemotron Super',desc:'nemotron-3.5-super-vl-120b-a12b — نموذج ثقيل 120B',tag:'NVIDIA',cloud:'nvidia',cloudModel:'nvidia/nemotron-3.5-super-vl-120b-a12b',group:0},
+      {name:'MiniMax M3.1 Flash',label:'NVIDIA · MiniMax',desc:'minimax-m3.1-flash - سريع للمهام القصيرة',tag:'NVIDIA',cloud:'nvidia',cloudModel:'minimaxai/minimax-m3.1-flash',group:0},
+      {name:'GLM 5.3 Flash',label:'NVIDIA · GLM',desc:'glm-5.3-flash - سريع ومنظم',tag:'NVIDIA',cloud:'nvidia',cloudModel:'z-ai/glm-5.3-flash',group:0},
+      {name:'Step 5 Preview',label:'NVIDIA · Step',desc:'step-5-preview - متعدد الوسائط',tag:'NVIDIA',cloud:'nvidia',cloudModel:'stepfun-ai/step-5-preview',group:0}
     ];
   };
 })();

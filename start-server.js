@@ -659,7 +659,7 @@ async function api(req, res, u){
     } catch (e) { return json(res, 502, { error: 'tts failed' }); }
   }
   if (p === '/api/nvidia' && req.method === 'POST') {
-    const key = String(req.headers['x-nv-key'] || '').trim() || loadNvKey();
+    let key = String(req.headers['x-nv-key'] || '').trim() || loadNvKey();
     if (!key) return json(res, 400, { error: 'NVIDIA key required' });
     const meter = await consumeCredit(req, 1);
     if (!meter.ok) return json(res, meter.status, { error: meter.error, plan: meter.plan, credits: meter.credits, limit: meter.limit, upgrade: true });
@@ -670,6 +670,12 @@ async function api(req, res, u){
        "gpt-4o-mini" from a stale client UI fall back to the server-selected model. */
     const rawModel = String((body && body.model) || '').trim();
     const model = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.:-]+$/.test(rawModel) ? rawModel : (process.env.NVIDIA_MODEL || 'nvidia/nemotron-3.5-super-vl-120b-a12b');
+    try{
+      if(!String(req.headers['x-nv-key'] || '').trim()){
+        const mk = JSON.parse(process.env.NVIDIA_MODEL_KEYS || '{}');
+        if(mk[model]) key = mk[model];
+      }
+    }catch (e) {}
     const payload = { ...body, model, reasoning_effort: body.reasoning_effort || 'high', chat_template_kwargs: body.chat_template_kwargs || { enable_thinking: true } };
     const jobId = String((body && body.jobId) || '').replace(/[^a-zA-Z0-9_-]/g,'').slice(0,100);
     const jobKey = jobId ? ('chatjob:' + identityOf(req) + ':' + jobId) : '';
@@ -718,12 +724,12 @@ async function api(req, res, u){
     const body = await readBody(req);
     // ---- NVIDIA FLUX cloud image (uses the server-held key) ----
     try {
-      const nvKey = loadNvKey();
+      const nvKey = process.env.NVIDIA_FLUX_KEY || loadNvKey();
       if (nvKey && String(body.prompt || '').trim()) {
         const up2 = await fetch('https://ai.api.nvidia.com/v1/genai/black-forest-labs/flux-3-image-klein', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + nvKey, Accept: 'application/json' },
-          body: JSON.stringify({ prompt: String(body.prompt || '').slice(0, 1200), width: body.width || 512, height: body.height || 512, steps: 4, cfg_scale: 3.5 })
+          body: JSON.stringify({ prompt: String(body.prompt || '').slice(0, 1200), width: body.width || 512, height: body.height || 512, steps: Math.max(1, Math.min(50, +(body.steps || 4))), cfg_scale: 3.5 })
         });
         const t2 = await up2.text();
         if (up2.ok) {
