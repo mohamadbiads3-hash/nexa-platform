@@ -9116,7 +9116,7 @@ async function summarizeChatNow(){
     const list=lastResults.filter(r=>!filter||norm(r.title+' '+r.extract+' '+r.url).includes(filter));
     box.innerHTML=weatherCard+(list.length?list.map(r=>'<div class="panel sr-card" data-url="'+esc(r.url)+'"><div class="sr-top"><span class="sr-dom">'+esc(r.domain||dom(r.url))+'</span><a href="'+esc(r.url)+'" target="_blank" rel="noopener">'+hl(r.title,words)+'</a>'+(/^https:/.test(r.url)?'<span title="HTTPS آمن">🔒</span>':'<span title="HTTP غير آمن">⚠️</span>')+'</div><p class="muted small sr-url" dir="ltr">'+esc(r.url)+'</p><p class="sr-ext">'+hl((r.extract||'').slice(0,320),words)+'</p><div class="sr-actions"><button data-sract="open">فتح</button><button data-sract="read">قارئ</button><button data-sract="cite">استشهاد</button><button data-sract="copy">نسخ</button><button data-sract="sum">لخّص</button></div><div class="sr-reader" hidden></div></div>').join(''):'<p class="muted">لا نتائج مطابقة للفلتر.</p>');
     const sources=new Set(lastResults.map(r=>r.domain||dom(r.url)));
-    const meta=$('#srMeta'); if(meta) meta.textContent=list.length+' نتيجة · '+sources.size+' مصدر'+(lastEngines?' · '+lastEngines+' محرك':'')+' · '+lastMs+'ms · «'+lastQ+'»';
+    const meta=$('#srMeta'); if(meta) meta.textContent=list.length+' نتيجة · '+sources.size+' مصدر · '+lastMs+'ms · «'+lastQ+'»';
   }
   async function run(){
     const q=($('#searchQ').value||'').trim(); if(!q) return;
@@ -9127,7 +9127,7 @@ async function summarizeChatNow(){
     box.innerHTML='<p class="muted">أبحث في عدة مصادر...</p>';
     const sb=$('#srSummaryBox'); if(sb){sb.hidden=true;sb.textContent=''}
     let results=[];
-    const addAll=(arr,src,limit)=>{(arr||[]).slice(0,limit||2).forEach(r=>{if(r&&r.title&&r.url)results.push({title:String(r.title),url:String(r.url),extract:String(r.extract||r.snippet||''),src})})};
+    const addAll=(arr,src,limit)=>{(arr||[]).slice(0,limit||2).forEach(r=>{if(r&&r.title&&r.url)results.push({title:String(r.title),url:String(r.url),extract:String(r.extract||r.snippet||''),src,engine:String(r.engine||'')})})};
     lastEngines=0;
     try{
       const j=await apiFetch('/api/omnisearch?q='+encodeURIComponent(q));
@@ -9166,7 +9166,8 @@ async function summarizeChatNow(){
       if(t.includes(phrase))sc+=8;
       if(x.includes(phrase))sc+=4;
       qw.forEach(w=>{if(t.includes(w))sc+=6;if(x.includes(w))sc+=2});
-      if(/wikipedia\.org/.test(u))sc+=0;
+      const engTrust={'Bing':2,'DuckDuckGo':2,'Google News':1,'Wikipedia':0,'Stack Overflow':1,'arXiv':1,'Hacker News':1,'GitHub':1,'Open Library':0,'Wikidata':0};
+      sc+=(engTrust[r.engine]||0);
       if(/\.(gov|edu)(\.|\/)/.test(u))sc+=3;
       if(/^https:/.test(u))sc+=1;
       sc+=Math.min(4,Math.round((r.extract||'').length/120));
@@ -9174,7 +9175,9 @@ async function summarizeChatNow(){
       if(/^(http:\/\/localhost|https?:\/\/192\.168\.)/.test(u))sc-=10;
       return sc;
     };
-    lastResults=div.filter(r=>r.extract||String(r.title).length>8).map(r=>Object.assign({},r,{domain:dom(r.url),score:score(r)})).sort((a,b)=>b.score-a.score);
+    const scored=div.filter(r=>r.extract||String(r.title).length>8).map(r=>Object.assign({},r,{domain:dom(r.url),score:score(r)})).sort((a,b)=>b.score-a.score);
+    const relevant=scored.filter(r=>qw.some(w=>norm(r.title+' '+r.extract).includes(w)));
+    lastResults=(relevant.length>=3?relevant:scored);
     lastQ=q;lastMs=Math.round(performance.now()-t0);
     try{const hs=JSON.parse(localStorage.getItem('nexa2_search_history')||'[]');localStorage.setItem('nexa2_search_history',JSON.stringify([q].concat(hs.filter(x=>x!==q)).slice(0,10)))}catch(e){}
     render(); renderRelated(); renderHistory();
@@ -9234,8 +9237,9 @@ async function summarizeChatNow(){
   async function makeAnswer(q){
     const boxA=$('#srAnswerBox'); if(!boxA) return;
     if(!lastResults.length) return;
+    if(weatherCard){ boxA.hidden=true; boxA.textContent=''; return; }
     boxA.hidden=false; boxA.textContent='أكوّن إجابة مبنية على المصادر...';
-    const ctx=lastResults.slice(0,5).map((r,i)=>(i+1)+') '+r.title+' — '+r.extract.slice(0,240)+' ('+r.url+')').join('\n');
+    const ctx=lastResults.slice(0,8).map((r,i)=>(i+1)+') '+r.title+' — '+r.extract.slice(0,400)+' ('+r.url+')').join('\n');
     try{
       const isAr=t=>{ const ar=(String(t).match(/[\u0600-\u06FF]/g)||[]).length; const la=(String(t).match(/[A-Za-zÀ-ÿ]/g)||[]).length; return ar>=Math.max(6,la*0.8); };
       let out=await rawGen('أجب عن طلب المستخدم بالعربية الفصحى فقط بدقة بالاعتماد فقط على المصادر التالية (طقس، أخبار، ويكيبيديا، أي موضوع). لا تكتب بأي لغة أخرى حتى لو كانت المصادر بلغة أخرى. انسخ الأسماء والأرقام والتواريخ حرفياً من المصادر ولا تخترع أي معلومة غير موجودة فيها. إذا لم تكفِ المصادر قل ذلك بصراحة. اذكر [رقم] بعد كل معلومة.\nالطلب: '+q+'\nالمصادر:\n'+ctx,600);
@@ -9245,6 +9249,18 @@ async function summarizeChatNow(){
       }
       if(out && /^(?:من هو|من هي|ما هو|ما هي|من هم)/.test(q) && lastResults[0] && lastResults[0].extract){
         out += '\n\n— من المصدر ['+lastResults[0].domain+']: '+lastResults[0].extract.slice(0,300);
+      }
+      if(out){
+        try{
+          const review=await rawGen('راجع الإجابة التالية مقابل المصادر. صحّح أي معلومة غير مدعومة، واحذف أي اسم أو رقم غير موجود حرفياً في المصادر، ولا تضف معلومات جديدة. أعد الإجابة المصححة بالعربية فقط:\nالإجابة:\n'+String(out).slice(0,4000)+'\nالمصادر:\n'+ctx,600);
+          if(review && String(review).trim().length>40) out=review;
+        }catch(e){}
+      }
+      if(out){
+        const lines=String(out).split(/\n/);
+        while(lines.length && !/[\u0600-\u06FF]/.test(lines[0]) && lines[0].trim().length<200) lines.shift();
+        out=lines.join('\n').trim()||String(out);
+        out=String(out).replace(/^(?:الإجابة المصححة[^:\n]*|الإجابة المراجعة[^:\n]*|Here[^:\n]*|Corrected answer[^:\n]*)\s*[:：]\s*/i,'').trim();
       }
       boxA.textContent=out||'تعذر تكوين إجابة.';
     }catch(e){ boxA.textContent='تعذر تكوين إجابة.'; }
