@@ -745,24 +745,30 @@ ollama pull qwen2.5:3b</pre>
 <div class="call-overlay" id="callOverlay" hidden>
   <div class="call-card">
     <div class="call-head">
-      <span class="call-brand"><i></i> NEXA · مكالمة صوتية</span>
+      <span class="call-brand"><i></i> NEXA · مكالمة مباشرة</span>
       <button class="call-x" id="callCloseBig" title="إغلاق">✕</button>
     </div>
-    <div class="call-orb" id="callOrb"><span class="orb-emoji">🎙️</span></div>
-    <div class="call-wave" id="callWave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
-    <p class="call-status" id="callStatusBig">اضغط «بدء المكالمة» ثم تحدث</p>
+    <div class="call-visual">
+      <div class="call-orb" id="callOrb"><span class="orb-ring"></span><span class="orb-ring r2"></span><span class="orb-core">🎙️</span></div>
+      <div class="call-wave" id="callWave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+    </div>
+    <p class="call-status" id="callStatusBig">اضغط زر الميكروفون للبدء</p>
+    <p class="call-voice-info" id="callVoiceInfo"></p>
     <div class="call-transcript" id="callTranscript"></div>
     <div class="call-dock">
-      <button class="call-main" id="callStartBig">🎙️ بدء المكالمة</button>
-      <button class="call-end" id="callEndBig" hidden>⏹ إنهاء</button>
-      <button class="call-mini" id="callTestVoice" title="اختبار الصوت">🔊</button>
+      <button class="call-round" id="callTestVoice" title="اختبار الصوت">🔊</button>
+      <button class="call-round primary" id="callStartBig" title="بدء المكالمة">🎙️</button>
+      <button class="call-round danger" id="callEndBig" title="إنهاء المكالمة" hidden>⏹</button>
     </div>
-    <div class="call-settings">
-      <label>الصوت<select id="callVoiceSel"></select></label>
-      <label>اللغة<select id="callLangSel"><option value="auto">تلقائي</option><option value="ar-SA">العربية</option><option value="en-US">English</option></select></label>
-      <label>السرعة<input id="callRate" type="range" min="0.8" max="1.3" step="0.05" value="1"></label>
-    </div>
-    <p class="call-note">لأفضل صوت عربي طبيعي: استخدم Edge أو ثبّت أصوات Microsoft Natural على جهازك.</p>
+    <details class="call-settings-wrap">
+      <summary>إعدادات المكالمة</summary>
+      <div class="call-settings">
+        <label>الصوت<select id="callVoiceSel"></select></label>
+        <label>اللغة<select id="callLangSel"><option value="auto">تلقائي</option><option value="ar-SA">العربية</option><option value="en-US">English</option></select></label>
+        <label>السرعة<input id="callRate" type="range" min="0.8" max="1.3" step="0.05" value="1"></label>
+      </div>
+    </details>
+    <p class="call-note">إن لم تسمع صوتاً: اضغط 🔊 للاختبار، وتأكد من وجود صوت عربي في إعدادات نظامك (Windows: الوقت واللغة ← الكلام).</p>
   </div>
 </div>
 <div class="toast" id="toast"></div>

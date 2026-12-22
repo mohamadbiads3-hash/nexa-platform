@@ -9147,7 +9147,7 @@ async function summarizeChatNow(){
   renderHistory();
 })();
 
-/* NEXA_VOICE_CALL_V4 */
+/* NEXA_VOICE_CALL_V5 */
 (function(){
   const ov=$('#callOverlay');
   const btns=[$('#proCallBtn'),$('#callBtn')].filter(Boolean);
@@ -9161,7 +9161,7 @@ async function summarizeChatNow(){
     const big=$('#callStatusBig'); if(big) big.textContent=txt||'';
     const stEl=$('#callStatus'); if(stEl){ stEl.textContent=txt||''; stEl.hidden=!txt; }
     const startB=$('#callStartBig'), endB=$('#callEndBig');
-    if(startB) startB.hidden=active;
+    if(startB){ startB.hidden=active; startB.classList.toggle('pulsing',!active); }
     if(endB) endB.hidden=!active;
     btns.forEach(b=>{ if(b.id==='callBtn'){ b.classList.toggle('on',active); b.title=active?'إيقاف المكالمة':'مكالمة صوتية'; } else { b.textContent=active?'إيقاف':'ابدأ'; b.classList.toggle('on',active); } });
   }
@@ -9173,7 +9173,6 @@ async function summarizeChatNow(){
   }
   btns.forEach(b=>{ b.onclick=openCallPage; });
 
-  /* language auto-detection */
   const langSel=$('#callLangSel');
   if(langSel){ langSel.value=localStorage.getItem('nexa2_call_lang')||'auto'; langSel.onchange=()=>localStorage.setItem('nexa2_call_lang',langSel.value); }
   function inputLang(){
@@ -9191,17 +9190,8 @@ async function summarizeChatNow(){
     if(!ar&&!en) return 'ar';
     return ar>=en?'ar':'en';
   }
-
-  /* voices */
   const voices=()=>('speechSynthesis' in window)?speechSynthesis.getVoices():[];
-  function rankVoice(v){
-    let s=0;
-    if(/natural|neural|online/i.test(v.name)) s+=6;
-    if(/google/i.test(v.name)) s+=3;
-    if(/microsoft/i.test(v.name)) s+=2;
-    if(/^ar-(SA|EG|AE|JO)/i.test(v.lang)) s+=2;
-    return s;
-  }
+  function rankVoice(v){ let s=0; if(/natural|neural|online/i.test(v.name))s+=6; if(/google/i.test(v.name))s+=3; if(/microsoft/i.test(v.name))s+=2; if(/^ar-(SA|EG|AE|JO)/i.test(v.lang))s+=2; return s; }
   function pickVoice(lang){
     const vs=voices();
     const saved=localStorage.getItem('nexa2_call_voice')||'';
@@ -9211,26 +9201,31 @@ async function summarizeChatNow(){
     const use=pool.length?pool:(vs.filter(v=>/^ar/i.test(v.lang)).length?vs.filter(v=>/^ar/i.test(v.lang)):vs);
     return use.slice().sort((x,y)=>rankVoice(y)-rankVoice(x))[0]||null;
   }
+  function voiceInfo(){
+    const vs=voices(); const ar=vs.filter(v=>/^ar/i.test(v.lang));
+    const el=$('#callVoiceInfo');
+    if(!el) return;
+    el.textContent='أصوات الجهاز: '+vs.length+' · عربية: '+ar.length+(ar.length?' ✓':' (ثبّت صوتاً عربياً)')+' · لغة الاستماع: '+inputLang();
+  }
   function fillVoices(){
     const sel=$('#callVoiceSel'); if(!sel) return;
     const vs=voices();
     sel.innerHTML=vs.length?vs.map(v=>'<option value="'+esc(v.name)+'">'+esc(v.name)+' ('+esc(v.lang)+')</option>').join(''):'<option value="">لا أصوات متاحة</option>';
-    const best=pickVoice(inputLang());
-    if(best) sel.value=best.name;
-    sel.onchange=()=>localStorage.setItem('nexa2_call_voice',sel.value);
+    const best=pickVoice(inputLang()); if(best) sel.value=best.name;
+    sel.onchange=()=>{ localStorage.setItem('nexa2_call_voice',sel.value); voiceInfo(); };
+    voiceInfo();
   }
   fillVoices();
   if('speechSynthesis' in window) speechSynthesis.onvoiceschanged=fillVoices;
   const rateEl=$('#callRate');
   if(rateEl){ rateEl.value=localStorage.getItem('nexa2_call_rate')||1; rateEl.oninput=()=>localStorage.setItem('nexa2_call_rate',rateEl.value); }
 
-  /* robust speech output */
   function say(text, done){
     if(!('speechSynthesis' in window)){ done&&done(); return; }
     const clean=String(text||'').replace(/[#*_>\x60]/g,' ').replace(/\s+/g,' ').trim();
     if(!clean){ done&&done(); return; }
-    const lang=textLang(clean)==='ar'?'ar-SA':'en-US';
-    const v=pickVoice(lang);
+    const tlang=textLang(clean)==='ar'?'ar-SA':'en-US';
+    const v=pickVoice(tlang);
     const rate=+(localStorage.getItem('nexa2_call_rate')||1);
     const parts=clean.match(/[^.!?؟]+[.!?؟]?/g)||[clean];
     const chunks=[]; let cur='';
@@ -9242,11 +9237,10 @@ async function summarizeChatNow(){
       if(i>=chunks.length){ done&&done(); return; }
       const chunk=chunks[i++];
       const u=new SpeechSynthesisUtterance(chunk);
-      u.lang=(v&&v.lang)||lang;
-      if(v) u.voice=v;
-      u.rate=rate; u.pitch=1.02;
-      let finished=false;
-      const to=setTimeout(()=>{ if(finished)return; finished=true; try{speechSynthesis.cancel()}catch(e){} next(); }, Math.max(5000, chunk.length*170));
+      u.lang=(v&&v.lang)||tlang; if(v)u.voice=v; u.rate=rate; u.pitch=1.02;
+      let finished=false, started=false;
+      const to=setTimeout(()=>{ if(finished)return; finished=true; try{speechSynthesis.cancel()}catch(e){} if(!started) setState(state,'🔇 لم يبدأ الصوت — جرّب زر 🔊'); next(); }, Math.max(5000, chunk.length*170));
+      u.onstart=()=>{ started=true; };
       u.onend=()=>{ if(finished)return; finished=true; clearTimeout(to); next(); };
       u.onerror=()=>{ if(finished)return; finished=true; clearTimeout(to); next(); };
       try{ speechSynthesis.resume(); }catch(e){}
@@ -9326,7 +9320,12 @@ async function summarizeChatNow(){
   $('#callStartBig')&&($('#callStartBig').onclick=startCall);
   $('#callEndBig')&&($('#callEndBig').onclick=stopCall);
   $('#callCloseBig')&&($('#callCloseBig').onclick=()=>{ stopCall(); if(/[?&]call=1/.test(location.search)){ try{ window.close(); }catch(e){} } if(ov) ov.hidden=true; });
-  $('#callTestVoice')&&($('#callTestVoice').onclick=()=>{ setState('speak','🔊 اختبار الصوت...'); say('مرحباً، أنا NEXA، هذا اختبار للصوت. هل تسمعني بوضوح؟', ()=>setState('idle','تم اختبار الصوت')); });
+  $('#callTestVoice')&&($('#callTestVoice').onclick=()=>{
+    const vs=voices();
+    if(!vs.length){ setState('idle','🔇 لا توجد أصوات متاحة في هذا المتصفح'); return; }
+    setState('speak','🔊 اختبار الصوت ('+vs.length+' صوت)...');
+    say('مرحباً، أنا NEXA، هذا اختبار للصوت. هل تسمعني بوضوح؟', ()=>setState('idle','انتهى اختبار الصوت'));
+  });
   try{
     if(new URLSearchParams(location.search).get('call')==='1'){
       showOverlay();
