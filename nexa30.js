@@ -458,6 +458,7 @@ async function openRag() {
     + '<div class="n30-row"><input id="ragQ" class="n30-inp" placeholder="اسأل عن محتوى ملفاتك… (سيُجيب مع مراجع [1] بالملف والصفحة/الشريحة)"><button id="ragGo" class="btn-dark">🔍 اسأل ملفاتي</button></div>'
     + '<div id="ragOut" class="n30-out"></div>', { wide: true });
   const drop = m.querySelector('#ragDrop'), fi = m.querySelector('#ragFile'), docsEl = m.querySelector('#ragDocs'), qEl = m.querySelector('#ragQ'), outEl = m.querySelector('#ragOut'), go = m.querySelector('#ragGo');
+  try { m.insertAdjacentHTML('beforeend', window.__proSection('doc')); } catch (e) {}
   function renderDocs() {
     const l = ragList();
     docsEl.innerHTML = l.length ? l.map(d => '<span class="n30-pill">📄 ' + esc(d.name) + ' <small>' + (d.chunks || 0) + ' مقطع</small><button data-ragdel="' + esc(d.id) + '" title="حذف">✕</button></span>').join('') : '<span class="n30-hint">لا ملفات مفهرسة بعد — أضف ملفاً ليبدأ الفهرسة.</span>';

@@ -8936,6 +8936,10 @@ async function summarizeChatNow(){
       +'<div class="n30-lbl">وكيل المهام المستقل (Pro)</div>'
       +'<div class="n30-row"><input class="n30-inp" data-pro-in="task" placeholder="مثال: خطة دراسة 7 أيام ثم اختبار"><button class="btn-dark" data-pro="task">تشغيل المهمة</button></div>'
       +'<div class="n30-hint" data-pro-out="task"></div></div>';
+    if(kind==='doc') return '<div class="n30-pro" data-pro-box style="margin-top:12px;border-top:1px solid #333;padding-top:10px">'
+      +'<div class="n30-lbl">فهم السياق الوثائقي (Pro)</div>'
+      +'<div class="n30-row"><input type="file" data-pro-in="docfile" accept=".txt,.md,.html,.json,.csv,.js,.py"><button class="btn-dark" data-pro="doc-sum">تلخيص المستند</button></div>'
+      +'<div class="n30-hint" data-pro-out="doc"></div></div>';
     if(kind==='api') return '<div class="n30-pro" data-pro-box style="margin-top:12px;border-top:1px solid #333;padding-top:10px">'
       +'<div class="n30-lbl">واجهات API جاهزة (Pro)</div>'
       +'<div class="n30-row"><input class="n30-inp" data-pro-in="api" placeholder="مدينة أو موضوع"><button class="btn-ghost" data-pro="api-wiki">ويكيبيديا</button><button class="btn-ghost" data-pro="api-weather">طقس</button></div>'
@@ -8974,6 +8978,13 @@ async function summarizeChatNow(){
         const q=inVal(box,'api'); if(!q)return; outSet(box,'api','...');
         const path=act==='api-wiki'?('/api/search?q='+encodeURIComponent(q)):('/api/websearch?q='+encodeURIComponent('طقس '+q));
         try{ const r=await apiFetch(path); const items=(r&&r.results)||[]; outSet(box,'api',items.slice(0,3).map(x=>(x.title||'')+': '+String(x.snippet||x.extract||'').slice(0,180)+' '+(x.url||'')).join('\n')||'لا نتائج'); }catch(err){ outSet(box,'api','تعذر الاتصال'); }
+      }
+      if(act==='doc-sum'){
+        const fEl=box.querySelector('[data-pro-in="docfile"]'); const f=fEl&&fEl.files&&fEl.files[0];
+        if(f){
+          outSet(box,'doc','جارٍ القراءة...');
+          try{ const txt=await f.text(); const out=await rawGen('لخّص هذا المستند تعليمياً واستخرج نقاطاً رئيسية وأسئلة مراجعة:\n'+txt.slice(0,12000),900); outSet(box,'doc',out||'تعذر'); }catch(err){ outSet(box,'doc','تعذر'); }
+        } else outSet(box,'doc','اختر ملفاً أولاً');
       }
     }catch(err){ outSet(box,'ltm','خطأ: '+((err&&err.message)||err)); }
   });
