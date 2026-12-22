@@ -124,6 +124,21 @@
           <button class="stab" data-src="google">Google</button>
           <button class="stab" data-src="chrome">كروم</button>
         </div>
+        <div class="search-pro" id="searchPro" hidden>
+          <div class="row-inline" style="flex-wrap:wrap;gap:8px;margin-top:10px">
+            <input id="srFilter" placeholder="فلترة النتائج...">
+            <button class="btn-ghost small" id="srSummary">✨ تلخيص بالذكاء</button>
+            <button class="btn-ghost small" id="srTranslate">🌐 ترجمة</button>
+            <button class="btn-ghost small" id="srExportMd">⬇ Markdown</button>
+            <button class="btn-ghost small" id="srExportJson">⬇ JSON</button>
+            <button class="btn-ghost small" id="srCopyAll">نسخ الكل</button>
+            <button class="btn-ghost small" id="srOpenAll">فتح الكل</button>
+          </div>
+          <div class="sr-meta muted small" id="srMeta"></div>
+          <div class="sr-summary" id="srSummaryBox" hidden></div>
+          <div class="sr-related" id="srRelated"></div>
+          <div class="sr-history" id="srHistory"></div>
+        </div>
         <div class="search-meta"><a id="chromeLink" class="chrome-link" href="https://www.google.com" target="_blank" rel="noopener">فتح في Google Chrome ↗</a><span class="muted small" id="searchHint">بحث ويب متعدد المصادر</span></div>
         <div class="row-inline" style="margin-top:10px"><input id="urlInput" dir="ltr" placeholder="https://example.com/article"><button class="btn-ghost" id="readUrlBtn">اقرأ الرابط</button></div>
         <div class="panel" id="urlContent" hidden><div class="panel-head"><h3 id="urlTitle"></h3><a id="urlLink" class="muted small" target="_blank" rel="noopener">فتح الأصل</a></div><div id="urlText" class="tool-output"></div></div>
@@ -501,7 +516,7 @@
         </div>
         <div class="opt-row">
           <span class="opt-txt"><b>🎙️ مكالمة صوتية</b><small>تحدث وسيُحوَّل كلامك إلى نص ويُرسل للمدرّس</small></span>
-          <button class="btn-ghost small" id="proCallBtn" title="بدء المكالمة">ابدأ</button>
+          <button class="btn-ghost small" id="proCallBtn" title="بدء المكالمة">ابدأ</button><span class="muted small" id="proCallStatus"></span>
         </div>
         <div class="opt-row">
           <span class="opt-txt"><b>أدوات سريعة</b><small>حاسبة · بحث · ترجمة · صورة</small></span>

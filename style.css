@@ -1566,3 +1566,22 @@ body{overscroll-behavior:none}
 
 /* hide NEXA quick chips bar under the composer (user request) */
 #n30Chips{display:none!important}
+
+/* NEXA search pro */
+.sr-card{padding:12px 14px}
+.sr-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.sr-top a{font-weight:700;font-size:15px}
+.sr-dom{font-size:11px;padding:2px 8px;border-radius:99px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.1);direction:ltr}
+.sr-url{word-break:break-all;margin:4px 0;opacity:.7}
+.sr-ext{font-size:13.5px;line-height:1.8;margin:4px 0}
+.sr-card mark{background:#ffe58a;color:#111;border-radius:3px;padding:0 2px}
+.sr-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.sr-actions button{font-size:11.5px;padding:4px 10px;border-radius:8px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.04);color:inherit;cursor:pointer}
+.sr-actions button:hover{background:rgba(255,255,255,.1)}
+.sr-reader{margin-top:8px;padding:10px;border-radius:10px;background:rgba(0,0,0,.25);max-height:220px;overflow:auto;white-space:pre-wrap;font-size:13px;line-height:1.8}
+.sr-summary{margin-top:10px;padding:12px;border-radius:12px;background:rgba(47,109,246,.12);border:1px solid rgba(47,109,246,.3);white-space:pre-wrap;font-size:13.5px;line-height:1.9}
+.sr-related,.sr-history{margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.sr-related button,.sr-history button{font-size:11.5px;padding:3px 9px;border-radius:99px;border:1px solid rgba(255,255,255,.12);background:transparent;color:inherit;cursor:pointer}
+.sr-meta{margin-top:6px}
+#proCallBtn.on{background:#2f6df6;color:#fff}
+#proCallStatus{display:inline-block;max-width:200px;vertical-align:middle;margin-inline-start:6px}
