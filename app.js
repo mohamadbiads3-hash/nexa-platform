@@ -9137,9 +9137,8 @@ async function summarizeChatNow(){
   let active=false, rec=null, state='idle';
   const setSt=t=>{sts.forEach(st=>{st.textContent=t||'';if(st.id==='callStatus')st.hidden=!t})};
   const setBtn=()=>{btns.forEach(b=>{
-    if(b.id==='callBtn') b.textContent=active?'⏹ إيقاف المكالمة':'🎙️ مكالمة صوتية';
-    else b.textContent=active?'إيقاف':'ابدأ';
-    b.classList.toggle('on',active);
+    if(b.id==='callBtn'){ b.classList.toggle('on',active); b.title=active?'إيقاف المكالمة':'مكالمة صوتية'; }
+    else { b.textContent=active?'إيقاف':'ابدأ'; b.classList.toggle('on',active); }
   })};
   function say(text,done){
     if(!('speechSynthesis' in window)){done&&done();return}
