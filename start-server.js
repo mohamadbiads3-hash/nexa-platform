@@ -486,6 +486,120 @@ async function api(req, res, u){
     const key = 'chatjob:' + user + ':' + jobId;
     try { const raw = await DB.get(key); if (!raw) return json(res, 404, { error: 'not found' }); return json(res, 200, JSON.parse(raw)); } catch (e) { return json(res, 500, { error: 'read failed' }); }
   }
+  // ---- Omnisearch: aggregate 10+ engines ----
+  if (p === '/api/omnisearch' && req.method === 'GET') {
+    const q = String(u.searchParams.get('q') || '').trim().slice(0, 200);
+    if (!q) return json(res, 400, { error: 'q required' });
+    const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36';
+    const out = [];
+    const seen = new Set();
+    const strip = s => String(s || '').replace(/<[^>]*>/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
+    const push = (engine, title, url, extract) => {
+      title = strip(title); url = String(url || '').trim();
+      if (!title || !url || !/^https?:\/\//i.test(url) || seen.has(url)) return;
+      seen.add(url);
+      out.push({ engine, title: title.slice(0, 200), url, extract: strip(extract).slice(0, 600) });
+    };
+    const getText = async (url) => {
+      try {
+        const ctl = new AbortController();
+        const to = setTimeout(() => ctl.abort(), 10000);
+        const r = await fetch(url, { headers: { 'User-Agent': UA, 'Accept-Language': 'ar,en;q=0.8' }, signal: ctl.signal });
+        clearTimeout(to);
+        if (!r.ok) return '';
+        return await r.text();
+      } catch (e) { return ''; }
+    };
+    const jobs = [];
+    jobs.push((async () => {
+      const t = await getText('https://html.duckduckgo.com/html/?q=' + encodeURIComponent(q));
+      let re = /<a[^>]+class="result__a"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g;
+      let m, i = 0;
+      while ((m = re.exec(t)) && i < 2) {
+        let href = m[1];
+        const ud = href.match(/uddg=([^&]+)/);
+        if (ud) { try { href = decodeURIComponent(ud[1]); } catch (e) {} }
+        push('DuckDuckGo', m[2], href, '');
+        i++;
+      }
+      if (!i) {
+        const t2 = await getText('https://lite.duckduckgo.com/lite/?q=' + encodeURIComponent(q));
+        re = /<a[^>]+class="result-link"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g;
+        while ((m = re.exec(t2)) && i < 2) {
+          let href = m[1];
+          const ud = href.match(/uddg=([^&]+)/);
+          if (ud) { try { href = decodeURIComponent(ud[1]); } catch (e) {} }
+          push('DuckDuckGo', m[2], href, '');
+          i++;
+        }
+      }
+    })());
+    jobs.push((async () => {
+      const t = await getText('https://www.bing.com/search?q=' + encodeURIComponent(q) + '&setlang=ar');
+      t.split('class="b_algo"').slice(1, 3).forEach(seg => {
+        const a = seg.match(/<h2[^>]*>[\s\S]*?<a[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/);
+        if (a) { const sn = seg.match(/<p[^>]*>([\s\S]*?)<\/p>/); push('Bing', a[2], a[1], sn ? sn[1] : ''); }
+      });
+    })());
+    jobs.push((async () => {
+      let t = await getText('https://news.google.com/rss/search?q=' + encodeURIComponent(q) + '&hl=ar&gl=SA&ceid=SA:ar');
+      if (!/<item>/.test(t)) t = await getText('https://news.google.com/rss/search?q=' + encodeURIComponent(q) + '&hl=ar');
+      const re = /<item>([\s\S]*?)<\/item>/g;
+      let m, i = 0;
+      while ((m = re.exec(t)) && i < 2) {
+        const it = m[1];
+        const ti = (it.match(/<title>([\s\S]*?)<\/title>/) || [])[1];
+        const li = (it.match(/<link>([\s\S]*?)<\/link>/) || [])[1];
+        const de = (it.match(/<pubDate>([\s\S]*?)<\/pubDate>/) || [])[1];
+        push('Google News', ti, li, de || '');
+        i++;
+      }
+    })());
+    jobs.push((async () => {
+      for (const wl of ['ar', 'en']) {
+        const t = await getText('https://' + wl + '.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=' + encodeURIComponent(q) + '&gsrlimit=2&prop=extracts&exintro=1&explaintext=1&format=json');
+        try { const j = JSON.parse(t); Object.values((j.query && j.query.pages) || {}).forEach(pg => push('Wikipedia', pg.title, 'https://' + wl + '.wikipedia.org/wiki/' + encodeURIComponent(pg.title), pg.extract || '')); } catch (e) {
+          const t2 = await getText('https://' + wl + '.wikipedia.org/w/rest.php/v1/search/page?q=' + encodeURIComponent(q) + '&limit=2');
+          try { (JSON.parse(t2).pages || []).forEach(pg => push('Wikipedia', pg.title, 'https://' + wl + '.wikipedia.org/wiki/' + encodeURIComponent(pg.key || pg.title), pg.excerpt || '')); } catch (e2) {}
+        }
+      }
+    })());
+    jobs.push((async () => {
+      const t = await getText('https://api.stackexchange.com/2.3/search/advanced?order=desc&sort=relevance&q=' + encodeURIComponent(q) + '&site=stackoverflow&pagesize=2');
+      try { (JSON.parse(t).items || []).forEach(x => push('Stack Overflow', x.title, x.link, (x.tags || []).join(', '))); } catch (e) {}
+    })());
+    jobs.push((async () => {
+      const t = await getText('https://export.arxiv.org/api/query?search_query=all:' + encodeURIComponent(q) + '&max_results=2');
+      const re = /<entry>([\s\S]*?)<\/entry>/g;
+      let m, i = 0;
+      while ((m = re.exec(t)) && i < 2) {
+        const e = m[1];
+        const ti = (e.match(/<title>([\s\S]*?)<\/title>/) || [])[1];
+        const li = (e.match(/<id>([\s\S]*?)<\/id>/) || [])[1];
+        const su = (e.match(/<summary>([\s\S]*?)<\/summary>/) || [])[1];
+        push('arXiv', ti, li, su);
+        i++;
+      }
+    })());
+    jobs.push((async () => {
+      const t = await getText('https://hn.algolia.com/api/v1/search?query=' + encodeURIComponent(q) + '&hitsPerPage=2');
+      try { (JSON.parse(t).hits || []).forEach(x => push('Hacker News', x.title, x.url || ('https://news.ycombinator.com/item?id=' + x.objectID), x.story_text || '')); } catch (e) {}
+    })());
+    jobs.push((async () => {
+      const t = await getText('https://api.github.com/search/repositories?q=' + encodeURIComponent(q) + '&per_page=2');
+      try { (JSON.parse(t).items || []).forEach(x => push('GitHub', x.full_name, x.html_url, (x.description || '') + ' ★' + (x.stargazers_count || 0))); } catch (e) {}
+    })());
+    jobs.push((async () => {
+      const t = await getText('https://openlibrary.org/search.json?q=' + encodeURIComponent(q) + '&limit=2');
+      try { (JSON.parse(t).docs || []).slice(0, 2).forEach(x => push('Open Library', (x.title || '') + (x.author_name ? ' - ' + x.author_name[0] : ''), 'https://openlibrary.org' + (x.key || ''), '')); } catch (e) {}
+    })());
+    jobs.push((async () => {
+      const t = await getText('https://www.wikidata.org/w/api.php?action=wbsearchentities&search=' + encodeURIComponent(q) + '&language=ar&limit=2&format=json');
+      try { (JSON.parse(t).search || []).forEach(x => push('Wikidata', x.label || (x.match && x.match.text), x.concepturi || ('https://www.wikidata.org/wiki/' + x.id), x.description || '')); } catch (e) {}
+    })());
+    await Promise.allSettled(jobs);
+    return json(res, 200, { q, count: out.length, results: out });
+  }
   // ---- Real weather (wttr.in, no key needed) ----
   if (p === '/api/weather' && req.method === 'GET') {
     const city = String(u.searchParams.get('q') || '').trim().slice(0, 60);

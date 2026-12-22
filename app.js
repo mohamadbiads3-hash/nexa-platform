@@ -9108,7 +9108,7 @@ async function summarizeChatNow(){
   const escRe=w=>w.replace(/[.*+?^$()|[\]\\]/g,'\\$&');
   const hl=(txt,words)=>{let t=esc(txt);(words||[]).forEach(w=>{if(!w||w.length<2)return;try{t=t.replace(new RegExp('('+escRe(w)+')','gi'),'<mark>$1</mark>')}catch(e){}});return t};
   const origSearch=doSearch;
-  let lastResults=[],lastQ='',lastMs=0,weatherCard=''; /* NEXA_SEARCH_WEATHER */
+  let lastResults=[],lastQ='',lastMs=0,weatherCard='',lastEngines=0; /* NEXA_SEARCH_WEATHER */
 
   function render(){
     const words=norm(lastQ).split(/\s+/).filter(w=>w.length>1);
@@ -9116,7 +9116,7 @@ async function summarizeChatNow(){
     const list=lastResults.filter(r=>!filter||norm(r.title+' '+r.extract+' '+r.url).includes(filter));
     box.innerHTML=weatherCard+(list.length?list.map(r=>'<div class="panel sr-card" data-url="'+esc(r.url)+'"><div class="sr-top"><span class="sr-dom">'+esc(r.domain||dom(r.url))+'</span><a href="'+esc(r.url)+'" target="_blank" rel="noopener">'+hl(r.title,words)+'</a>'+(/^https:/.test(r.url)?'<span title="HTTPS آمن">🔒</span>':'<span title="HTTP غير آمن">⚠️</span>')+'</div><p class="muted small sr-url" dir="ltr">'+esc(r.url)+'</p><p class="sr-ext">'+hl((r.extract||'').slice(0,320),words)+'</p><div class="sr-actions"><button data-sract="open">فتح</button><button data-sract="read">قارئ</button><button data-sract="cite">استشهاد</button><button data-sract="copy">نسخ</button><button data-sract="sum">لخّص</button></div><div class="sr-reader" hidden></div></div>').join(''):'<p class="muted">لا نتائج مطابقة للفلتر.</p>');
     const sources=new Set(lastResults.map(r=>r.domain||dom(r.url)));
-    const meta=$('#srMeta'); if(meta) meta.textContent=list.length+' نتيجة · '+sources.size+' مصدر · '+lastMs+'ms · «'+lastQ+'»';
+    const meta=$('#srMeta'); if(meta) meta.textContent=list.length+' نتيجة · '+sources.size+' مصدر'+(lastEngines?' · '+lastEngines+' محرك':'')+' · '+lastMs+'ms · «'+lastQ+'»';
   }
   async function run(){
     const q=($('#searchQ').value||'').trim(); if(!q) return;
@@ -9128,15 +9128,15 @@ async function summarizeChatNow(){
     const sb=$('#srSummaryBox'); if(sb){sb.hidden=true;sb.textContent=''}
     let results=[];
     const addAll=(arr,src,limit)=>{(arr||[]).slice(0,limit||2).forEach(r=>{if(r&&r.title&&r.url)results.push({title:String(r.title),url:String(r.url),extract:String(r.extract||r.snippet||''),src})})};
-    await Promise.allSettled([
-      (async()=>{ try{ const j=await apiFetch('/api/websearch?q='+encodeURIComponent(q)); addAll(j.results,'web',2); }catch(e){} })(),
-      (async()=>{ try{
-          const j=await apiFetch('/api/search?q='+encodeURIComponent(q));
-          const by={}; (j.results||[]).forEach(r=>{ const k=(r&&r.source)||'google'; by[k]=by[k]||[]; if(by[k].length<2) by[k].push(r); });
-          Object.values(by).forEach(arr=>addAll(arr,'search',2));
-        }catch(e){} })(),
-      (async()=>{ try{ const j=await apiFetch('/api/news?q='+encodeURIComponent(q)); addAll((j.results||[]).map(n=>({title:n.title,url:n.link,extract:'خبر · '+(n.date||'')})),'news',2); }catch(e){} })()
-    ]);
+    lastEngines=0;
+    try{
+      const j=await apiFetch('/api/omnisearch?q='+encodeURIComponent(q));
+      const by={}; (j.results||[]).forEach(r=>{ const k=r.engine||'engine'; by[k]=by[k]||[]; if(by[k].length<2) by[k].push(r); });
+      lastEngines=Object.keys(by).length;
+      Object.values(by).forEach(arr=>addAll(arr,'omni',2));
+    }catch(e){}
+    try{ const j=await apiFetch('/api/search?q='+encodeURIComponent(q)); addAll(j.results,'search',2); }catch(e){}
+    try{ const j=await apiFetch('/api/websearch?q='+encodeURIComponent(q)); addAll(j.results,'web',2); }catch(e){}
     if(results.length<4){
       const cleaned=q.replace(/\b(ما|ماذا|من|كيف|لماذا|هل|اين|أين|متى|كم|هو|هي|عن|في|على)\b/g,' ').replace(/\s+/g,' ').trim();
       if(cleaned && cleaned!==q){ try{ const j=await apiFetch('/api/websearch?q='+encodeURIComponent(cleaned)); addAll(j.results,'web',2); }catch(e){} }
@@ -9166,7 +9166,7 @@ async function summarizeChatNow(){
       if(t.includes(phrase))sc+=8;
       if(x.includes(phrase))sc+=4;
       qw.forEach(w=>{if(t.includes(w))sc+=6;if(x.includes(w))sc+=2});
-      if(/wikipedia\.org/.test(u))sc+=4;
+      if(/wikipedia\.org/.test(u))sc+=0;
       if(/\.(gov|edu)(\.|\/)/.test(u))sc+=3;
       if(/^https:/.test(u))sc+=1;
       sc+=Math.min(4,Math.round((r.extract||'').length/120));
@@ -9237,7 +9237,15 @@ async function summarizeChatNow(){
     boxA.hidden=false; boxA.textContent='أكوّن إجابة مبنية على المصادر...';
     const ctx=lastResults.slice(0,5).map((r,i)=>(i+1)+') '+r.title+' — '+r.extract.slice(0,240)+' ('+r.url+')').join('\n');
     try{
-      const out=await rawGen('أجب عن طلب المستخدم بالعربية بدقة بالاعتماد فقط على المصادر التالية (طقس، أخبار، ويكيبيديا، أي موضوع). إذا لم تكفِ المصادر قل ذلك بصراحة. اذكر [رقم] بعد كل معلومة.\nالطلب: '+q+'\nالمصادر:\n'+ctx,600);
+      const isAr=t=>{ const ar=(String(t).match(/[\u0600-\u06FF]/g)||[]).length; const la=(String(t).match(/[A-Za-zÀ-ÿ]/g)||[]).length; return ar>=Math.max(6,la*0.8); };
+      let out=await rawGen('أجب عن طلب المستخدم بالعربية الفصحى فقط بدقة بالاعتماد فقط على المصادر التالية (طقس، أخبار، ويكيبيديا، أي موضوع). لا تكتب بأي لغة أخرى حتى لو كانت المصادر بلغة أخرى. انسخ الأسماء والأرقام والتواريخ حرفياً من المصادر ولا تخترع أي معلومة غير موجودة فيها. إذا لم تكفِ المصادر قل ذلك بصراحة. اذكر [رقم] بعد كل معلومة.\nالطلب: '+q+'\nالمصادر:\n'+ctx,600);
+      if(out && !isAr(out)){
+        const fixed=await rawGen('أعد كتابة النص التالي بالعربية الفصحى فقط، دون تغيير معناه ولا إضافة معلومات:\n'+String(out).slice(0,4000),600);
+        if(fixed) out=fixed;
+      }
+      if(out && /^(?:من هو|من هي|ما هو|ما هي|من هم)/.test(q) && lastResults[0] && lastResults[0].extract){
+        out += '\n\n— من المصدر ['+lastResults[0].domain+']: '+lastResults[0].extract.slice(0,300);
+      }
       boxA.textContent=out||'تعذر تكوين إجابة.';
     }catch(e){ boxA.textContent='تعذر تكوين إجابة.'; }
   }
