@@ -2005,3 +2005,16 @@ body{overscroll-behavior:none}
 .spin-dot{width:10px;height:10px;border-radius:50%;border:2px solid currentColor;border-top-color:transparent;animation:spinDot .8s linear infinite;display:inline-block}
 @keyframes spinDot{to{transform:rotate(360deg)}}
 @media(max-width:560px){.cac-frame{height:240px}.avo-title{max-width:30vw}}
+
+/* desktop app split pane */
+@media(min-width:901px){
+  .app-view-overlay{inset:0 auto 0 0;width:56%;border-inline-end:1px solid var(--border);box-shadow:24px 0 60px rgba(0,0,0,.25);animation:avoIn .2s ease}
+  .avo-bar{padding:8px 10px}
+  .avo-url{flex:1}
+  .avo-stage{background:#0f1116}
+  .avo-stage iframe{border-radius:0}
+  body.app-docked .sidebar{display:none!important}
+  body.app-docked .main{margin-inline-end:56vw}
+  body.app-docked .topbar{opacity:.35;pointer-events:none}
+}
+@keyframes avoIn{from{transform:translateX(24px);opacity:.6}to{transform:none;opacity:1}}

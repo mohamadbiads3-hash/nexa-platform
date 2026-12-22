@@ -9543,12 +9543,13 @@ async function summarizeChatNow(){
   function openAppView(html, name){
     const ov=document.getElementById('appViewOverlay'); if(!ov) return;
     ov.hidden=false; ov.dataset.html=html||'';
+    try{ if(window.innerWidth>900) document.body.classList.add('app-docked'); }catch(e){}
     const t=document.getElementById('avoTitle'); if(t) t.textContent=name||'التطبيق';
     const fr=document.getElementById('avoFrame'); if(fr) fr.srcdoc=html||'';
   }
   (function bindView(){
     const ov=document.getElementById('appViewOverlay'); if(!ov||ov.dataset.bound) return; ov.dataset.bound='1';
-    document.getElementById('avoBack').onclick=()=>{ ov.hidden=true; };
+    document.getElementById('avoBack').onclick=()=>{ ov.hidden=true; try{document.body.classList.remove('app-docked')}catch(e){} };
     document.getElementById('avoRefresh').onclick=()=>{ const fr=document.getElementById('avoFrame'); if(fr) fr.srcdoc=ov.dataset.html||''; };
     document.getElementById('avoNewTab').onclick=()=>{ const w=window.open('about:blank','_blank'); if(w){ w.document.open(); w.document.write(ov.dataset.html||''); w.document.close(); } };
     document.getElementById('avoDevice').onclick=()=>{ const st=document.getElementById('avoStage'); if(!st) return; const order=['','device-tablet','device-mobile']; const cur=order.findIndex(x=>x&&st.classList.contains(x)); const next=order[(cur+2)%3]||''; st.classList.remove('device-tablet','device-mobile'); if(next) st.classList.add(next); };
@@ -9684,6 +9685,7 @@ async function summarizeChatNow(){
     chat.messages.push(msg);
     try{save()}catch(e){}
     appCard(body, html, text, msg.ts);
+    try{ if(window.innerWidth>900) openAppView(html, appName(text)); }catch(e){}
     try{scrollDown()}catch(e){}
     try{logAct('studio','تطبيق داخل المحادثة: '+text.slice(0,50))}catch(e){}
   }
