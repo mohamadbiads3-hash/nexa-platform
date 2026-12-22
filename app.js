@@ -9794,13 +9794,18 @@ async function summarizeChatNow(){
   },1200);
 })();
 
-/* NEXA_WEB_TOOL_V1 */
+/* NEXA_WEB_TOOL_V2 */
 (function(){
   const wantsWeb=t=>{
     const s=String(t||'').trim();
+    if(!s) return false;
     if(/^\//.test(s)) return false;
     if(/^(?:ابن|ابني|أنشئ|انشئ|اصنع|صمم|اعمل|طور)/.test(s)) return false;
-    return /(ابحث|بحث|ويب|الإنترنت|انترنت|أخبار|اخبار|آخر|اخر|طقس|درجة الحرارة|سعر|اليوم|الآن|الان|حالي|جديد|2026|رابط|من هو|من هي|ما هو|ما هي|متى|أين|اين)/.test(s);
+    if(/[\x60]{3}/.test(s) || s.length>420) return false;
+    if(/(ابحث|بحث|ويب|الإنترنت|انترنت|أخبار|اخبار|طقس|درجة الحرارة|سعر|رابط)/.test(s)) return true;
+    if(/(آخر|اخر|اليوم|الآن|الان|حالي|جديد|2026)/.test(s)) return true;
+    const isQ=/[؟?]\s*$/.test(s) || /^(?:ما|ماذا|من|كيف|لماذا|هل|متى|أين|اين|كم|وش|ليش|ايش)\b/.test(s);
+    return isQ;
   };
   const origSys=sysPrompt;
   sysPrompt=function(){
@@ -9822,15 +9827,40 @@ async function summarizeChatNow(){
     }catch(e){}
     return ctx.slice(0,2500);
   }
+  function addSourcesToLast(ctx){
+    try{
+      const lines=String(ctx||'').split('\n').filter(l=>/^\[\d+\]/.test(l)).slice(0,5);
+      if(!lines.length) return;
+      const bodies=[...document.querySelectorAll('#thread .msg.ai .body')];
+      const last=bodies[bodies.length-1];
+      if(!last || last.querySelector('.web-sources')) return;
+      const box=document.createElement('div'); box.className='web-sources';
+      box.innerHTML='<b>مصادر البحث:</b> '+lines.map(l=>{
+        const m=l.match(/^\[(\d+)\]\s*(.*?)\s+-\s+(\S+)/);
+        if(!m) return esc(l.slice(0,60));
+        return '<a href="'+esc(m[3])+'" target="_blank" rel="noopener">['+m[1]+'] '+esc(m[2].slice(0,42))+'</a>';
+      }).join(' · ');
+      last.appendChild(box);
+    }catch(e){}
+  }
   const prevSend=send;
   send=async function(preset){
     const text=(preset!==undefined?preset:((document.getElementById('input')||{}).value||'')).trim();
-    if(!busy && text && wantsWeb(text)){
-      let ctx='';
-      try{ ctx=await gather(text); }catch(e){ ctx=''; }
-      window.__pendingWebCtx=ctx;
-      try{ return await prevSend.apply(this,arguments); } finally { window.__pendingWebCtx=''; }
+    if(busy || !text || !wantsWeb(text)) return prevSend.apply(this,arguments);
+    const body=appendAiBody();
+    const bubble=body.parentElement;
+    bubble.classList.add('web-steps');
+    body.innerHTML='<div class="web-step"><span class="spin-dot"></span> 🔎 أبحث في الويب عن «'+esc(text.slice(0,60))+'»...</div>';
+    let ctx='';
+    try{ ctx=await gather(text); }catch(e){ ctx=''; }
+    const srcCount=(ctx.match(/^\[/gm)||[]).length;
+    body.innerHTML='<div class="web-step done">✓ بحث الويب: '+srcCount+' مصادر</div>';
+    window.__pendingWebCtx=ctx;
+    try{ return await prevSend.apply(this,arguments); }
+    finally{
+      window.__pendingWebCtx='';
+      addSourcesToLast(ctx);
+      try{ bubble.remove(); }catch(e){}
     }
-    return prevSend.apply(this,arguments);
   };
 })();
