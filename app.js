@@ -9675,6 +9675,28 @@ async function summarizeChatNow(){
         }
       }
     }catch(e){}
+    /* NEXA_CHAT_APP_QUALITY_V1 */
+    try{
+      if(html){
+        for(let qr=0; qr<2; qr++){
+          const placeholder=/your css|your code|your javascript|add your|todo\s*:|lorem ipsum|placeholder here|اكتب الكود هنا/i;
+          const staticText=html.replace(/<script[\s\S]*?<\/script>/gi,'').replace(/<style[\s\S]*?<\/style>/gi,'').replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim();
+          const missing=(typeof missingFeatures==='function')?missingFeatures(html,text):[];
+          const probs=[];
+          if(placeholder.test(html)) probs.push('يوجد كود placeholder/تعليقات فارغة يجب استبدالها بتطبيق يعمل');
+          if(html.length<3800) probs.push('الكود قصير جداً - طوّر التطبيق بالكامل');
+          if(staticText.length<150) probs.push('الواجهة شبه فارغة - أضف المحتوى والوظائف');
+          missing.slice(0,4).forEach(m=>probs.push('ميزة ناقصة: '+m));
+          if(!probs.length) break;
+          body.innerHTML='<div class="bstemp"><span class="spin-dot"></span> أوسّع التطبيق وأكمل الوظائف الناقصة...</div>';
+          const __tpl=(typeof pickTpl==='function')?pickTpl(text):'landing';
+          const better=await aiGenerateApp('', __tpl, html, 'أكمل التطبيق ليصبح جاهزاً واحترافياً: '+probs.join(' | ')+'. حسّن التصميم أيضاً ولا تحذف أي ميزة.');
+          const nh=normalizeResult(better);
+          if(!nh) break;
+          html=nh;
+        }
+      }
+    }catch(e){}
     if(!html){
       body.innerHTML='<p class="muted">تعذر توليد التطبيق الآن. جرّب وصفاً أوضح أو أعد المحاولة.</p>';
       chat.messages.push({role:'ai',text:'تعذر توليد التطبيق الآن.',ts:Date.now()});
