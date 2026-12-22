@@ -9116,6 +9116,12 @@ async function summarizeChatNow(){
     const list=lastResults.filter(r=>!filter||norm(r.title+' '+r.extract+' '+r.url).includes(filter));
     box.innerHTML=weatherCard+(list.length?list.map(r=>'<div class="panel sr-card" data-url="'+esc(r.url)+'"><div class="sr-top"><span class="sr-dom">'+esc(r.domain||dom(r.url))+'</span><a href="'+esc(r.url)+'" target="_blank" rel="noopener">'+hl(r.title,words)+'</a>'+(/^https:/.test(r.url)?'<span title="HTTPS آمن">🔒</span>':'<span title="HTTP غير آمن">⚠️</span>')+'</div><p class="muted small sr-url" dir="ltr">'+esc(r.url)+'</p><p class="sr-ext">'+hl((r.extract||'').slice(0,320),words)+'</p><div class="sr-actions"><button data-sract="open">فتح</button><button data-sract="read">قارئ</button><button data-sract="cite">استشهاد</button><button data-sract="copy">نسخ</button><button data-sract="sum">لخّص</button></div><div class="sr-reader" hidden></div></div>').join(''):'<p class="muted">لا نتائج مطابقة للفلتر.</p>');
     const sources=new Set(lastResults.map(r=>r.domain||dom(r.url)));
+    const srcBox=$('#srSources');
+    if(srcBox){
+      const seenD=new Set();
+      srcBox.innerHTML=[...sources].slice(0,10).map(d=>{ if(seenD.has(d))return ''; seenD.add(d); const first=lastResults.find(r=>(r.domain||dom(r.url))===d); return '<button class="sr-src" data-src-url="'+esc(first?first.url:'')+'" title="'+esc(first?first.url:'')+'"><span class="sr-src-ic">'+esc(String(d||'?').slice(0,1).toUpperCase())+'</span>'+esc(d)+'</button>'; }).join('');
+      srcBox.querySelectorAll('[data-src-url]').forEach(b=>{ b.onclick=()=>{ if(b.dataset.srcUrl) window.open(b.dataset.srcUrl,'_blank'); }; });
+    }
     const meta=$('#srMeta'); if(meta) meta.textContent=list.length+' نتيجة · '+sources.size+' مصدر · '+lastMs+'ms · «'+lastQ+'»';
   }
   async function run(){
@@ -9211,6 +9217,14 @@ async function summarizeChatNow(){
   $('#srExportMd')&&($('#srExportMd').onclick=()=>{if(!lastResults.length)return;dl('search-'+Date.now()+'.md','# نتائج: '+lastQ+'\n\n'+lastResults.map((r,i)=>(i+1)+'. ['+r.title+']('+r.url+')\n   > '+(r.extract||'').slice(0,220)).join('\n\n'))});
   $('#srExportJson')&&($('#srExportJson').onclick=()=>{if(!lastResults.length)return;dl('search-'+Date.now()+'.json',JSON.stringify({q:lastQ,at:new Date().toISOString(),results:lastResults},null,2),'application/json')});
   $('#srCopyAll')&&($('#srCopyAll').onclick=()=>{if(!lastResults.length)return;navigator.clipboard.writeText(lastResults.map((r,i)=>(i+1)+'. '+r.title+' — '+r.url).join('\n'));toast('تم النسخ')});
+  $('#srAskNexa')&&($('#srAskNexa').onclick=()=>{
+    const q=lastQ||($('#searchQ').value||'').trim(); if(!q) return;
+    const ctx=lastResults.slice(0,6).map((r,i)=>(i+1)+') '+r.title+' :: '+r.extract.slice(0,180)+' ('+r.url+')').join('\n');
+    const msg='ابحث وأجب بدقة: '+q+'\n\nنتائج الويب المتاحة:\n'+ctx+'\n\nاعتمد على هذه النتائج واذكر المصادر.';
+    try{ showView('chat'); }catch(e){}
+    const inp=$('#input'); if(inp){ inp.value=msg; try{inp.dispatchEvent(new Event('input'))}catch(e){} }
+    setTimeout(()=>{ try{ send(); }catch(e){} }, 120);
+  });
   $('#srOpenAll')&&($('#srOpenAll').onclick=()=>{if(!lastResults.length)return;let n=0;lastResults.slice(0,5).forEach(r=>{if(window.open(r.url,'_blank'))n++});toast('فُتح '+n+' تبويب')});
 
   box.addEventListener('click',async e=>{
