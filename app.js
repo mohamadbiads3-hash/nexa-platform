@@ -9147,7 +9147,7 @@ async function summarizeChatNow(){
   renderHistory();
 })();
 
-/* NEXA_VOICE_CALL_V5 */
+/* NEXA_VOICE_CALL_V6 */
 (function(){
   const ov=$('#callOverlay');
   const btns=[$('#proCallBtn'),$('#callBtn')].filter(Boolean);
@@ -9205,12 +9205,12 @@ async function summarizeChatNow(){
     const vs=voices(); const ar=vs.filter(v=>/^ar/i.test(v.lang));
     const el=$('#callVoiceInfo');
     if(!el) return;
-    el.textContent='أصوات الجهاز: '+vs.length+' · عربية: '+ar.length+(ar.length?' ✓':' (ثبّت صوتاً عربياً)')+' · لغة الاستماع: '+inputLang();
+    el.textContent='الصوت: سحابي ☁ (احتياطي: الجهاز '+vs.length+' صوت · عربي '+ar.length+') · لغة الاستماع: '+inputLang();
   }
   function fillVoices(){
     const sel=$('#callVoiceSel'); if(!sel) return;
     const vs=voices();
-    sel.innerHTML=vs.length?vs.map(v=>'<option value="'+esc(v.name)+'">'+esc(v.name)+' ('+esc(v.lang)+')</option>').join(''):'<option value="">لا أصوات متاحة</option>';
+    sel.innerHTML=vs.length?vs.map(v=>'<option value="'+esc(v.name)+'">'+esc(v.name)+' ('+esc(v.lang)+')</option>').join(''):'<option value="">لا أصوات جهاز (السحابي يعمل)</option>';
     const best=pickVoice(inputLang()); if(best) sel.value=best.name;
     sel.onchange=()=>{ localStorage.setItem('nexa2_call_voice',sel.value); voiceInfo(); };
     voiceInfo();
@@ -9220,33 +9220,53 @@ async function summarizeChatNow(){
   const rateEl=$('#callRate');
   if(rateEl){ rateEl.value=localStorage.getItem('nexa2_call_rate')||1; rateEl.oninput=()=>localStorage.setItem('nexa2_call_rate',rateEl.value); }
 
-  function say(text, done){
+  /* cloud speech (server /api/tts) with device fallback */
+  async function cloudSpeak(text, lang2){
+    const tk=(typeof getToken==='function')?await getToken().catch(()=>null):null;
+    const r=await fetch('/api/tts?lang='+encodeURIComponent(lang2||'ar')+'&text='+encodeURIComponent(text.slice(0,280)),{headers:tk?{'x-aios-token':tk}:{}});
+    if(!r.ok) throw new Error('tts '+r.status);
+    const blob=await r.blob();
+    if(!blob.size) throw new Error('tts empty');
+    const url=URL.createObjectURL(blob);
+    try{
+      await new Promise((res2,rej)=>{
+        const au=new Audio(url);
+        au.onended=()=>res2();
+        au.onerror=()=>rej(new Error('audio'));
+        au.play().catch(rej);
+      });
+    } finally { URL.revokeObjectURL(url); }
+  }
+  function deviceSpeak(chunk, done){
     if(!('speechSynthesis' in window)){ done&&done(); return; }
+    const tlang=textLang(chunk)==='ar'?'ar-SA':'en-US';
+    const v=pickVoice(tlang);
+    const u=new SpeechSynthesisUtterance(chunk);
+    u.lang=(v&&v.lang)||tlang; if(v)u.voice=v; u.rate=+(localStorage.getItem('nexa2_call_rate')||1); u.pitch=1.02;
+    let finished=false;
+    const to=setTimeout(()=>{ if(finished)return; finished=true; try{speechSynthesis.cancel()}catch(e){} done&&done(); }, Math.max(5000, chunk.length*170));
+    u.onend=()=>{ if(finished)return; finished=true; clearTimeout(to); done&&done(); };
+    u.onerror=()=>{ if(finished)return; finished=true; clearTimeout(to); done&&done(); };
+    try{ speechSynthesis.resume(); }catch(e){}
+    speechSynthesis.speak(u);
+  }
+  function say(text, done){
     const clean=String(text||'').replace(/[#*_>\x60]/g,' ').replace(/\s+/g,' ').trim();
     if(!clean){ done&&done(); return; }
-    const tlang=textLang(clean)==='ar'?'ar-SA':'en-US';
-    const v=pickVoice(tlang);
-    const rate=+(localStorage.getItem('nexa2_call_rate')||1);
     const parts=clean.match(/[^.!?؟]+[.!?؟]?/g)||[clean];
     const chunks=[]; let cur='';
     parts.forEach(p=>{ if((cur+p).length>170){ if(cur.trim())chunks.push(cur.trim()); cur=p; } else cur+=p; });
     if(cur.trim())chunks.push(cur.trim());
-    try{ if(speechSynthesis.speaking||speechSynthesis.pending) speechSynthesis.cancel(); }catch(e){}
+    try{ if('speechSynthesis' in window && (speechSynthesis.speaking||speechSynthesis.pending)) speechSynthesis.cancel(); }catch(e){}
     let i=0;
-    const next=()=>{
+    const next=async()=>{
       if(i>=chunks.length){ done&&done(); return; }
       const chunk=chunks[i++];
-      const u=new SpeechSynthesisUtterance(chunk);
-      u.lang=(v&&v.lang)||tlang; if(v)u.voice=v; u.rate=rate; u.pitch=1.02;
-      let finished=false, started=false;
-      const to=setTimeout(()=>{ if(finished)return; finished=true; try{speechSynthesis.cancel()}catch(e){} if(!started) setState(state,'🔇 لم يبدأ الصوت — جرّب زر 🔊'); next(); }, Math.max(5000, chunk.length*170));
-      u.onstart=()=>{ started=true; };
-      u.onend=()=>{ if(finished)return; finished=true; clearTimeout(to); next(); };
-      u.onerror=()=>{ if(finished)return; finished=true; clearTimeout(to); next(); };
-      try{ speechSynthesis.resume(); }catch(e){}
-      speechSynthesis.speak(u);
+      const lg=textLang(chunk)==='ar'?'ar':'en';
+      try{ await cloudSpeak(chunk, lg); next(); }
+      catch(e){ deviceSpeak(chunk, next); }
     };
-    setTimeout(next, 80);
+    setTimeout(next, 60);
   }
 
   function addLine(who, txt, cls){
@@ -9321,10 +9341,8 @@ async function summarizeChatNow(){
   $('#callEndBig')&&($('#callEndBig').onclick=stopCall);
   $('#callCloseBig')&&($('#callCloseBig').onclick=()=>{ stopCall(); if(/[?&]call=1/.test(location.search)){ try{ window.close(); }catch(e){} } if(ov) ov.hidden=true; });
   $('#callTestVoice')&&($('#callTestVoice').onclick=()=>{
-    const vs=voices();
-    if(!vs.length){ setState('idle','🔇 لا توجد أصوات متاحة في هذا المتصفح'); return; }
-    setState('speak','🔊 اختبار الصوت ('+vs.length+' صوت)...');
-    say('مرحباً، أنا NEXA، هذا اختبار للصوت. هل تسمعني بوضوح؟', ()=>setState('idle','انتهى اختبار الصوت'));
+    setState('speak','🔊 اختبار الصوت السحابي...');
+    say('مرحباً، أنا NEXA، هذا اختبار للصوت السحابي. هل تسمعني بوضوح؟', ()=>setState('idle','انتهى اختبار الصوت'));
   });
   try{
     if(new URLSearchParams(location.search).get('call')==='1'){

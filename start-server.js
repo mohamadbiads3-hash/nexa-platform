@@ -486,6 +486,25 @@ async function api(req, res, u){
     const key = 'chatjob:' + user + ':' + jobId;
     try { const raw = await DB.get(key); if (!raw) return json(res, 404, { error: 'not found' }); return json(res, 200, JSON.parse(raw)); } catch (e) { return json(res, 500, { error: 'read failed' }); }
   }
+  // ---- Cloud text-to-speech (free Google endpoint, no key needed) ----
+  if (p === '/api/tts' && req.method === 'GET') {
+    const text = String(u.searchParams.get('text') || '').slice(0, 300);
+    if (!text.trim()) return json(res, 400, { error: 'text required' });
+    const lang = (String(u.searchParams.get('lang') || 'ar').replace(/[^a-zA-Z-]/g, '').slice(0, 6)) || 'ar';
+    try {
+      const up = await fetch('https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=' + encodeURIComponent(lang) + '&q=' + encodeURIComponent(text), {
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36',
+          'Referer': 'https://translate.google.com/'
+        }
+      });
+      if (!up.ok) return json(res, 502, { error: 'tts upstream ' + up.status });
+      const buf = Buffer.from(await up.arrayBuffer());
+      if (!buf.length) return json(res, 502, { error: 'tts empty' });
+      res.writeHead(200, { 'Content-Type': 'audio/mpeg', 'Content-Length': buf.length, 'Cache-Control': 'no-store' });
+      return res.end(buf);
+    } catch (e) { return json(res, 502, { error: 'tts failed' }); }
+  }
   if (p === '/api/nvidia' && req.method === 'POST') {
     const key = String(req.headers['x-nv-key'] || '').trim() || loadNvKey();
     if (!key) return json(res, 400, { error: 'NVIDIA key required' });
