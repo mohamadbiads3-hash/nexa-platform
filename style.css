@@ -1563,3 +1563,6 @@ body{overscroll-behavior:none}
 @media (min-width: 701px){
   #tplBtn{display:grid} /* keep on desktop */
 }
+
+/* hide NEXA quick chips bar under the composer (user request) */
+#n30Chips{display:none!important}
