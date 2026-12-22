@@ -9882,6 +9882,16 @@ async function summarizeChatNow(){
         }
       }
     }catch(e){}
+    try{
+      const tplKey=(typeof pickTpl==='function')?pickTpl(text):'landing';
+      const tplFn=(typeof STUDIO_TPL!=='undefined'&&STUDIO_TPL[tplKey])?STUDIO_TPL[tplKey]:null;
+      const weak=!html || html.length<3800 || !/<script/i.test(html) || /your css|your code|add your|todo\s*:/i.test(html)
+        || (/حاسب|اله حاسبة|آلة حاسبة/.test(text) && !/[+\-*/=]/.test(html));
+      if(tplFn && weak){
+        html=tplFn({name:appName(text),color:'#2f6df6'});
+        try{ if(typeof bmsg==='function') bmsg('استخدمت قالباً مضموناً جاهزاً (يعمل) لأن التوليد الحر لم يكن بجودة كافية.', 'ai'); }catch(e){}
+      }
+    }catch(e){}
     if(!html){
       body.innerHTML='<p class="muted">تعذر توليد التطبيق الآن (قد يكون النموذج مشغولاً أو الاتصال انقطع).</p><div class="sr-alt"><button data-appretry="1">↻ إعادة المحاولة</button><button data-appex="ابنِ لي تطبيق آلة حاسبة">مثال: حاسبة</button><button data-appex="ابنِ لي تطبيق قائمة مهام">مثال: مهام</button><button data-appex="ابنِ لي تطبيق طقس حقيقي">مثال: طقس</button></div>';
       const rt=body.querySelector('[data-appretry]');
