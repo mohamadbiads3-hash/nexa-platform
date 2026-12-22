@@ -1314,7 +1314,7 @@ async function produceAssistant(chat,text,attachImgs,modelText){
     if(stopFlag){cleanup();toast('تم إيقاف التوليد');return}
     let full,th,srcName='',gotImg=false;
     const dims=(typeof IMG_DIMS!=='undefined'&&IMG_DIMS[imgRatio])||[768,768];
-    if(tp)tp.innerHTML='<div class="img-status">🎨 أرسم الصورة محلياً على كرت الشاشة...</div>';
+    if(tp)tp.innerHTML='<div class="img-status">🎨 أرسم الصورة...</div>';
     try{const g=await aiImageUrl(text,dims[0],dims[1]);full=g.full;th=g.thumb;srcName=g.source;gotImg=true}catch(e){}
     if(!gotImg){
       if(tp)tp.innerHTML='<div class="img-status">أبحث عن صورة مطابقة...</div>';
