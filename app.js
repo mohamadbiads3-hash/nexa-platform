@@ -9130,12 +9130,17 @@ async function summarizeChatNow(){
 
 /* NEXA_VOICE_CALL_V2 */
 (function(){
-  const btn=$('#proCallBtn'), st=$('#proCallStatus');
-  if(!btn)return;
+  const btns=[$('#proCallBtn'),$('#callBtn')].filter(Boolean);
+  const sts=[$('#proCallStatus'),$('#callStatus')].filter(Boolean);
+  if(!btns.length)return;
   const toast3=m=>{try{toast(m)}catch(e){}};
   let active=false, rec=null, state='idle';
-  const setSt=t=>{if(st)st.textContent=t||''};
-  const setBtn=()=>{btn.textContent=active?'إيقاف':'ابدأ';btn.classList.toggle('on',active)};
+  const setSt=t=>{sts.forEach(st=>{st.textContent=t||'';if(st.id==='callStatus')st.hidden=!t})};
+  const setBtn=()=>{btns.forEach(b=>{
+    if(b.id==='callBtn') b.textContent=active?'⏹ إيقاف المكالمة':'🎙️ مكالمة صوتية';
+    else b.textContent=active?'إيقاف':'ابدأ';
+    b.classList.toggle('on',active);
+  })};
   function say(text,done){
     if(!('speechSynthesis' in window)){done&&done();return}
     const u=new SpeechSynthesisUtterance(String(text||'').slice(0,700));
@@ -9192,7 +9197,7 @@ async function summarizeChatNow(){
     state='speak';setSt('🔊 أرد...');
     say(reply,()=>{ if(active) listen(); });
   }
-  btn.onclick=async()=>{
+  const startCall=async()=>{
     if(active){ stop(); return; }
     const Rec=window.SpeechRecognition||window.webkitSpeechRecognition;
     if(!Rec){ toast3('المتصفح لا يدعم تحويل الكلام إلى نص'); return; }
@@ -9200,4 +9205,5 @@ async function summarizeChatNow(){
     try{ const stm=await navigator.mediaDevices.getUserMedia({audio:true}); stm.getTracks().forEach(t=>t.stop()); listen(); }
     catch(e){ stop(); setSt('❌ لم يتم السماح بالميكروفون'); }
   };
+  btns.forEach(b=>{ b.onclick=startCall; });
 })();

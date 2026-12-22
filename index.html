@@ -490,7 +490,7 @@
       <button class="pill" data-mode="analyze" title="تلخيص نص أو تحليله"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 6h16M4 12h16M4 18h10"/></svg> تحليل</button>
       <button class="pill mission-pill" data-mode="mission" title="مهمة: وكيل حقيقي يتحكم بجهازك — ينفّذ أوامر، ينشئ تطبيقات وملفات، يشغّلها ويتحقق منها بدقة"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M13 2L4 14h6l-1 8 11-14h-6l1-6z"/></svg> مهمة</button>
     </div>
-    <span class="comp-spacer"></span>
+    <button class="call-pill" id="callBtn" title="مكالمة صوتية: تحدث وسأجيبك صوتياً">🎙️ مكالمة صوتية</button><span class="comp-spacer"></span>
     <div class="opts-wrap">
       <button class="cbtn opts-btn" id="optsBtn" title="خيارات الذكاء: التفكير العميق · البحث · التحكم بالموقع · الأسلوب · اللغة" aria-label="خيارات الذكاء" aria-expanded="false">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg>
@@ -534,6 +534,7 @@
     <button class="send-btn stop-btn" id="stopBtn" title="إيقاف التوليد" hidden><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg></button>
     <button class="send-btn" id="sendBtn" disabled title="إرسال" aria-label="إرسال"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
   </div>
+  <div class="call-live" id="callStatus" hidden></div>
   <input type="file" id="fileInput" accept=".txt,.md,.js,.py,.html,.css,.json,.csv,.docx,.pdf,image/*" hidden>
 </div>
 
