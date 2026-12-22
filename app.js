@@ -10338,3 +10338,38 @@ async function multiAgentBuild(text, body, nameHint){
     return origSend.apply(this,arguments);
   };
 })();
+
+/* NEXA_BROWSER_SECTION_V1 */
+(function(){
+  try{ if(typeof VIEW_IDS!=='undefined' && !VIEW_IDS.includes('browser')) VIEW_IDS.push('browser'); }catch(e){}
+  const nav=document.getElementById('browserNav');
+  if(nav) nav.onclick=()=>{ try{ showView('browser'); }catch(e){} try{ closeMobile(); }catch(e){} };
+  const frame=document.getElementById('bvFrame'), url=document.getElementById('bvUrl'), status=document.getElementById('bvStatus');
+  const hist=[]; let hi=-1;
+  const setSt=t=>{ if(status) status.textContent=t||''; };
+  function open(u){
+    if(!frame) return;
+    try{
+      const abs=new URL(String(u||'').trim()||'/', location.href).href;
+      if(hi<hist.length-1) hist.splice(hi+1);
+      hist.push(abs); hi=hist.length-1;
+      frame.src=abs; if(url) url.value=abs;
+      setSt('جارٍ الفتح: '+abs);
+    }catch(e){ setSt('رابط غير صالح'); }
+  }
+  document.getElementById('bvGo') && (document.getElementById('bvGo').onclick=()=>open(url&&url.value));
+  url && url.addEventListener('keydown',e=>{ if(e.key==='Enter') open(url.value); });
+  document.getElementById('bvBack') && (document.getElementById('bvBack').onclick=()=>{ if(hi>0){ hi--; frame.src=hist[hi]; if(url) url.value=hist[hi]; } });
+  document.getElementById('bvReload') && (document.getElementById('bvReload').onclick=()=>{ try{ frame.contentWindow.location.reload(); }catch(e){ frame.src=hist[hi]||'about:blank'; } });
+  frame && frame.addEventListener('load',()=>{ try{ setSt('تم التحميل: '+(frame.contentDocument&&frame.contentDocument.title||'')); }catch(e){ setSt('محتوى خارجي — تحكم محدود'); } });
+
+  const api=window.NexaBrowser;
+  if(api){
+    const active=()=>{ const ov=document.getElementById('nexaBrowser'); return (ov&&!ov.hidden)?document.getElementById('nbFrame'):(frame||document.getElementById('nbFrame')); };
+    api.open=u=>{ try{ showView('browser'); }catch(e){} open(u); };
+    api.read=()=>{ try{ const f=active(); const d=f&&f.contentDocument; return d&&d.body?String(d.body.innerText).slice(0,5000):''; }catch(e){ return ''; } };
+    api.click=sel=>{ try{ const f=active(); const el=f.contentDocument.querySelector(sel); if(el){ el.click(); return true; } }catch(e){} return false; };
+    api.type=(sel,txt)=>{ try{ const f=active(); const el=f.contentDocument.querySelector(sel); if(el){ el.focus(); el.value=txt; el.dispatchEvent(new Event('input',{bubbles:true})); return true; } }catch(e){} return false; };
+  }
+  open('/');
+})();
