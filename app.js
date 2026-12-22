@@ -635,6 +635,7 @@ async function preloadWebLLM(modelId,silent){
   }
 }
 async function webllmReply(text,hist,sys,quiet,onToken){
+  if(typeof isPhoneDevice==='function' && isPhoneDevice()) return null; // never download heavy models on phones
   const modelId=localStorage.getItem('nexa2_model')||'Qwen2.5-0.5B-Instruct-q4f16_1';
   try{
     const engine=await ensureWebLLM(modelId,r=>loadToast('تحميل النموذج الحقيقي على جهازك: '+Math.round((r.progress||0)*100)+'% — '+(r.text||'')));
@@ -675,6 +676,7 @@ async function ensureTransformers(onProgress){
   try{return await tfPromise}catch(e){tfPromise=null;throw e}
 }
 async function transformersReply(text,hist,sys){
+  if(typeof isPhoneDevice==='function' && isPhoneDevice()) return null; // no giant downloads on phones
   try{
     const pipe=await ensureTransformers(pct=>loadToast('تحميل نموذج المتصفح الحقيقي على جهازك: '+pct+'%'));
     const msgs=[{role:'system',content:sys},...hist,{role:'user',content:text}];
