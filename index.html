@@ -134,6 +134,7 @@
             <button class="btn-ghost small" id="srCopyAll">نسخ الكل</button>
             <button class="btn-ghost small" id="srOpenAll">فتح الكل</button>
           </div>
+          <div class="sr-answer" id="srAnswerBox" hidden></div>
           <div class="sr-meta muted small" id="srMeta"></div>
           <div class="sr-summary" id="srSummaryBox" hidden></div>
           <div class="sr-related" id="srRelated"></div>
@@ -189,6 +190,7 @@
                   <option value="sql">SQL</option>
                   <option value="ts">TypeScript</option>
                 </select>
+                <label>عدد ملفات المشروع (10 - 250)</label><input id="fileCount" type="number" min="10" max="250" value="10">
                 <label>استيراد كود كسياق (اختياري)</label>
                 <div class="row-inline"><button type="button" class="btn-ghost small" id="importCodeBtn">اختر ملف كود...</button><span class="muted small" id="importCodeName">لا ملف</span></div>
                 <input type="file" id="importCodeInput" accept=".html,.htm,.css,.js,.jsx,.ts,.tsx,.py,.json,.md,.sql,.txt,.php,.java,.kt,.dart,.xml,.yml,.yaml" hidden>

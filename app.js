@@ -3249,6 +3249,60 @@ const PROJECT_PRESETS={
   sql:['schema.sql','seed.sql','README.md'],
   ts:['index.html','src/app.ts','src/style.css','package.json']
 };
+/* NEXA_FILE_COUNT_V1 */
+function wantedFileCount(){
+  const el=document.getElementById('fileCount');
+  const n=el?+el.value:10;
+  return Math.max(10, Math.min(250, isFinite(n)&&n>0?Math.round(n):10));
+}
+function scaffoldContent(name, desc){
+  const base=String(name).split('/').pop();
+  const title=String(desc||'مشروع NEXA').slice(0,60);
+  if(/\.html?$/i.test(name)) return '<!DOCTYPE html>\n<html lang="ar" dir="rtl">\n<head>\n<meta charset="UTF-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>'+title+'</title>\n<link rel="stylesheet" href="/styles/base.css">\n</head>\n<body>\n<main class="container">\n  <h1>'+title+'</h1>\n  <p>صفحة '+(base.replace(/\.html?$/i,''))+' ضمن مشروع NEXA.</p>\n</main>\n<script src="/js/app.js"><\/script>\n</body>\n</html>';
+  if(/\.css$/i.test(name)) return ':root{--bg:#f7f8fc;--text:#111827;--muted:#6b7280;--brand:#2f6df6;--card:#fff;--line:#e5e7eb;--r:14px}\n*{box-sizing:border-box}\nbody{margin:0;font-family:system-ui,Tahoma,sans-serif;background:var(--bg);color:var(--text);line-height:1.7}\n.container{max-width:1000px;margin:auto;padding:16px}\n.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px}\nbutton{cursor:pointer;border-radius:10px;border:1px solid var(--line);padding:8px 14px;background:#fff}\nbutton:hover{background:#eef2ff}\n@media(max-width:700px){.container{padding:10px}}\n';
+  if(/\.m?js$/i.test(name)){
+    const mod = base.replace(/\.m?js$/i,'');
+    return '// '+base+' — وحدة ضمن مشروع NEXA\n(function(){\n  "use strict";\n  const KEY = "nexa:'+mod+'";\n  function load(def){ try{ const v=localStorage.getItem(KEY); return v?JSON.parse(v):def; }catch(e){ return def; } }\n  function save(v){ try{ localStorage.setItem(KEY, JSON.stringify(v)); }catch(e){} }\n  window.__nexaModules = window.__nexaModules || {};\n  window.__nexaModules["'+mod+'"] = { load, save };\n})();\n';
+  }
+  if(/\.json$/i.test(name)){
+    if(/manifest/i.test(name)) return JSON.stringify({name:title,short_name:title.slice(0,12),start_url:'.',display:'standalone',background_color:'#ffffff',theme_color:'#2f6df6',lang:'ar',dir:'rtl',icons:[]},null,2);
+    if(/package/i.test(name)) return JSON.stringify({name:'nexa-project',version:'1.0.0',private:true,scripts:{start:'node start-server.js'}},null,2);
+    return JSON.stringify({app:title,items:[]},null,2);
+  }
+  if(/\.md$/i.test(name)){
+    if(/LICEN/i.test(name)) return '# MIT License\n\nCopyright (c) '+new Date().getFullYear()+' NEXA\n\nيُسمح باستخدام هذا المشروع وتعديله مع الإبقاء على هذا الإشعار.';
+    if(/GUIDE/i.test(name)) return '# دليل المشروع\n\n## التشغيل\nافتح index.html أو شغّل خادماً محلياً.\n\n## الهيكل\n- index.html — الواجهة\n- styles/ — التنسيقات\n- js/ أو src/ — المنطق\n- data/ — البيانات\n';
+    return '# '+title+'\n\nمشروع تم إنشاؤه في NEXA Studio.\n\n## التشغيل\n1. افتح index.html في المتصفح، أو\n2. شغّل خادماً محلياً: "node start-server.js"\n\n## الملفات\nمولّدة تلقائياً بهيكل منظم وجاهز للتطوير.\n';
+  }
+  if(/\.svg$/i.test(name)) return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><circle cx="32" cy="32" r="30" fill="#2f6df6"/><text x="32" y="41" font-size="28" text-anchor="middle" fill="#fff" font-family="sans-serif">N</text></svg>';
+  if(/robots\.txt$/i.test(name)) return 'User-agent: *\nAllow: /\n';
+  if(/gitignore$/i.test(name)) return 'node_modules/\n.env\n*.log\n.DS_Store\ndist/\n';
+  if(/LICENSE$/i.test(name)) return 'MIT License\n\nCopyright (c) '+new Date().getFullYear()+' NEXA\n\nPermission is hereby granted, free of charge, to any person obtaining a copy of this software to use it without restriction.';
+  if(/sw\.js$/i.test(name)) return 'self.addEventListener(\"install\",e=>self.skipWaiting());\nself.addEventListener(\"activate\",e=>self.clients.claim());\n';
+  if(/seed|data/i.test(name)) return JSON.stringify({items:[{id:1,title:'عنصر تجريبي',done:false}]},null,2);
+  return '// '+base+'\\n// ملف ضمن مشروع NEXA.\\n';
+}
+function scaffoldNames(kind, count, existing){
+  const have=new Set((existing||[]).map(x=>String(x).toLowerCase()));
+  const out=[];
+  const add=n=>{ if(out.length>=count) return; if(have.has(n.toLowerCase())) return; if(out.some(x=>x.toLowerCase()===n.toLowerCase())) return; out.push(n); };
+  const common=['README.md','LICENSE','.gitignore','manifest.json','sw.js','robots.txt','assets/icon.svg','data/seed.json','docs/GUIDE.md','package.json'];
+  if(kind==='react'){
+    ['src/main.jsx','src/App.jsx','src/styles/global.css','src/components/Button.jsx','src/components/Card.jsx','src/components/Navbar.jsx','src/components/Footer.jsx','src/hooks/useLocalStorage.js','src/lib/api.js','src/pages/Home.jsx','src/pages/About.jsx'].forEach(add);
+  } else if(kind==='python'){
+    ['app.py','requirements.txt','templates/index.html','templates/base.html','static/style.css','static/app.js','models/__init__.py','models/schema.py','routes/api.py','config.py','README.md','tests/test_app.py'].forEach(add);
+  } else if(kind==='node'){
+    ['server.js','package.json','public/index.html','public/style.css','public/app.js','routes/api.js','lib/db.js','middleware/auth.js','config.js','README.md','tests/api.test.js','.gitignore'].forEach(add);
+  } else if(kind==='sql'){
+    ['schema.sql','seed.sql','views.sql','functions.sql','README.md'].forEach(add);
+  } else {
+    ['index.html','style.css','app.js','pages/about.html','pages/contact.html','styles/base.css','styles/components.css','js/router.js','js/store.js','js/ui.js','js/utils.js','assets/logo.svg','README.md','docs/GUIDE.md'].forEach(add);
+  }
+  common.forEach(add);
+  let i=1;
+  while(out.length<count && i<=400){ add('src/modules/module-'+String(i).padStart(2,'0')+'.js'); i++; }
+  return out.slice(0,count);
+}
 function projectFiles(desc){
   const forced=$('#projKind')?.value;
   if(forced&&forced!=='auto'&&PROJECT_PRESETS[forced])return {kind:forced,files:PROJECT_PRESETS[forced].slice()};
@@ -3262,6 +3316,17 @@ function projectFiles(desc){
   if(many)return {kind:'web-multi',files:['index.html','style.css','app.js','README.md']};
   return {kind:'web',files:['index.html','style.css','app.js']};
 }
+/* NEXA_FILE_COUNT_WRAP */
+const __origProjectFiles=projectFiles;
+projectFiles=function(desc){
+  const base=__origProjectFiles(desc);
+  const want=wantedFileCount();
+  if(want>base.files.length){
+    const extra=scaffoldNames(base.kind, want-base.files.length, base.files);
+    base.files=base.files.concat(extra);
+  }
+  return base;
+};
 function extractProjectFiles(out){
   if(!out)return [];
   const text=String(out);
@@ -3636,7 +3701,8 @@ async function aiGenerateApp(desc,tpl,priorHtml,instruction){
     const checklist=qualityChecklist(desc);
     prompt=base+'ابنِ مشروعاً حقيقياً كاملاً من الصفر'+(multi?' (ملفات متعددة منظمة)':' (ملف HTML واحد فقط: HTML+CSS+JS مضمّنة)')+'.\n'
       +'فكرة المستخدم (نفّذها حرفياً قدر الإمكان): '+desc+'\n'
-      +'الملفات المتوقعة: '+proj.files.join(' · ')+'\n'
+      +'الملفات المتوقعة (على الأقل '+proj.files.length+' ملفاً): '+proj.files.slice(0,30).join(' · ')+(proj.files.length>30?' · …إلخ':'')+'\n'
+      +'قيود إلزامية: أنشئ '+proj.files.length+' ملفاً على الأقل (الحد الأقصى 250)، كل ملف كامل وجاهز، ولا تدمجها في ملف واحد.\n'
       +(studioImport?('كود مرفق من المستخدم ('+studioImport.name+') يجب الاستفادة منه أو تعديله واستكماله:\n```'+fileLang(studioImport.name)+'\n'+studioImport.content.slice(0,14000)+'\n```\n'):'')
       +'نوع التطبيق: '+(TPL_LABELS[tpl]||tpl)+'\n'
       +'اللون الأساسي: '+accent+'\n'
@@ -3818,7 +3884,16 @@ async function doBuild(tpl,needs){
   if(thinkBox){ if(thinkBox.hidden)thinkBox.remove(); else { thinkBox.open=false; const sm=thinkBox.querySelector('summary'); if(sm)sm.textContent='🧠 تفكير النموذج (اكتمل)'; } }
   await pause(220);
 
-  const files=extractProjectFiles(aiCode||'');
+  let files=extractProjectFiles(aiCode||'');
+  try{
+    const want=wantedFileCount();
+    if(files.length&&files.length<want){
+      const kind=projectFiles(desc).kind;
+      const names=scaffoldNames(kind, want-files.length, files.map(f=>f.name));
+      names.forEach(n=>files.push({name:n,lang:fileLang(n),content:scaffoldContent(n,desc)}));
+      bstep('أكملت هيكل المشروع إلى '+files.length+' ملفاً',120);
+    }
+  }catch(e){}
   if(!files.length){
     termFinish(false);
     bmsg(window.__lastGenError==='nvidia-key'?'لم أجد مفتاح NVIDIA محفوظاً في الإعدادات. أضف المفتاح ثم اضغط إعادة التوليد — لن أستخدم أي نموذج آخر.':'لم يكتمل التوليد من NVIDIA 120B هذه المرة. لم أعرض أي قالب جاهز كما طلبت. اضغط إعادة التوليد وسأحاول من جديد.','ai');
@@ -4893,6 +4968,8 @@ $('#importCodeInput')?.addEventListener('change',async e=>{
   e.target.value='';
 });
 $('#projKind')?.addEventListener('change',()=>{try{localStorage.setItem('nexa2_projkind',$('#projKind').value)}catch(e){}});
+$('#fileCount')?.addEventListener('change',()=>{try{localStorage.setItem('nexa2_filecount',$('#fileCount').value)}catch(e){}});
+try{const fc=localStorage.getItem('nexa2_filecount');if(fc&&$('#fileCount'))$('#fileCount').value=fc}catch(e){}
 try{const pk=localStorage.getItem('nexa2_projkind');if(pk&&$('#projKind'))$('#projKind').value=pk}catch(e){}
 $('#pvFullscreen')?.addEventListener('click',()=>{document.querySelector('.build-preview')?.classList.toggle('pv-full')});
 $('#fileCopyBtn')?.addEventListener('click',()=>{const f=studioFiles[selFile];if(!f)return;navigator.clipboard.writeText(f.content);toast('نُسخ '+f.name)});
@@ -9093,6 +9170,7 @@ async function summarizeChatNow(){
     lastQ=q;lastMs=Math.round(performance.now()-t0);
     try{const hs=JSON.parse(localStorage.getItem('nexa2_search_history')||'[]');localStorage.setItem('nexa2_search_history',JSON.stringify([q].concat(hs.filter(x=>x!==q)).slice(0,10)))}catch(e){}
     render(); renderRelated(); renderHistory();
+    if(/^(?:\?|ما|ماذا|من |كيف|لماذا|هل |اين|أين|متى|كم|وش |ليش )/.test(q.trim())) setTimeout(()=>{ makeAnswer(q); }, 250);
     if(!lastResults.length){
       box.innerHTML='<p class="muted">لا نتائج من المصادر الآن.</p><button class="btn-ghost" id="srRetry">إعادة المحاولة</button>';
       const rb=$('#srRetry'); if(rb) rb.onclick=run;
@@ -9144,6 +9222,17 @@ async function summarizeChatNow(){
       }
     }
   });
+  /* NEXA_SEARCH_ANSWER */
+  async function makeAnswer(q){
+    const boxA=$('#srAnswerBox'); if(!boxA) return;
+    if(!lastResults.length) return;
+    boxA.hidden=false; boxA.textContent='أكوّن إجابة مبنية على المصادر...';
+    const ctx=lastResults.slice(0,5).map((r,i)=>(i+1)+') '+r.title+' — '+r.extract.slice(0,240)+' ('+r.url+')').join('\n');
+    try{
+      const out=await rawGen('أجب عن سؤال المستخدم بالعربية بدقة بالاعتماد فقط على المصادر التالية. إذا لم تكفِ المصادر قل ذلك بصراحة. اذكر [رقم] بعد كل معلومة.\nالسؤال: '+q+'\nالمصادر:\n'+ctx,600);
+      boxA.textContent=out||'تعذر تكوين إجابة.';
+    }catch(e){ boxA.textContent='تعذر تكوين إجابة.'; }
+  }
   function renderRelated(){
     const boxR=$('#srRelated'); if(!boxR)return;
     const stop=new Set(['في','من','على','عن','إلى','الى','مع','هذا','هذه','ذلك','التي','الذي','او','أو','و','the','of','and','for','with','what','how','2026']);
