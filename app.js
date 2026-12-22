@@ -9247,38 +9247,47 @@ async function summarizeChatNow(){
       }
     }
   });
-  /* NEXA_SEARCH_ANSWER */
+  /* NEXA_SEARCH_ANSWER_V2 */
+  function isCleanArabic(t){
+    const str=String(t||'');
+    if(/[\u0E00-\u0E7F\u0400-\u04FF\u4E00-\u9FFF\uAC00-\uD7AF]/.test(str)) return false;
+    const ar=(str.match(/[\u0600-\u06FF]/g)||[]).length;
+    const la=(str.match(/[A-Za-z\u00C0-\u00FF]/g)||[]).length;
+    return ar>=10 && ar>=la*1.1;
+  }
   async function makeAnswer(q){
     const boxA=$('#srAnswerBox'); if(!boxA) return;
     if(!lastResults.length) return;
     if(weatherCard){ boxA.hidden=true; boxA.textContent=''; return; }
-    boxA.hidden=false; boxA.textContent='أكوّن إجابة مبنية على المصادر...';
-    const ctx=lastResults.slice(0,8).map((r,i)=>(i+1)+') '+r.title+' — '+r.extract.slice(0,400)+' ('+r.url+')').join('\n');
+    boxA.hidden=false;
+    const top=lastResults.slice(0,8);
+    const isNews=/أخبار|اخبار|news|عاجل/i.test(q);
+    const stopW=new Set(['ما','هو','هي','من','في','عن','على','الى','إلى','كيف','لماذا','هل','ماذا','الذي','التي','وش','ايش','هذا','هذه']);
+    const qws=norm(q).split(/\s+/).filter(w=>w.length>1&&!stopW.has(w));
+    const shares=t=>{ const x=norm(t); return !qws.length || qws.some(w=>x.includes(w)); };
+    const wiki=top.find(r=>/wikipedia\.org/.test(r.url)&&r.extract&&r.extract.length>80&&(shares(r.title)||shares(r.extract)));
+    let base='';
+    if(isNews){
+      base=top.slice(0,3).map((r,i)=>(i+1)+'. '+r.title+(r.domain?' — '+r.domain:'')).join('\n');
+    } else if(wiki){
+      base=wiki.extract.replace(/\s+/g,' ').slice(0,700);
+    } else {
+      const def=/^(?:ما هو|ما هي|من هو|من هي)/.test(q);
+      const pool=top.filter(r=>r.extract&&shares(r.title+' '+r.extract));
+      const best=(def?pool.find(r=>!/arxiv\.org/.test(r.url)&&/[\u0600-\u06FF]/.test(r.extract)):null)||pool[0];
+      if(best) base=String(best.extract||'').replace(/\s+/g,' ').slice(0,600);
+    }
+    boxA.textContent=base||'أكوّن إجابة...';
+    if(isNews) return;
+    const ctx=top.map((r,i)=>(i+1)+') '+r.title+' — '+r.extract.slice(0,350)+' ('+r.url+')').join('\n');
     try{
-      const isAr=t=>{ const ar=(String(t).match(/[\u0600-\u06FF]/g)||[]).length; const la=(String(t).match(/[A-Za-zÀ-ÿ]/g)||[]).length; return ar>=Math.max(6,la*0.8); };
-      let out=await rawGen('أجب عن طلب المستخدم بالعربية الفصحى فقط بدقة بالاعتماد فقط على المصادر التالية (طقس، أخبار، ويكيبيديا، أي موضوع). لا تكتب بأي لغة أخرى حتى لو كانت المصادر بلغة أخرى. انسخ الأسماء والأرقام والتواريخ حرفياً من المصادر ولا تخترع أي معلومة غير موجودة فيها. إذا لم تكفِ المصادر قل ذلك بصراحة. اذكر [رقم] بعد كل معلومة.\nالطلب: '+q+'\nالمصادر:\n'+ctx,600);
-      if(out && !isAr(out)){
-        const fixed=await rawGen('أعد كتابة النص التالي بالعربية الفصحى فقط، دون تغيير معناه ولا إضافة معلومات:\n'+String(out).slice(0,4000),600);
-        if(fixed) out=fixed;
+      const out=await rawGen('اقرأ المصادر التالية ثم أضف خلاصة عربية قصيرة جداً (جملتان كحد أقصى) لا تكرر النص الموجود. لا تقل "من المصدر". لا تستخدم أي لغة أجنبية. لا تخترع أرقاماً أو أسماء غير موجودة.\nالسؤال: '+q+'\nالمصادر:\n'+ctx,420);
+      if(out && isCleanArabic(out) && String(out).trim().length>20){
+        boxA.textContent=base?(base+'\n\n🧠 خلاصة: '+String(out).trim().slice(0,400)):String(out).trim().slice(0,500);
       }
-      if(out && /^(?:من هو|من هي|ما هو|ما هي|من هم)/.test(q) && lastResults[0] && lastResults[0].extract){
-        out += '\n\n— من المصدر ['+lastResults[0].domain+']: '+lastResults[0].extract.slice(0,300);
-      }
-      if(out){
-        try{
-          const review=await rawGen('راجع الإجابة التالية مقابل المصادر. صحّح أي معلومة غير مدعومة، واحذف أي اسم أو رقم غير موجود حرفياً في المصادر، ولا تضف معلومات جديدة. أعد الإجابة المصححة بالعربية فقط:\nالإجابة:\n'+String(out).slice(0,4000)+'\nالمصادر:\n'+ctx,600);
-          if(review && String(review).trim().length>40) out=review;
-        }catch(e){}
-      }
-      if(out){
-        const lines=String(out).split(/\n/);
-        while(lines.length && !/[\u0600-\u06FF]/.test(lines[0]) && lines[0].trim().length<200) lines.shift();
-        out=lines.join('\n').trim()||String(out);
-        out=String(out).replace(/^(?:الإجابة المصححة[^:\n]*|الإجابة المراجعة[^:\n]*|Here[^:\n]*|Corrected answer[^:\n]*)\s*[:：]\s*/i,'').trim();
-      }
-      boxA.textContent=out||'تعذر تكوين إجابة.';
-    }catch(e){ boxA.textContent='تعذر تكوين إجابة.'; }
+    }catch(e){}
   }
+
   function renderRelated(){
     const boxR=$('#srRelated'); if(!boxR)return;
     const stop=new Set(['في','من','على','عن','إلى','الى','مع','هذا','هذه','ذلك','التي','الذي','او','أو','و','the','of','and','for','with','what','how','2026']);
