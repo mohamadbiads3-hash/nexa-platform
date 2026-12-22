@@ -4229,6 +4229,20 @@ $('#upgradeBtn').addEventListener('click',()=>{
   $('#refineBtn').click();
   inp.value=draft;
 });
+$('#proDiffBtn')&&($('#proDiffBtn').onclick=()=>{
+  try{
+    const vs=(window.versions||[]);
+    if(vs.length<2){ toast('لا توجد نسختان للمقارنة بعد'); return; }
+    const A=String(vs[1].html||'').split('\n'), B=String(vs[0].html||'').split('\n');
+    const setA=new Set(A), setB=new Set(B);
+    const added=B.filter(l=>!setA.has(l)), removed=A.filter(l=>!setB.has(l));
+    if(typeof bmsg==='function'){
+      bmsg('مقارنة آخر نسختين: +'+added.length+' سطر / −'+removed.length+' سطر', 'ai');
+      if(added.length) bmsg('أُضيف:\n'+added.slice(0,8).map(l=>'+ '+l.slice(0,120)).join('\n'), 'ai');
+      if(removed.length) bmsg('حُذف:\n'+removed.slice(0,8).map(l=>'- '+l.slice(0,120)).join('\n'), 'ai');
+    } else toast('+'+added.length+' / −'+removed.length);
+  }catch(e){ toast('تعذر المقارنة'); }
+});
 $('#studioPlus').addEventListener('click',e=>{
   e.stopPropagation();
   const m=$('#studioPlusMenu');if(m)m.hidden=!m.hidden;
@@ -9196,8 +9210,10 @@ async function summarizeChatNow(){
     render(); renderRelated(); renderHistory();
     if(lastResults.length) setTimeout(()=>{ makeAnswer(q); }, 250);
     if(!lastResults.length){
-      box.innerHTML='<p class="muted">لا نتائج من المصادر الآن.</p><button class="btn-ghost" id="srRetry">إعادة المحاولة</button>';
-      const rb=$('#srRetry'); if(rb) rb.onclick=run;
+      const base=q.replace(/[؟?]/g,' ').replace(/\s+/g,' ').trim();
+      const alts=[base, base+' ويكيبيديا', base+' أخبار'];
+      box.innerHTML='<p class="muted">لا نتائج من المصادر الآن. جرّب صياغة أخرى:</p><div class="sr-alt">'+alts.map(x=>'<button data-altq="'+esc(x)+'">'+esc(x)+'</button>').join('')+'<button data-altq="__retry">إعادة المحاولة</button></div>';
+      box.querySelectorAll('[data-altq]').forEach(b=>b.onclick=()=>{ const v=b.dataset.altq; if(v==='__retry') return run(); const inp=$('#searchQ'); if(inp) inp.value=v; run(); });
     }
     logAct('search','برو: '+q);
   }
@@ -9855,7 +9871,8 @@ async function summarizeChatNow(){
   sysPrompt=function(){
     const base=origSys.apply(this,arguments);
     const ctx=window.__pendingWebCtx;
-    return ctx?(base+'\n\nنتائج بحث ويب حقيقية جُلبت الآن (استخدمها كمرجع موثوق واذكر روابط المصادر في نهاية ردك):\n'+ctx):base;
+    const compound='\nإذا طلب المستخدم عدة مهام في رسالة واحدة، نفّذها كلها بالترتيب داخل رد واحد منظم.';
+    return ctx?(base+compound+'\n\nنتائج بحث ويب حقيقية جُلبت الآن (استخدمها كمرجع موثوق واذكر روابط المصادر في نهاية ردك):\n'+ctx):(base+compound);
   };
   async function gather(q){
     let ctx='';

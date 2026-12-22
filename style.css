@@ -2042,3 +2042,7 @@ body{overscroll-behavior:none}
 .api-lib{display:flex;gap:6px;flex-wrap:wrap}
 .api-lib button{font-size:11.5px;padding:4px 10px;border-radius:99px;border:1px solid var(--border);background:transparent;color:var(--muted);cursor:pointer}
 .api-lib button:hover{background:var(--hover);color:var(--text)}
+
+.sr-alt{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.sr-alt button{font-size:11.5px;padding:4px 11px;border-radius:99px;border:1px solid var(--border);background:transparent;color:var(--muted);cursor:pointer}
+.sr-alt button:hover{background:var(--hover);color:var(--text)}
