@@ -9522,11 +9522,12 @@ async function summarizeChatNow(){
   }catch(e){}
 })();
 
-/* NEXA_STUDIO_IN_CHAT_V1 */
+/* NEXA_STUDIO_IN_CHAT_V2 */
 (function(){
-  // hide the standalone studio entry - it now lives inside chat
   const nav=document.getElementById('studioNav'); if(nav) nav.style.display='none';
 
+  const hash32=str=>{ let x=0; const s=String(str||''); for(let i=0;i<s.length;i++){ x=((x<<5)-x+s.charCodeAt(i))|0; } return Math.abs(x).toString(36); };
+  const appName=t=>{ const s=String(t||'تطبيق').replace(/[\u064B-\u0652\u0640]/g,'').replace(/^(?:ابن|ابني|أنشئ|انشئ|اصنع|صمم|اعمل|طور|حسن|حسّن)\s*(?:لي|لنا)?\s*/,'').trim(); return s.slice(0,48)||'تطبيق'; };
   function lastApp(){
     const chat=(typeof chats!=='undefined')?chats.find(c=>c.id===currentId):null;
     if(!chat) return null;
@@ -9538,22 +9539,78 @@ async function summarizeChatNow(){
   const isRefine=t=>/^(?:عدّل|عدل|أضف|اضف|غيّر|غير|حسّن|أصلح|اصلح|refine|add|change|fix)(?:\s|$|:)/i.test(t);
   const isRefineIntent=t=>isRefine(t) && (/تطبيق|الموقع|الصفحة|اللعبة|الكود|الألوان|الالوان|التصميم/.test(t) || !!lastApp());
 
-  function appCard(bubble, html, desc){
+  /* full app view */
+  function openAppView(html, name){
+    const ov=document.getElementById('appViewOverlay'); if(!ov) return;
+    ov.hidden=false; ov.dataset.html=html||'';
+    const t=document.getElementById('avoTitle'); if(t) t.textContent=name||'التطبيق';
+    const fr=document.getElementById('avoFrame'); if(fr) fr.srcdoc=html||'';
+  }
+  (function bindView(){
+    const ov=document.getElementById('appViewOverlay'); if(!ov||ov.dataset.bound) return; ov.dataset.bound='1';
+    document.getElementById('avoBack').onclick=()=>{ ov.hidden=true; };
+    document.getElementById('avoRefresh').onclick=()=>{ const fr=document.getElementById('avoFrame'); if(fr) fr.srcdoc=ov.dataset.html||''; };
+    document.getElementById('avoNewTab').onclick=()=>{ const w=window.open('about:blank','_blank'); if(w){ w.document.open(); w.document.write(ov.dataset.html||''); w.document.close(); } };
+    document.getElementById('avoDevice').onclick=()=>{ const st=document.getElementById('avoStage'); if(!st) return; const order=['','device-tablet','device-mobile']; const cur=order.findIndex(x=>x&&st.classList.contains(x)); const next=order[(cur+2)%3]||''; st.classList.remove('device-tablet','device-mobile'); if(next) st.classList.add(next); };
+    document.getElementById('avoPublish').onclick=()=>publishApp(ov.dataset.html||'', document.getElementById('avoTitle').textContent||'تطبيق');
+  })();
+
+  async function publishApp(html, name){
+    if(!html) return;
+    let token=localStorage.getItem('nexa2_netlify');
+    if(!token){
+      token=prompt('رمز Netlify (Personal access token):\napp.netlify.com → User settings → Applications → Personal access tokens')||'';
+      if(!token) return;
+      localStorage.setItem('nexa2_netlify',token);
+    }
+    const site=prompt('اسم الموقع (اختياري):','nexa-app-'+Math.random().toString(36).slice(2,6));
+    if(!site) return;
+    try{
+      toast('جارٍ النشر على Netlify...');
+      const zip=zipFiles([{name:'index.html',data:new TextEncoder().encode(html)}]);
+      const buf=new Uint8Array(await zip.arrayBuffer());
+      let bin=''; for(let i=0;i<buf.length;i+=0x8000) bin+=String.fromCharCode(...buf.subarray(i,i+0x8000));
+      const r=await apiFetch('/api/publish',{method:'POST',body:JSON.stringify({token,site,zipBase64:btoa(bin)})});
+      toast('تم النشر ✓');
+      const w=window.open(r.url,'_blank');
+      if(!w) prompt('رابط التطبيق:', r.url);
+    }catch(e){ toast('فشل النشر: '+((e&&e.message)||e)); }
+  }
+
+  function appCard(bubble, html, desc, ts){
     bubble.innerHTML='';
     const card=document.createElement('div'); card.className='chat-app-card';
-    card.innerHTML='<div class="cac-head"><b>'+esc(String(desc||'تطبيق').slice(0,70))+'</b><span class="cac-badge">NEXA App</span></div>'
-      +'<iframe class="cac-frame" sandbox="allow-scripts allow-same-origin" title="معاينة التطبيق"></iframe>'
-      +'<div class="cac-actions"><button data-act="open">فتح</button><button data-act="code">الكود</button><button data-act="dl">تنزيل</button><button data-act="edit">تعديل بأمر</button></div>'
+    const when=new Date(ts||Date.now()).toLocaleTimeString('ar-u-nu-latn',{hour:'2-digit',minute:'2-digit'});
+    const rkey='nexa2_app_rating_'+hash32(html);
+    let rating=0; try{ rating=+(localStorage.getItem(rkey)||0); }catch(e){}
+    card.innerHTML='<div class="cac-top"><span class="cac-icon">⚡</span><div class="cac-titles"><b></b><small>Not published · '+when+'</small></div><button class="cac-publish">نشر</button></div>'
+      +'<div class="cac-prev"><iframe class="cac-frame" sandbox="allow-scripts allow-same-origin" title="معاينة التطبيق"></iframe></div>'
+      +'<div class="cac-foot"><span class="cac-stars">'+[1,2,3,4,5].map(i=>'<span data-star="'+i+'" class="'+(i<=rating?'on':'')+'">★</span>').join('')+'</span>'
+      +'<span class="cac-promo">✨ معاينة فورية داخل NEXA</span>'
+      +'<span class="cac-icons"><button data-act="copy" title="نسخ الكود">⧉</button><button data-act="open" title="فتح في تبويب">↗</button></span></div>'
+      +'<div class="cac-tools"><button data-act="code">الكود</button><button data-act="dl">تنزيل</button><button data-act="edit">تعديل بأمر</button></div>'
       +'<pre class="cac-code" hidden></pre>';
     bubble.appendChild(card);
+    const nameEl=card.querySelector('.cac-titles b'); nameEl.textContent=appName(desc);
     const fr=card.querySelector('iframe'); fr.srcdoc=html;
     const code=card.querySelector('.cac-code'); code.textContent=html;
-    card.querySelector('[data-act="open"]').onclick=()=>{ const w=window.open('about:blank','_blank'); if(w){ w.document.open(); w.document.write(html); w.document.close(); } else toast('المتصفح منع فتح التبويب'); };
-    card.querySelector('[data-act="code"]').onclick=()=>{ code.hidden=!code.hidden; };
+    const openTab=()=>{ const w=window.open('about:blank','_blank'); if(w){ w.document.open(); w.document.write(html); w.document.close(); } else toast('المتصفح منع فتح التبويب'); };
+    card.querySelector('.cac-prev').onclick=()=>openAppView(html, appName(desc));
+    card.querySelector('.cac-publish').onclick=()=>publishApp(html, appName(desc));
+    card.querySelector('[data-act="open"]').onclick=openTab;
+    card.querySelector('[data-act="copy"]').onclick=()=>{ navigator.clipboard.writeText(html); toast('تم نسخ الكود'); };
     card.querySelector('[data-act="dl"]').onclick=()=>{ const x=document.createElement('a'); x.href=URL.createObjectURL(new Blob([html],{type:'text/html'})); x.download='nexa-app.html'; x.click(); };
+    card.querySelector('[data-act="code"]').onclick=()=>{ code.hidden=!code.hidden; };
     card.querySelector('[data-act="edit"]').onclick=()=>{ const inp=document.getElementById('input'); if(inp){ inp.value='عدّل التطبيق: '; inp.focus(); } };
+    card.querySelector('.cac-stars').onclick=e=>{
+      const st=e.target.closest('[data-star]'); if(!st) return;
+      rating=+st.dataset.star;
+      try{ localStorage.setItem(rkey,String(rating)); }catch(err){}
+      card.querySelectorAll('[data-star]').forEach(x=>x.classList.toggle('on', +x.dataset.star<=rating));
+      toast('شكراً لتقييمك: '+rating+'/5');
+    };
   }
-  // persist app cards when chats re-render
+
   const origRender=renderChat;
   renderChat=function(chat){
     origRender(chat);
@@ -9563,7 +9620,7 @@ async function summarizeChatNow(){
       chat.messages.forEach(m=>{
         if(m.role==='user'||m.type==='image') return;
         const el=aiEls[n++]; if(!el) return;
-        if(m.app){ const b=el.querySelector('.body'); if(b) appCard(b, m.app, m.text||'تطبيق'); }
+        if(m.app){ const b=el.querySelector('.body'); if(b) appCard(b, m.app, m.text||'تطبيق', m.ts); }
       });
     }catch(e){}
   };
@@ -9601,7 +9658,6 @@ async function summarizeChatNow(){
       const raw=await aiGenerateApp(desc,tpl);
       html=normalizeResult(raw);
     }catch(e){}
-    /* NEXA_CHAT_APP_REPAIR_V1 */
     try{
       if(html && typeof validateAppCode==='function'){
         let v=await validateAppCode(html);
@@ -9616,7 +9672,6 @@ async function summarizeChatNow(){
           html=nh;
           v=await validateAppCode(html);
         }
-        window.__lastAppErrors=(v&&v.errors)||[];
       }
     }catch(e){}
     if(!html){
@@ -9628,7 +9683,7 @@ async function summarizeChatNow(){
     const msg={role:'ai',text:text.slice(0,70),app:html,ts:Date.now()};
     chat.messages.push(msg);
     try{save()}catch(e){}
-    appCard(body, html, text);
+    appCard(body, html, text, msg.ts);
     try{scrollDown()}catch(e){}
     try{logAct('studio','تطبيق داخل المحادثة: '+text.slice(0,50))}catch(e){}
   }
@@ -9644,14 +9699,11 @@ async function summarizeChatNow(){
       const raw=await aiGenerateApp('', (typeof currentTpl!=='undefined'?currentTpl:'landing'), prev.app, text);
       html=normalizeResult(raw);
     }catch(e){}
-    if(!html){
-      body.innerHTML='<p class="muted">تعذر التعديل. أعد المحاولة بصياغة أوضح.</p>';
-      return;
-    }
+    if(!html){ body.innerHTML='<p class="muted">تعذر التعديل. أعد المحاولة بصياغة أوضح.</p>'; return false; }
     const msg={role:'ai',text:(prev.text?prev.text+' · ':'')+text.slice(0,60),app:html,ts:Date.now()};
     chat.messages.push(msg);
     try{save()}catch(e){}
-    appCard(body, html, text);
+    appCard(body, html, text, msg.ts);
     try{scrollDown()}catch(e){}
     return true;
   }
@@ -9662,13 +9714,12 @@ async function summarizeChatNow(){
     if(!busy && text && isRefineIntent(text) && lastApp()){ if(await refineInChat(text)) return; }
     return origSend.apply(this, arguments);
   };
+  /* restore cards when a saved chat is opened */
+  setTimeout(()=>{
+    try{
+      if(typeof busy!=='undefined'&&busy)return;
+      const ch=chats.find(c=>c.id===currentId);
+      if(ch&&ch.messages&&ch.messages.some(m=>m.app)) renderChat(ch);
+    }catch(e){}
+  },1200);
 })();
-
-/* NEXA_STUDIO_IN_CHAT_RESTORE */
-setTimeout(()=>{
-  try{
-    if(typeof busy!=='undefined'&&busy)return;
-    const ch=chats.find(c=>c.id===currentId);
-    if(ch&&ch.messages&&ch.messages.some(m=>m.app)) renderChat(ch);
-  }catch(e){}
-},1200);
