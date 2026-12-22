@@ -1571,7 +1571,7 @@ async function send(preset){
   }
   const attachSnap=pendingAttach.slice();
   let text=(preset!==undefined?preset:input.value).trim();
-  if(!text&&attachSnap.length)text='حلّل الصورة المرفقة';
+  if(!text&&attachSnap.length)text='صف الصورة المرفقة بالتفصيل: المحتوى، النصوص الظاهرة، الألوان، وأي تفاصيل مهمة، ثم أجب عن أي سؤال ضمني';
   if(!text)return;
   const _qp=pendingQuote;
   const modelAsk=_qp?('سياق: المستخدم يرد على هذه الرسالة السابقة: «'+_qp.text+'»\n\nسؤاله الآن: '+text):text;
