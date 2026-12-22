@@ -9601,6 +9601,24 @@ async function summarizeChatNow(){
       const raw=await aiGenerateApp(desc,tpl);
       html=normalizeResult(raw);
     }catch(e){}
+    /* NEXA_CHAT_APP_REPAIR_V1 */
+    try{
+      if(html && typeof validateAppCode==='function'){
+        let v=await validateAppCode(html);
+        let rounds=0;
+        while(v && v.errors && v.errors.length && rounds<2){
+          rounds++;
+          body.innerHTML='<div class="bstemp"><span class="spin-dot"></span> أفحص التطبيق وأصلح الأخطاء ('+rounds+')...</div>';
+          const __tpl=(typeof pickTpl==='function')?pickTpl(text):'landing';
+          const fixed=await aiGenerateApp('', __tpl, html, 'أصلح أخطاء التشغيل التالية دون حذف أي ميزة: '+v.errors.slice(0,5).join(' | '));
+          const nh=normalizeResult(fixed);
+          if(!nh) break;
+          html=nh;
+          v=await validateAppCode(html);
+        }
+        window.__lastAppErrors=(v&&v.errors)||[];
+      }
+    }catch(e){}
     if(!html){
       body.innerHTML='<p class="muted">تعذر توليد التطبيق الآن. جرّب وصفاً أوضح أو أعد المحاولة.</p>';
       chat.messages.push({role:'ai',text:'تعذر توليد التطبيق الآن.',ts:Date.now()});
