@@ -1946,3 +1946,17 @@ body{overscroll-behavior:none}
 .tpl-pop input,.tpl-pop select{background:#12141a;border:1px solid #232838;border-radius:8px;color:#dfe3ec;font-size:12px;padding:6px 8px}
 .style-btn{background:#12141a;border:1px solid #20242e;color:#9aa3b8;border-radius:8px;font-size:11.5px}
 .style-btn.on{background:#1b2130;color:#e8eaf0;border-color:#2c3444}
+
+/* app card inside chat */
+.chat-app-card{border:1px solid var(--border);border-radius:14px;overflow:hidden;background:var(--panel);margin-top:2px}
+.cac-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;border-bottom:1px solid var(--border);font-size:12.5px}
+.cac-badge{font-size:9.5px;padding:2px 8px;border-radius:99px;background:rgba(47,109,246,.15);border:1px solid rgba(47,109,246,.3);color:#8fa8ff}
+.cac-frame{width:100%;height:340px;border:0;background:#fff;display:block}
+.cac-actions{display:flex;gap:6px;flex-wrap:wrap;padding:8px 10px;border-top:1px solid var(--border)}
+.cac-actions button{font-size:11px;padding:4px 10px;border-radius:8px;border:1px solid var(--border);background:transparent;color:inherit;cursor:pointer}
+.cac-actions button:hover{background:var(--hover)}
+.cac-code{margin:0;max-height:220px;overflow:auto;font-size:11px;padding:10px;background:rgba(0,0,0,.25);direction:ltr;text-align:left;border-top:1px solid var(--border)}
+.bstemp{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--muted);padding:4px 2px}
+.spin-dot{width:10px;height:10px;border-radius:50%;border:2px solid currentColor;border-top-color:transparent;animation:spinDot .8s linear infinite;display:inline-block}
+@keyframes spinDot{to{transform:rotate(360deg)}}
+@media(max-width:560px){.cac-frame{height:260px}}

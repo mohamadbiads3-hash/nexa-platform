@@ -9521,3 +9521,136 @@ async function summarizeChatNow(){
     }
   }catch(e){}
 })();
+
+/* NEXA_STUDIO_IN_CHAT_V1 */
+(function(){
+  // hide the standalone studio entry - it now lives inside chat
+  const nav=document.getElementById('studioNav'); if(nav) nav.style.display='none';
+
+  function lastApp(){
+    const chat=(typeof chats!=='undefined')?chats.find(c=>c.id===currentId):null;
+    if(!chat) return null;
+    for(let i=chat.messages.length-1;i>=0;i--){ if(chat.messages[i]&&chat.messages[i].app) return chat.messages[i]; }
+    return null;
+  }
+  const isBuild=t=>/(?:^|\s)(?:ابن|ابني|ابنِ|أنشئ|انشئ|اصنع|صمم|اعمل|طور|حسّن|حسن)\s*(?:لي|لنا)?\s*(?:تطبيق|موقع|لعبة|صفحة|متجر|لوحة|أداة|آلة|اله حاسبة)/i.test(t)
+    || /^(?:build|create|make)\s+(?:me\s+)?(?:an?\s+)?(?:app|website|game|page)/i.test(t);
+  const isRefine=t=>/^(?:عدّل|عدل|أضف|اضف|غيّر|غير|حسّن|أصلح|اصلح|refine|add|change|fix)(?:\s|$|:)/i.test(t);
+  const isRefineIntent=t=>isRefine(t) && (/تطبيق|الموقع|الصفحة|اللعبة|الكود|الألوان|الالوان|التصميم/.test(t) || !!lastApp());
+
+  function appCard(bubble, html, desc){
+    bubble.innerHTML='';
+    const card=document.createElement('div'); card.className='chat-app-card';
+    card.innerHTML='<div class="cac-head"><b>'+esc(String(desc||'تطبيق').slice(0,70))+'</b><span class="cac-badge">NEXA App</span></div>'
+      +'<iframe class="cac-frame" sandbox="allow-scripts allow-same-origin" title="معاينة التطبيق"></iframe>'
+      +'<div class="cac-actions"><button data-act="open">فتح</button><button data-act="code">الكود</button><button data-act="dl">تنزيل</button><button data-act="edit">تعديل بأمر</button></div>'
+      +'<pre class="cac-code" hidden></pre>';
+    bubble.appendChild(card);
+    const fr=card.querySelector('iframe'); fr.srcdoc=html;
+    const code=card.querySelector('.cac-code'); code.textContent=html;
+    card.querySelector('[data-act="open"]').onclick=()=>{ const w=window.open('about:blank','_blank'); if(w){ w.document.open(); w.document.write(html); w.document.close(); } else toast('المتصفح منع فتح التبويب'); };
+    card.querySelector('[data-act="code"]').onclick=()=>{ code.hidden=!code.hidden; };
+    card.querySelector('[data-act="dl"]').onclick=()=>{ const x=document.createElement('a'); x.href=URL.createObjectURL(new Blob([html],{type:'text/html'})); x.download='nexa-app.html'; x.click(); };
+    card.querySelector('[data-act="edit"]').onclick=()=>{ const inp=document.getElementById('input'); if(inp){ inp.value='عدّل التطبيق: '; inp.focus(); } };
+  }
+  // persist app cards when chats re-render
+  const origRender=renderChat;
+  renderChat=function(chat){
+    origRender(chat);
+    try{
+      const aiEls=[...document.querySelectorAll('#thread .msg.ai')];
+      let n=0;
+      chat.messages.forEach(m=>{
+        if(m.role==='user'||m.type==='image') return;
+        const el=aiEls[n++]; if(!el) return;
+        if(m.app){ const b=el.querySelector('.body'); if(b) appCard(b, m.app, m.text||'تطبيق'); }
+      });
+    }catch(e){}
+  };
+
+  function normalizeResult(raw){
+    let html=null;
+    try{
+      if(typeof extractProjectFiles==='function'){
+        const files=extractProjectFiles(raw||'');
+        if(files.length){ html=(typeof composePreview==='function'?composePreview(files):null)||((files.find(f=>/\.html?$/i.test(f.name))||{}).content||null); }
+      }
+    }catch(e){}
+    if(!html && /<html/i.test(String(raw||''))) html=String(raw);
+    if(html && typeof postProcessApp==='function') html=postProcessApp(html);
+    return html;
+  }
+  function pushUser(chat, text){
+    chat.messages.push({role:'user',text,ts:Date.now()});
+    appendUser(text, chat.messages.length-1, null, Date.now());
+  }
+  function afterUser(){
+    const inp=document.getElementById('input'); if(inp){ inp.value=''; try{autoResize()}catch(e){} }
+    try{save()}catch(e){} try{renderHistory()}catch(e){} try{scrollDown()}catch(e){}
+  }
+  async function buildInChat(text){
+    let chat=chats.find(c=>c.id===currentId);
+    if(!chat) chat=ensureChat(text);
+    pushUser(chat, text); afterUser();
+    const body=appendAiBody();
+    body.innerHTML='<div class="bstemp"><span class="spin-dot"></span> أخطط التطبيق وأكتب الكود... قد يستغرق دقيقة</div>';
+    let html=null;
+    try{
+      const desc=text.replace(/^(?:ابن|ابني|ابنِ|أنشئ|انشئ|اصنع|صمم|اعمل|طور|حسّن|حسن)\s*(?:لي|لنا)?\s*/,'').trim()||text;
+      const tpl=(typeof pickTpl==='function')?pickTpl(desc):'landing';
+      const raw=await aiGenerateApp(desc,tpl);
+      html=normalizeResult(raw);
+    }catch(e){}
+    if(!html){
+      body.innerHTML='<p class="muted">تعذر توليد التطبيق الآن. جرّب وصفاً أوضح أو أعد المحاولة.</p>';
+      chat.messages.push({role:'ai',text:'تعذر توليد التطبيق الآن.',ts:Date.now()});
+      try{save()}catch(e){}
+      return;
+    }
+    const msg={role:'ai',text:text.slice(0,70),app:html,ts:Date.now()};
+    chat.messages.push(msg);
+    try{save()}catch(e){}
+    appCard(body, html, text);
+    try{scrollDown()}catch(e){}
+    try{logAct('studio','تطبيق داخل المحادثة: '+text.slice(0,50))}catch(e){}
+  }
+  async function refineInChat(text){
+    const prev=lastApp();
+    if(!prev) return false;
+    let chat=chats.find(c=>c.id===currentId);
+    pushUser(chat, text); afterUser();
+    const body=appendAiBody();
+    body.innerHTML='<div class="bstemp"><span class="spin-dot"></span> أعدّل التطبيق...</div>';
+    let html=null;
+    try{
+      const raw=await aiGenerateApp('', (typeof currentTpl!=='undefined'?currentTpl:'landing'), prev.app, text);
+      html=normalizeResult(raw);
+    }catch(e){}
+    if(!html){
+      body.innerHTML='<p class="muted">تعذر التعديل. أعد المحاولة بصياغة أوضح.</p>';
+      return;
+    }
+    const msg={role:'ai',text:(prev.text?prev.text+' · ':'')+text.slice(0,60),app:html,ts:Date.now()};
+    chat.messages.push(msg);
+    try{save()}catch(e){}
+    appCard(body, html, text);
+    try{scrollDown()}catch(e){}
+    return true;
+  }
+  const origSend=send;
+  send=async function(preset){
+    const text=(preset!==undefined?preset:((document.getElementById('input')||{}).value||'')).trim();
+    if(!busy && text && isBuild(text)) return buildInChat(text);
+    if(!busy && text && isRefineIntent(text) && lastApp()){ if(await refineInChat(text)) return; }
+    return origSend.apply(this, arguments);
+  };
+})();
+
+/* NEXA_STUDIO_IN_CHAT_RESTORE */
+setTimeout(()=>{
+  try{
+    if(typeof busy!=='undefined'&&busy)return;
+    const ch=chats.find(c=>c.id===currentId);
+    if(ch&&ch.messages&&ch.messages.some(m=>m.app)) renderChat(ch);
+  }catch(e){}
+},1200);
