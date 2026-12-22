@@ -9128,62 +9128,104 @@ async function summarizeChatNow(){
   renderHistory();
 })();
 
-/* NEXA_VOICE_CALL_V2 */
+/* NEXA_VOICE_CALL_V3 */
 (function(){
+  const ov=$('#callOverlay');
   const btns=[$('#proCallBtn'),$('#callBtn')].filter(Boolean);
-  const sts=[$('#proCallStatus'),$('#callStatus')].filter(Boolean);
-  if(!btns.length)return;
-  const toast3=m=>{try{toast(m)}catch(e){}};
   let active=false, rec=null, state='idle';
-  const setSt=t=>{sts.forEach(st=>{st.textContent=t||'';if(st.id==='callStatus')st.hidden=!t})};
-  const setBtn=()=>{btns.forEach(b=>{
-    if(b.id==='callBtn'){ b.classList.toggle('on',active); b.title=active?'إيقاف المكالمة':'مكالمة صوتية'; }
-    else { b.textContent=active?'إيقاف':'ابدأ'; b.classList.toggle('on',active); }
-  })};
-  function say(text,done){
-    if(!('speechSynthesis' in window)){done&&done();return}
-    const u=new SpeechSynthesisUtterance(String(text||'').slice(0,700));
-    u.lang='ar-SA';
-    try{const vs=speechSynthesis.getVoices();const v=vs.find(x=>/^ar/i.test(x.lang));if(v)u.voice=v}catch(e){}
-    u.onend=()=>{done&&done()};
-    u.onerror=()=>{done&&done()};
-    speechSynthesis.cancel();
-    speechSynthesis.speak(u);
+
+  function setState(st, txt){
+    state=st;
+    const orb=$('#callOrb');
+    if(orb){ orb.classList.remove('listen','think','speak'); if(st==='listen'||st==='think'||st==='speak') orb.classList.add(st); }
+    const big=$('#callStatusBig'); if(big) big.textContent=txt||'';
+    const stEl=$('#callStatus'); if(stEl){ stEl.textContent=txt||''; stEl.hidden=!txt; }
+    const startB=$('#callStartBig'), endB=$('#callEndBig');
+    if(startB) startB.hidden=active;
+    if(endB) endB.hidden=!active;
+    btns.forEach(b=>{ if(b.id==='callBtn'){ b.classList.toggle('on',active); b.title=active?'إيقاف المكالمة':'مكالمة صوتية'; } else { b.textContent=active?'إيقاف':'ابدأ'; b.classList.toggle('on',active); } });
   }
-  function stop(){
-    active=false;state='idle';setBtn();setSt('');
-    try{rec&&rec.abort()}catch(e){}
-    try{speechSynthesis.cancel()}catch(e){}
+  function showOverlay(){ if(ov) ov.hidden=false; }
+  function openCallPage(){
+    const url=location.origin+location.pathname+'?call=1';
+    const w=window.open(url,'_blank');
+    if(!w){ showOverlay(); }
+  }
+  btns.forEach(b=>{ b.onclick=openCallPage; });
+
+  const voices=()=>('speechSynthesis' in window)?speechSynthesis.getVoices():[];
+  function rankVoice(v){ let s=0; if(/natural|neural|online/i.test(v.name))s+=6; if(/google/i.test(v.name))s+=3; if(/microsoft/i.test(v.name))s+=2; if(/^ar-(SA|EG|AE|JO)/i.test(v.lang))s+=2; return s; }
+  function bestVoice(){ const vs=voices(); const ar=vs.filter(v=>/^ar/i.test(v.lang)); const pool=ar.length?ar:vs; return pool.slice().sort((a,b)=>rankVoice(b)-rankVoice(a))[0]||null; }
+  function chosenVoice(){ const saved=localStorage.getItem('nexa2_call_voice')||''; const vs=voices(); return (saved&&vs.find(v=>v.name===saved))||bestVoice(); }
+  function fillVoices(){
+    const sel=$('#callVoiceSel'); if(!sel) return;
+    const vs=voices(); const best=chosenVoice();
+    sel.innerHTML=vs.length?vs.map(v=>'<option value="'+esc(v.name)+'">'+esc(v.name)+' ('+esc(v.lang)+')</option>').join(''):'<option value="">لا أصوات متاحة</option>';
+    if(best) sel.value=best.name;
+    sel.onchange=()=>localStorage.setItem('nexa2_call_voice',sel.value);
+  }
+  fillVoices();
+  if('speechSynthesis' in window) speechSynthesis.onvoiceschanged=fillVoices;
+
+  function say(text, done){
+    if(!('speechSynthesis' in window)){ done&&done(); return; }
+    const clean=String(text||'').replace(/[#*_>\x60]/g,' ').replace(/\s+/g,' ').trim();
+    if(!clean){ done&&done(); return; }
+    const parts=clean.match(/[^.!?؟]+[.!?؟]?/g)||[clean];
+    const chunks=[]; let cur='';
+    parts.forEach(p=>{ if((cur+p).length>180){ if(cur.trim())chunks.push(cur.trim()); cur=p; } else cur+=p; });
+    if(cur.trim())chunks.push(cur.trim());
+    const v=chosenVoice();
+    const rate=+(localStorage.getItem('nexa2_call_rate')||1);
+    let i=0;
+    const next=()=>{
+      if(i>=chunks.length){ done&&done(); return; }
+      const u=new SpeechSynthesisUtterance(chunks[i++]);
+      u.lang=(v&&v.lang)||'ar-SA'; if(v)u.voice=v; u.rate=rate; u.pitch=1.02;
+      u.onend=next; u.onerror=next;
+      speechSynthesis.speak(u);
+    };
+    speechSynthesis.cancel();
+    next();
+  }
+
+  function addLine(who, txt){
+    const t=$('#callTranscript'); if(!t) return;
+    const d=document.createElement('div'); d.className='call-line';
+    d.innerHTML='<b>'+esc(who)+':</b> '+esc(String(txt).slice(0,320));
+    t.appendChild(d); t.scrollTop=t.scrollHeight;
   }
   function listen(){
-    if(!active)return;
+    if(!active) return;
     const Rec=window.SpeechRecognition||window.webkitSpeechRecognition;
-    if(!Rec){setSt('متصفحك لا يدعم تحويل الكلام إلى نص');stop();return}
-    state='listen';setSt('🎙️ أستمع... تحدث');
+    if(!Rec){ setState('idle','متصفحك لا يدعم تحويل الكلام إلى نص'); stopCall(); return; }
+    setState('listen','🎙️ أستمع... تحدث');
     try{
-      rec=new Rec();rec.lang='ar-SA';rec.interimResults=true;rec.continuous=false;
+      rec=new Rec(); rec.lang='ar-SA'; rec.interimResults=true; rec.continuous=false;
       rec.onresult=ev=>{
         let fin='';
-        for(let i=ev.resultIndex;i<ev.results.length;i++){if(ev.results[i].isFinal)fin+=ev.results[i][0].transcript}
-        if(fin.trim())process2(fin.trim());
-        else{const it=ev.results[ev.results.length-1];if(it&&it[0])setSt('🎙️ '+String(it[0].transcript).slice(0,60))}
+        for(let i=ev.resultIndex;i<ev.results.length;i++){ if(ev.results[i].isFinal) fin+=ev.results[i][0].transcript; }
+        const last=ev.results[ev.results.length-1];
+        if(!fin.trim() && last && last[0]) setState('listen','🎙️ '+String(last[0].transcript).slice(0,70));
+        if(fin.trim()) process2(fin.trim());
       };
       rec.onerror=ev=>{
         const er=(ev&&ev.error)||'';
-        if(er==='not-allowed'||er==='service-not-allowed'){setSt('❌ لم يتم السماح بالميكروفون');stop()}
-        else if(er==='no-speech'){setSt('لم أسمع شيئاً... أعد المحاولة');if(active)setTimeout(listen,400)}
-        else if(er==='network'){setSt('❌ خدمة تحويل الكلام تحتاج اتصالاً');stop()}
-        else if(er!=='aborted'){setSt('تعذر الاستماع ('+er+')');if(active)setTimeout(listen,600)}
+        if(er==='not-allowed'||er==='service-not-allowed'){ setState('idle','❌ لم يتم السماح بالميكروفون'); stopCall(); }
+        else if(er==='no-speech'){ setState('listen','لم أسمع شيئاً...'); if(active) setTimeout(listen,300); }
+        else if(er==='network'){ setState('idle','❌ خدمة تحويل الكلام تحتاج اتصالاً'); stopCall(); }
+        else if(er!=='aborted'){ setState('listen','تعذر الاستماع ('+er+')'); if(active) setTimeout(listen,500); }
       };
-      rec.onend=()=>{ if(active&&state==='listen'){ setTimeout(()=>{try{listen()}catch(e){}},150); } };
+      rec.onend=()=>{ if(active&&state==='listen') setTimeout(()=>{ try{ listen(); }catch(e){} },120); };
       rec.start();
-    }catch(e){ setSt('تعذر بدء الميكروفون'); stop(); }
+    }catch(e){ setState('idle','تعذر بدء الميكروفون'); stopCall(); }
   }
   async function process2(txt){
-    state='think';setSt('🧠 أفكر...');
-    try{rec&&rec.stop()}catch(e){}
+    setState('think','🧠 أفكر...');
+    addLine('أنت', txt);
+    try{ rec&&rec.stop(); }catch(e){}
     const inp=$('#input');
-    if(inp){inp.value=txt;try{inp.dispatchEvent(new Event('input'))}catch(e){}}
+    if(inp){ inp.value=txt; try{ inp.dispatchEvent(new Event('input')); }catch(e){} }
     let reply='';
     try{
       await send();
@@ -9191,18 +9233,36 @@ async function summarizeChatNow(){
       const last=chat&&chat.messages?[...chat.messages].reverse().find(m=>m.role==='ai'):null;
       reply=last?String(last.text||''):'';
     }catch(e){}
-    if(!active)return;
-    if(!reply){setSt('لم أستلم رداً');setTimeout(listen,600);return}
-    state='speak';setSt('🔊 أرد...');
-    say(reply,()=>{ if(active) listen(); });
+    if(!active) return;
+    if(!reply){ setState('listen','لم أستلم رداً'); setTimeout(listen,500); return; }
+    addLine('NEXA', reply);
+    setState('speak','🔊 أرد...');
+    say(reply, ()=>{ if(active) listen(); });
   }
-  const startCall=async()=>{
-    if(active){ stop(); return; }
-    const Rec=window.SpeechRecognition||window.webkitSpeechRecognition;
-    if(!Rec){ toast3('المتصفح لا يدعم تحويل الكلام إلى نص'); return; }
-    active=true;setBtn();
-    try{ const stm=await navigator.mediaDevices.getUserMedia({audio:true}); stm.getTracks().forEach(t=>t.stop()); listen(); }
-    catch(e){ stop(); setSt('❌ لم يتم السماح بالميكروفون'); }
-  };
-  btns.forEach(b=>{ b.onclick=startCall; });
+  async function startCall(){
+    if(active) return;
+    showOverlay();
+    if(!(window.SpeechRecognition||window.webkitSpeechRecognition)){ setState('idle','متصفحك لا يدعم تحويل الكلام إلى نص'); return; }
+    setState('listen','جارٍ طلب الميكروفون...');
+    try{ const stm=await navigator.mediaDevices.getUserMedia({audio:true}); stm.getTracks().forEach(t=>t.stop()); }
+    catch(e){ setState('idle','❌ لم يتم السماح بالميكروفون'); return; }
+    active=true; setState('listen','🎙️ أستمع... تحدث'); listen();
+  }
+  function stopCall(){
+    active=false;
+    try{ rec&&rec.abort(); }catch(e){}
+    try{ speechSynthesis.cancel(); }catch(e){}
+    setState('idle','انتهت المكالمة');
+  }
+  $('#callStartBig')&&($('#callStartBig').onclick=startCall);
+  $('#callEndBig')&&($('#callEndBig').onclick=stopCall);
+  $('#callCloseBig')&&($('#callCloseBig').onclick=()=>{ stopCall(); if(/[?&]call=1/.test(location.search)){ try{ window.close(); }catch(e){} } if(ov) ov.hidden=true; });
+  const rateEl=$('#callRate');
+  if(rateEl){ rateEl.value=localStorage.getItem('nexa2_call_rate')||1; rateEl.oninput=()=>localStorage.setItem('nexa2_call_rate',rateEl.value); }
+  try{
+    if(new URLSearchParams(location.search).get('call')==='1'){
+      showOverlay();
+      setTimeout(()=>{ try{ startCall(); }catch(e){} }, 700);
+    }
+  }catch(e){}
 })();
