@@ -9793,3 +9793,44 @@ async function summarizeChatNow(){
     }catch(e){}
   },1200);
 })();
+
+/* NEXA_WEB_TOOL_V1 */
+(function(){
+  const wantsWeb=t=>{
+    const s=String(t||'').trim();
+    if(/^\//.test(s)) return false;
+    if(/^(?:ابن|ابني|أنشئ|انشئ|اصنع|صمم|اعمل|طور)/.test(s)) return false;
+    return /(ابحث|بحث|ويب|الإنترنت|انترنت|أخبار|اخبار|آخر|اخر|طقس|درجة الحرارة|سعر|اليوم|الآن|الان|حالي|جديد|2026|رابط|من هو|من هي|ما هو|ما هي|متى|أين|اين)/.test(s);
+  };
+  const origSys=sysPrompt;
+  sysPrompt=function(){
+    const base=origSys.apply(this,arguments);
+    const ctx=window.__pendingWebCtx;
+    return ctx?(base+'\n\nنتائج بحث ويب حقيقية جُلبت الآن (استخدمها كمرجع موثوق واذكر روابط المصادر في نهاية ردك):\n'+ctx):base;
+  };
+  async function gather(q){
+    let ctx='';
+    try{
+      if(/طقس|حرارة|مطر|رياح|رطوبة/.test(q)){
+        const city=q.replace(/حالة|الطقس|طقس|الجو|اليوم|الآن|درجة|الحرارة|في|عن|كيف|ما/g,' ').replace(/\s+/g,' ').trim()||'الرياض';
+        try{ const w=await apiFetch('/api/weather?q='+encodeURIComponent(city)); ctx+='الطقس ('+city+'): '+w.temp+'°، '+(w.desc||'')+'، محسوسة '+w.feels+'°، رطوبة '+w.humidity+'%، رياح '+w.wind+' كم/س\n'; }catch(e){}
+      }
+      try{
+        const j=await apiFetch('/api/omnisearch?q='+encodeURIComponent(q));
+        (j.results||[]).slice(0,5).forEach((r,i)=>{ ctx+='['+(i+1)+'] '+r.title+' - '+r.url+(r.extract?' :: '+String(r.extract).slice(0,200):'')+'\n'; });
+      }catch(e){}
+    }catch(e){}
+    return ctx.slice(0,2500);
+  }
+  const prevSend=send;
+  send=async function(preset){
+    const text=(preset!==undefined?preset:((document.getElementById('input')||{}).value||'')).trim();
+    if(!busy && text && wantsWeb(text)){
+      let ctx='';
+      try{ ctx=await gather(text); }catch(e){ ctx=''; }
+      window.__pendingWebCtx=ctx;
+      try{ return await prevSend.apply(this,arguments); } finally { window.__pendingWebCtx=''; }
+    }
+    return prevSend.apply(this,arguments);
+  };
+})();
