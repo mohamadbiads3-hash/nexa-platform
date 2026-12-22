@@ -2307,7 +2307,18 @@ async function apiFetch(pathname,opts){
   const o=opts||{};
   const r=await fetch(pathname,{...o,headers:{...(o.headers||{}),'x-aios-token':token,...(o.body?{'Content-Type':'application/json'}:{})}});
   if(!r.ok){
-    if(r.status===401){ try{ showLoginOverlay(); }catch(e){} }
+    if(r.status===401){
+      try{
+        apiToken=null;
+        const tk2=await getToken();
+        if(tk2 && tk2!==token){
+          const r2=await fetch(pathname,{...o,headers:{...(o.headers||{}),'x-aios-token':tk2,...(o.body?{'Content-Type':'application/json'}:{})}});
+          if(r2.ok) return r2.json();
+        }
+        const meR=await fetch('/api/me');
+        if(!meR.ok) showLoginOverlay();
+      }catch(e){}
+    }
     let msg='',data=null;
     try{data=await r.json();msg=data.error||''}catch(e){}
     const err=new Error(msg||('HTTP '+r.status));
@@ -10023,4 +10034,14 @@ async function summarizeChatNow(){
     ta.dispatchEvent(new Event('input'));
     ta.focus();
   });
+})();
+
+/* NEXA_STUDIO_REDIRECT_V1 */
+(function(){
+  const orig=showView;
+  showView=function(v){
+    const args=[...arguments];
+    if(String(v)==='studio') args[0]='chat';
+    return orig.apply(this,args);
+  };
 })();
