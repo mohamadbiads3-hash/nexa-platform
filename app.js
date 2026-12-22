@@ -10287,6 +10287,7 @@ async function multiAgentBuild(text, body, nameHint){
       if(a) extra+='\n- حساب المستخدم الآن: الخطة '+String(a.plan||'free')+(a.owner?' (مالك المنصة)':'')+' · الرصيد المتبقي: '+(a.credits==null?'غير محدود':a.credits)+' من '+(a.limit==null?'غير محدود':a.limit)+' طلب اليوم.';
       extra+='\n- ميزات المنصة الحديثة: البناء متعدد الوكلاء (مخطط/باحث/مصمم/مهندس/٣ بنّائين/مدمج/مختبر/مصلح/مراجع) داخل المحادثة؛ مكالمة صوتية في /?call=1 بأصوات سحابية؛ البحث الاحترافي بفلترة زمنية ومصادر متعددة وإجابات موثقة؛ اختيار نماذج NVIDIA متعددة (Nemotron/GLM/Kimi/MiniMax/Step/Qwen/Gemma)؛ مفضلة الردود ومؤشر الجودة؛ تنزيل مشروع ZIP وحزمة أندرويد؛ نشر Netlify.';
     }catch(e){}
+    extra+=' · متصفح NEXA داخل المنصة متاح: استخدم أوامر المنصة do=browser مع url، وbrowser_read، وbrowser_click مع selector، وbrowser_type مع selector وtext. عند طلب «افتح المتصفح» استخدمها. يتحكم بصفحات المنصة فقط لأسباب أمنية.';
     return base+extra;
   };
 })();
@@ -10333,6 +10334,7 @@ async function multiAgentBuild(text, body, nameHint){
     const t=(preset!==undefined?preset:((document.getElementById('input')||{}).value||'')).trim();
     const m=t.match(/^(?:متصفح|browser)\s*[:\-]?\s*(\S+)/i);
     if(m && !busy){ window.NexaBrowser.open(m[1]); return; }
+    if(/متصفح/.test(t) && /افتح|شغل|شغّل/.test(t) && t.length<40 && !busy){ window.NexaBrowser.open('/'); return; }
     return origSend.apply(this,arguments);
   };
 })();
