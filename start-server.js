@@ -513,19 +513,20 @@ async function api(req, res, u){
     const jobs = [];
     jobs.push((async () => {
       const t = await getText('https://html.duckduckgo.com/html/?q=' + encodeURIComponent(q));
+      const snips = [...t.matchAll(/<a[^>]+class="result__snippet"[^>]*>([\s\S]*?)<\/a>/g)].map(x => x[1]);
       let re = /<a[^>]+class="result__a"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g;
       let m, i = 0;
-      while ((m = re.exec(t)) && i < 2) {
+      while ((m = re.exec(t)) && i < 30) {
         let href = m[1];
         const ud = href.match(/uddg=([^&]+)/);
         if (ud) { try { href = decodeURIComponent(ud[1]); } catch (e) {} }
-        push('DuckDuckGo', m[2], href, '');
+        push('DuckDuckGo', m[2], href, snips[i] || '');
         i++;
       }
       if (!i) {
         const t2 = await getText('https://lite.duckduckgo.com/lite/?q=' + encodeURIComponent(q));
         re = /<a[^>]+class="result-link"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g;
-        while ((m = re.exec(t2)) && i < 2) {
+        while ((m = re.exec(t2)) && i < 30) {
           let href = m[1];
           const ud = href.match(/uddg=([^&]+)/);
           if (ud) { try { href = decodeURIComponent(ud[1]); } catch (e) {} }

@@ -9131,7 +9131,7 @@ async function summarizeChatNow(){
     lastEngines=0;
     try{
       const j=await apiFetch('/api/omnisearch?q='+encodeURIComponent(q));
-      const by={}; (j.results||[]).forEach(r=>{ const k=r.engine||'engine'; by[k]=by[k]||[]; if(by[k].length<2) by[k].push(r); });
+      const by={}; (j.results||[]).forEach(r=>{ const k=r.engine||'engine'; by[k]=by[k]||[]; if(k==='DuckDuckGo'||by[k].length<2) by[k].push(r); });
       lastEngines=Object.keys(by).length;
       Object.values(by).forEach(arr=>addAll(arr,'omni',2));
     }catch(e){}
@@ -9156,7 +9156,7 @@ async function summarizeChatNow(){
     const seen=new Set();const uniq=[];
     for(const r of results){const k=norm(String(r.url).replace(/^https?:\/\//,'').replace(/\/+$/,''));if(!k||seen.has(k))continue;seen.add(k);uniq.push(r)}
     const per={};const div=[];
-    for(const r of uniq){const d=dom(r.url);per[d]=per[d]||0;if(per[d]>=2)continue;per[d]++;div.push(r)}
+    for(const r of uniq){const d=dom(r.url);if(r.engine!=='DuckDuckGo'){per[d]=per[d]||0;if(per[d]>=2)continue;per[d]++;}div.push(r)}
     const qw=norm(q).split(/\s+/).filter(w=>w.length>1);
     const phrase=norm(q);
     const score=r=>{
@@ -9176,7 +9176,7 @@ async function summarizeChatNow(){
       return sc;
     };
     const scored=div.filter(r=>r.extract||String(r.title).length>8).map(r=>Object.assign({},r,{domain:dom(r.url),score:score(r)})).sort((a,b)=>b.score-a.score);
-    const relevant=scored.filter(r=>qw.some(w=>norm(r.title+' '+r.extract).includes(w)));
+    const relevant=scored.filter(r=>r.engine==='DuckDuckGo'||qw.some(w=>norm(r.title+' '+r.extract).includes(w)));
     lastResults=(relevant.length>=3?relevant:scored);
     lastQ=q;lastMs=Math.round(performance.now()-t0);
     try{const hs=JSON.parse(localStorage.getItem('nexa2_search_history')||'[]');localStorage.setItem('nexa2_search_history',JSON.stringify([q].concat(hs.filter(x=>x!==q)).slice(0,10)))}catch(e){}
