@@ -1786,3 +1786,51 @@ body{overscroll-behavior:none}
   .tpl-pop .row-inline{flex-wrap:wrap}
   .resume-chip{max-width:100%}
 }
+
+/* call page v4 (reference design) */
+.call-overlay{background:radial-gradient(900px 520px at 50% -10%,#12233d,#070b14 64%)}
+.call-card.v2{width:min(420px,100%);background:linear-gradient(180deg,#0d1730,#0a0f1e 72%);border:1px solid rgba(120,160,255,.14);border-radius:28px;padding:16px 15px 12px;box-shadow:0 40px 100px rgba(0,0,0,.6)}
+.call-head2{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.call-head2 h2{font-size:16.5px;margin:0;font-weight:800;letter-spacing:.2px}
+.call-head2 small{color:#7b87a8;font-size:10.5px;direction:ltr;display:block}
+.call-head-btns{display:flex;gap:4px}
+.call-gear{width:32px;height:32px;border-radius:10px;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.04);color:#aab4d0;cursor:pointer;font-size:14px}
+.call-gear:hover{background:rgba(255,255,255,.1);color:#fff}
+.call-conn{display:flex;align-items:center;gap:8px;width:fit-content;margin:10px auto 0;padding:5px 14px;border-radius:99px;border:1px solid rgba(120,160,255,.16);background:rgba(16,28,48,.6);font-size:11.5px;color:#9fb0cf}
+.call-conn i{width:7px;height:7px;border-radius:50%;background:#4b5563}
+.call-conn.on{border-color:rgba(60,220,140,.35);color:#a7f3d0}
+.call-conn.on i{background:#22c55e;box-shadow:0 0 9px #22c55e}
+.call-viz{height:180px;margin:8px 0 2px}
+.call-viz canvas{width:100%;height:100%;display:block}
+.call-ready{text-align:center}
+.call-ready h3{font-size:15.5px;margin:2px 0 2px;font-weight:800}
+.call-ready p{color:#8b96b4;font-size:12.5px;margin:0;min-height:18px}
+.call-voice-chip{font-size:10.5px;color:#5f6c8c;margin-top:4px!important}
+.call-big{position:relative;width:110px;height:110px;margin:14px auto 4px;border:0;background:transparent;cursor:pointer;display:grid;place-items:center}
+.cb-core{width:82px;height:82px;border-radius:50%;display:flex;align-items:center;justify-content:center;gap:6px;background:radial-gradient(circle at 32% 28%,#4fd1ff,#6a7bff 55%,#8b5cf6);box-shadow:0 0 44px rgba(90,140,255,.55),0 0 0 10px rgba(80,120,255,.08);color:#fff;transition:transform .2s}
+.cb-bars{display:flex;gap:2px;align-items:flex-end;height:16px}
+.cb-bars b{width:3px;border-radius:2px;background:rgba(255,255,255,.85);height:6px}
+.cb-bars b:nth-child(2){height:12px}
+.cb-bars b:nth-child(3){height:9px}
+.call-big:hover .cb-core{transform:scale(1.05)}
+.call-big.live .cb-core{background:radial-gradient(circle at 32% 28%,#ff7a90,#e11d48 60%,#9f1239);animation:bigPulse 1.25s infinite}
+.call-big.live .cb-bars b{animation:barJump .8s infinite}
+.call-big.live .cb-bars b:nth-child(2){animation-delay:.15s}
+.call-big.live .cb-bars b:nth-child(3){animation-delay:.3s}
+@keyframes barJump{0%,100%{height:5px}50%{height:14px}}
+@keyframes bigPulse{0%,100%{box-shadow:0 0 0 0 rgba(225,29,72,.45),0 0 44px rgba(225,29,72,.5)}50%{box-shadow:0 0 0 14px rgba(225,29,72,0),0 0 54px rgba(225,29,72,.6)}}
+.cb-ring{position:absolute;inset:2px;border-radius:50%;border:1px solid rgba(120,160,255,.22)}
+.cb-ring.r2{inset:-8px;border-color:rgba(120,160,255,.1)}
+.call-big.live .cb-ring{animation:ringPulse2 1.6s infinite}
+.call-big.live .cb-ring.r2{animation:ringPulse2 1.6s .5s infinite}
+@keyframes ringPulse2{0%{transform:scale(.95);opacity:.8}70%{transform:scale(1.15);opacity:0}100%{opacity:0}}
+.call-big-label{text-align:center;font-size:12.5px;color:#b9c4de;margin-bottom:10px}
+.call-modes{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:4px}
+.call-modes button{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border-radius:12px;border:1px solid rgba(120,150,255,.14);background:rgba(255,255,255,.03);color:#cdd6ee;font-size:12.5px;font-family:inherit;cursor:pointer;text-align:right}
+.call-modes button span{font-size:15px}
+.call-modes button.on{border-color:rgba(110,160,255,.6);background:rgba(70,110,255,.16);color:#fff;box-shadow:0 0 18px rgba(80,120,255,.2) inset}
+.call-foot{display:flex;justify-content:center;align-items:center;margin-top:10px;gap:8px;flex-wrap:wrap}
+.call-switch{display:flex;align-items:center;gap:8px;font-size:11.5px;color:#93a0be;cursor:pointer}
+.call-switch input{accent-color:#6a7bff}
+.call-transcript{max-height:120px;margin-top:8px}
+@media(max-width:560px){.call-card.v2{border-radius:22px;padding:14px 12px 10px}.call-viz{height:150px}.call-modes button{font-size:11.5px;padding:9px 10px}}

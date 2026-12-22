@@ -9251,25 +9251,27 @@ async function summarizeChatNow(){
   renderHistory();
 })();
 
-/* NEXA_VOICE_CALL_V6 */
+/* NEXA_VOICE_CALL_V7 */
 (function(){
   const ov=$('#callOverlay');
   const btns=[$('#proCallBtn'),$('#callBtn')].filter(Boolean);
-  let active=false, rec=null, state='idle';
+  let active=false, rec=null, state='idle', callMode='general', vizRaf=null, vizPhase=0, vizAmp=.22;
 
   function setState(st, txt){
     state=st;
     if(ov) ov.dataset.state=st;
-    const orb=$('#callOrb');
-    if(orb){ orb.classList.remove('listen','think','speak'); if(st==='listen'||st==='think'||st==='speak') orb.classList.add(st); }
     const big=$('#callStatusBig'); if(big) big.textContent=txt||'';
     const stEl=$('#callStatus'); if(stEl){ stEl.textContent=txt||''; stEl.hidden=!txt; }
-    const startB=$('#callStartBig'), endB=$('#callEndBig');
-    if(startB){ startB.hidden=active; startB.classList.toggle('pulsing',!active); }
-    if(endB) endB.hidden=!active;
+    const conn=$('#callConnPill'), connT=$('#callConnText');
+    if(conn) conn.classList.toggle('on', active);
+    if(connT) connT.textContent = active ? 'متصل • AI Connected' : 'غير متصل';
+    const bb=$('#callStartBig');
+    if(bb) bb.classList.toggle('live', active);
+    const lb=$('#callBigLabel');
+    if(lb) lb.textContent = active ? 'المكالمة جارية — اضغط للإنهاء' : 'ابدأ المكالمة الصوتية';
     btns.forEach(b=>{ if(b.id==='callBtn'){ b.classList.toggle('on',active); b.title=active?'إيقاف المكالمة':'مكالمة صوتية'; } else { b.textContent=active?'إيقاف':'ابدأ'; b.classList.toggle('on',active); } });
   }
-  function showOverlay(){ if(ov) ov.hidden=false; }
+  function showOverlay(){ if(ov) ov.hidden=false; startViz(); }
   function openCallPage(){
     const url=location.origin+location.pathname+'?call=1';
     const w=window.open(url,'_blank');
@@ -9277,6 +9279,45 @@ async function summarizeChatNow(){
   }
   btns.forEach(b=>{ b.onclick=openCallPage; });
 
+  /* waveform visualiser */
+  function vizResize(){
+    const cv=$('#callWaveCanvas'); if(!cv) return;
+    const r=cv.getBoundingClientRect();
+    const dpr=Math.min(2,window.devicePixelRatio||1);
+    cv.width=Math.max(320,Math.round(r.width*dpr));
+    cv.height=Math.max(120,Math.round(r.height*dpr));
+  }
+  function vizDraw(){
+    const cv=$('#callWaveCanvas'); if(!cv) return;
+    const x=cv.getContext('2d'); const W=cv.width,H=cv.height;
+    x.clearRect(0,0,W,H);
+    const target = state==='speak'?1: state==='listen'?.72: state==='think'?.5: .28;
+    vizAmp += (target-vizAmp)*.06;
+    vizPhase += .018;
+    const cx=W/2, cy=H/2;
+    for(let layer=0; layer<5; layer++){
+      const hue=188+layer*22;
+      x.beginPath();
+      const amp=H*.22*vizAmp*(1-layer*.1);
+      for(let px=0; px<=W; px+=3){
+        const rel=(px-cx)/(W/2);
+        const env=Math.max(0,1-Math.abs(rel));
+        const y=cy + Math.sin(rel*7 + vizPhase*(1+layer*.18) + layer)*amp*env + Math.sin(rel*17 - vizPhase*1.4)*amp*.25*env;
+        if(px===0) x.moveTo(px,y); else x.lineTo(px,y);
+      }
+      x.strokeStyle='hsla('+hue+',95%,'+(62+layer*3)+'%,'+(0.72-layer*.1)+')';
+      x.lineWidth=Math.max(1,W/900);
+      x.shadowColor='hsla('+hue+',95%,65%,.8)';
+      x.shadowBlur=12;
+      x.stroke();
+    }
+    vizRaf=requestAnimationFrame(vizDraw);
+  }
+  function startViz(){ vizResize(); if(!vizRaf) vizRaf=requestAnimationFrame(vizDraw); }
+  function stopViz(){ if(vizRaf) cancelAnimationFrame(vizRaf); vizRaf=null; }
+  window.addEventListener('resize', ()=>{ if(ov&&!ov.hidden){ vizResize(); } });
+
+  /* language */
   const langSel=$('#callLangSel');
   if(langSel){ langSel.value=localStorage.getItem('nexa2_call_lang')||'auto'; langSel.onchange=()=>localStorage.setItem('nexa2_call_lang',langSel.value); }
   function inputLang(){
@@ -9294,6 +9335,8 @@ async function summarizeChatNow(){
     if(!ar&&!en) return 'ar';
     return ar>=en?'ar':'en';
   }
+
+  /* voices (device fallback) */
   const voices=()=>('speechSynthesis' in window)?speechSynthesis.getVoices():[];
   function rankVoice(v){ let s=0; if(/natural|neural|online/i.test(v.name))s+=6; if(/google/i.test(v.name))s+=3; if(/microsoft/i.test(v.name))s+=2; if(/^ar-(SA|EG|AE|JO)/i.test(v.lang))s+=2; return s; }
   function pickVoice(lang){
@@ -9309,7 +9352,7 @@ async function summarizeChatNow(){
     const vs=voices(); const ar=vs.filter(v=>/^ar/i.test(v.lang));
     const el=$('#callVoiceInfo');
     if(!el) return;
-    el.textContent='الصوت: سحابي ☁ (Edge Neural) · احتياطي: الجهاز '+vs.length+' صوت · عربي '+ar.length+' · لغة الاستماع: '+inputLang();
+    el.textContent='الصوت: سحابي ☁ (Edge Neural) · احتياطي الجهاز: '+vs.length+' صوت · لغة الاستماع: '+inputLang();
   }
   function fillVoices(){
     const sel=$('#callVoiceSel'); if(!sel) return;
@@ -9324,11 +9367,10 @@ async function summarizeChatNow(){
   const rateEl=$('#callRate');
   if(rateEl){ rateEl.value=localStorage.getItem('nexa2_call_rate')||1; rateEl.oninput=()=>localStorage.setItem('nexa2_call_rate',rateEl.value); }
 
-  /* cloud speech (server /api/tts) with device fallback */
+  /* cloud speech with device fallback */
   async function cloudSpeak(text, lang2){
     const tk=(typeof getToken==='function')?await getToken().catch(()=>null):null;
-    const spd=Math.max(.6,Math.min(1,+(localStorage.getItem('nexa2_call_rate')||1)));
-    const r=await fetch('/api/tts?lang='+encodeURIComponent(lang2||'ar')+'&ttsspeed='+spd+'&text='+encodeURIComponent(text.slice(0,280)),{headers:tk?{'x-aios-token':tk}:{}});
+    const r=await fetch('/api/tts?lang='+encodeURIComponent(lang2||'ar')+'&text='+encodeURIComponent(text.slice(0,280)),{headers:tk?{'x-aios-token':tk}:{}});
     if(!r.ok) throw new Error('tts '+r.status);
     const blob=await r.blob();
     if(!blob.size) throw new Error('tts empty');
@@ -9405,12 +9447,20 @@ async function summarizeChatNow(){
       rec.start();
     }catch(e){ setState('idle','تعذر بدء الميكروفون'); stopCall(); }
   }
+  const MODE_PREFIX={
+    general:'',
+    support:'وضع المكالمة: دعم فني فوري. ',
+    learn:'وضع المكالمة: تعلم وتدريب — اشرح ببساطة مع مثال. ',
+    business:'وضع المكالمة: مساعد الأعمال والجدولة. '
+  };
   async function process2(txt){
     setState('think','🧠 أفكر...');
     addLine('أنت', txt, 'me');
     try{ rec&&rec.stop(); }catch(e){}
+    const translateOn=$('#callTranslateMode')&&$('#callTranslateMode').checked;
+    const full=(MODE_PREFIX[callMode]||'')+(translateOn?'(وضع الترجمة الفورية: أجب بلغة المستخدم ثم أضف ترجمة موجزة إذا اختلفت اللغة) ':'')+txt;
     const inp=$('#input');
-    if(inp){ inp.value=txt; try{ inp.dispatchEvent(new Event('input')); }catch(e){} }
+    if(inp){ inp.value=full; try{ inp.dispatchEvent(new Event('input')); }catch(e){} }
     let reply='';
     try{
       await send();
@@ -9442,13 +9492,28 @@ async function summarizeChatNow(){
     setState('idle','انتهت المكالمة');
     addLine('النظام','انتهت المكالمة','sys');
   }
-  $('#callStartBig')&&($('#callStartBig').onclick=startCall);
+  /*
+  const big=$('#callStartBig');
+  if(big){
+    big.onclick=(e)=>{ e.preventDefault(); if(active) stopCall(); else startCall(); };
+    big.oncontextmenu=()=>false;
+  }
+  */
+  $('#callStartBig')&&($('#callStartBig').onclick=()=>{ if(active) stopCall(); else startCall(); });
   $('#callEndBig')&&($('#callEndBig').onclick=stopCall);
-  $('#callCloseBig')&&($('#callCloseBig').onclick=()=>{ stopCall(); if(/[?&]call=1/.test(location.search)){ try{ window.close(); }catch(e){} } if(ov) ov.hidden=true; });
+  $('#callCloseBig')&&($('#callCloseBig').onclick=()=>{ stopCall(); stopViz(); if(/[?&]call=1/.test(location.search)){ try{ window.close(); }catch(e){} } if(ov) ov.hidden=true; });
   $('#callTestVoice')&&($('#callTestVoice').onclick=()=>{
     setState('speak','🔊 اختبار الصوت السحابي...');
     say('مرحباً، أنا NEXA، هذا اختبار للصوت السحابي. هل تسمعني بوضوح؟', ()=>setState('idle','انتهى اختبار الصوت'));
   });
+  $('#callGear')&&($('#callGear').onclick=()=>{ const d=$('#callSettingsBox'); if(d) d.open=!d.open; });
+  const modesBox=$('#callModes');
+  if(modesBox){
+    try{ const saved=localStorage.getItem('nexa2_call_mode'); if(saved) callMode=saved; }catch(e){}
+    const paint=()=>{ modesBox.querySelectorAll('[data-callmode]').forEach(b=>b.classList.toggle('on',b.dataset.callmode===callMode)); };
+    paint();
+    modesBox.addEventListener('click',e=>{ const b=e.target.closest('[data-callmode]'); if(!b) return; callMode=b.dataset.callmode; localStorage.setItem('nexa2_call_mode',callMode); paint(); });
+  }
   try{
     if(new URLSearchParams(location.search).get('call')==='1'){
       showOverlay();
