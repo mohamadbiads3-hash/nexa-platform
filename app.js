@@ -10257,3 +10257,25 @@ async function multiAgentBuild(text, body, nameHint){
     return orig.apply(this,args);
   };
 })();
+
+/* NEXA_ACCOUNT_CTX_V1 */
+(function(){
+  let me=null;
+  async function refreshAccount(){
+    try{ const r=await fetch('/api/me'); if(r.ok) me=await r.json(); }catch(e){}
+  }
+  window.__nexaAccount=()=>me;
+  refreshAccount();
+  setInterval(refreshAccount, 60000);
+  const origCtx=platformCtx;
+  platformCtx=function(){
+    const base=origCtx.apply(this,arguments);
+    let extra='';
+    try{
+      const a=me;
+      if(a) extra+='\n- حساب المستخدم الآن: الخطة '+String(a.plan||'free')+(a.owner?' (مالك المنصة)':'')+' · الرصيد المتبقي: '+(a.credits==null?'غير محدود':a.credits)+' من '+(a.limit==null?'غير محدود':a.limit)+' طلب اليوم.';
+      extra+='\n- ميزات المنصة الحديثة: البناء متعدد الوكلاء (مخطط/باحث/مصمم/مهندس/٣ بنّائين/مدمج/مختبر/مصلح/مراجع) داخل المحادثة؛ مكالمة صوتية في /?call=1 بأصوات سحابية؛ البحث الاحترافي بفلترة زمنية ومصادر متعددة وإجابات موثقة؛ اختيار نماذج NVIDIA متعددة (Nemotron/GLM/Kimi/MiniMax/Step/Qwen/Gemma)؛ مفضلة الردود ومؤشر الجودة؛ تنزيل مشروع ZIP وحزمة أندرويد؛ نشر Netlify.';
+    }catch(e){}
+    return base+extra;
+  };
+})();
