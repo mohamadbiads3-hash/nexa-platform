@@ -486,6 +486,28 @@ async function api(req, res, u){
     const key = 'chatjob:' + user + ':' + jobId;
     try { const raw = await DB.get(key); if (!raw) return json(res, 404, { error: 'not found' }); return json(res, 200, JSON.parse(raw)); } catch (e) { return json(res, 500, { error: 'read failed' }); }
   }
+  // ---- Real weather (wttr.in, no key needed) ----
+  if (p === '/api/weather' && req.method === 'GET') {
+    const city = String(u.searchParams.get('q') || '').trim().slice(0, 60);
+    if (!city) return json(res, 400, { error: 'q required' });
+    try {
+      const up = await fetch('https://wttr.in/' + encodeURIComponent(city) + '?format=j1&lang=ar', { headers: { 'User-Agent': 'curl/8.0' } });
+      if (!up.ok) return json(res, 502, { error: 'weather upstream ' + up.status });
+      const j = await up.json();
+      const cur = (j.current_condition || [])[0] || {};
+      const ar = (cur.lang_ar || [])[0];
+      const desc = (ar && ar.value) || (cur.weatherDesc && cur.weatherDesc[0] && cur.weatherDesc[0].value) || '';
+      const nearest = (j.nearest_area || [])[0];
+      const area = nearest && nearest.areaName && nearest.areaName[0] && nearest.areaName[0].value;
+      const country = nearest && nearest.country && nearest.country[0] && nearest.country[0].value;
+      return json(res, 200, {
+        city: (area ? area + (country ? '، ' + country : '') : city),
+        temp: cur.temp_C, feels: cur.FeelsLikeC, desc,
+        humidity: cur.humidity, wind: cur.windspeedKmph,
+        days: (j.weather || []).slice(0, 3).map(d => ({ date: d.date, max: d.maxtempC, min: d.mintempC }))
+      });
+    } catch (e) { return json(res, 502, { error: 'weather failed' }); }
+  }
   // ---- Cloud text-to-speech (free Google endpoint, no key needed) ----
   if (p === '/api/tts' && req.method === 'GET') {
     const text = String(u.searchParams.get('text') || '').slice(0, 300);

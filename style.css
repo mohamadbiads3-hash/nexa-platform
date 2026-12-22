@@ -1725,3 +1725,11 @@ body{overscroll-behavior:none}
 .call-settings select{max-width:100%;background:#111827;border:1px solid #26314d;border-radius:9px;padding:6px 8px;color:#e6e9f2;font-size:12px}
 .call-settings input[type=range]{accent-color:#7c3aed}
 .call-note{text-align:center;font-size:10.5px;color:#5f6a86;margin:10px 0 0;line-height:1.7}
+
+/* weather card in search */
+.sr-weather{margin-bottom:12px;background:linear-gradient(135deg,rgba(56,111,255,.16),rgba(124,58,237,.12));border:1px solid rgba(120,140,255,.28)}
+.sr-weather .wx-top{display:flex;align-items:baseline;justify-content:space-between;gap:10px;font-size:13px}
+.sr-weather .wx-temp{font-size:40px;font-weight:800;line-height:1.2;margin:4px 0}
+.sr-weather .wx-days{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;font-size:11.5px;opacity:.8}
+.sr-weather .wx-days span{padding:3px 9px;border-radius:99px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08)}
+.mq-clear{margin-inline-start:6px;font-size:11px;padding:3px 9px;border-radius:99px;border:1px solid rgba(255,255,255,.14);background:transparent;color:inherit;cursor:pointer}

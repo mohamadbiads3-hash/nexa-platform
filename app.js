@@ -1490,11 +1490,12 @@ function renderMissionQueue(){
     const c=$('#composer')||$('#input')?.parentElement;
     if(c)c.appendChild(el);
     el.addEventListener('click',e=>{
+      if(e.target.closest('[data-mqclear]')){ missionQueue=[]; renderMissionQueue(); return; }
       const b=e.target.closest('[data-mq]');if(!b)return;
       missionQueue.splice(+b.dataset.mq,1);renderMissionQueue();
     });
   }
-  el.innerHTML=missionQueue.map((t,i)=>'<span class="mq-item"><b>'+(i+1)+'</b> '+esc(String(t).slice(0,60))+' <button data-mq="'+i+'" title="إزالة">×</button></span>').join('');
+  el.innerHTML=missionQueue.map((t,i)=>'<span class="mq-item"><b>'+(i+1)+'</b> '+esc(String(t).slice(0,60))+' <button data-mq="'+i+'" title="إزالة">×</button></span>').join('')+(missionQueue.length?'<button class="mq-clear" data-mqclear="1">مسح الكل</button>':'');
   el.hidden=!missionQueue.length;
 }
 function schedList(){ try{ return JSON.parse(localStorage.getItem('nexa2_schedules')||'[]'); }catch(e){ return []; } }
@@ -1522,6 +1523,10 @@ function handleMissionCommand(txt){
     schedSave(list);
     schedNote('⏰ **جُدولت مهمة يومية** في '+String(hh).padStart(2,'0')+':'+String(mm).padStart(2,'0')+' — ستُنفَّذ تلقائياً كل يوم طالما المنصة مفتوحة:\n\n'+task);
     toast('جُدولت المهمة ⏰');
+    return true;
+  }
+  if(/^(?:مساعدة|مساعدة المهمة|help)$/i.test(t)){
+    schedNote('**وضع المهمة:**\n- تحكم بالكمبيوتر: أوامر مثل «افتح المتصفح»، «شغّل الكود»، «اقرأ الملف» (يتطلب جسر مهمة متصلاً).\n- جدولة: «جدول 08:00 مراجعة الرياضيات» · «جدول» لعرض القائمة · «جدول حذف 2».\n- قائمة الانتظار أسفل المربع: أضف عدة مهام ورتبها أو امسحها.\n- الأوامر الخطرة تُطلب تأكيدها قبل التنفيذ.');
     return true;
   }
   if(/^(?:جدول|جدولة)(?:\s+(?:قائمة|عرض|الجدول))?$/.test(t)){
@@ -3674,7 +3679,7 @@ async function aiGenerateApp(desc,tpl,priorHtml,instruction){
   }
   if(code&&!priorHtml){
     // quality gate: real runtime errors + missing requested features -> automatic repair rounds
-    for(let round=0;round<3;round++){
+    for(let round=0;round<4;round++){
       const v=await validateAppCode(code);
       const missing=missingFeatures(code,desc);
       const design=designChecksPlus(code);
@@ -9026,13 +9031,13 @@ async function summarizeChatNow(){
   const escRe=w=>w.replace(/[.*+?^$()|[\]\\]/g,'\\$&');
   const hl=(txt,words)=>{let t=esc(txt);(words||[]).forEach(w=>{if(!w||w.length<2)return;try{t=t.replace(new RegExp('('+escRe(w)+')','gi'),'<mark>$1</mark>')}catch(e){}});return t};
   const origSearch=doSearch;
-  let lastResults=[],lastQ='',lastMs=0;
+  let lastResults=[],lastQ='',lastMs=0,weatherCard=''; /* NEXA_SEARCH_WEATHER */
 
   function render(){
     const words=norm(lastQ).split(/\s+/).filter(w=>w.length>1);
     const filter=norm(($('#srFilter')&&$('#srFilter').value)||'');
     const list=lastResults.filter(r=>!filter||norm(r.title+' '+r.extract+' '+r.url).includes(filter));
-    box.innerHTML=list.length?list.map(r=>'<div class="panel sr-card" data-url="'+esc(r.url)+'"><div class="sr-top"><span class="sr-dom">'+esc(r.domain||dom(r.url))+'</span><a href="'+esc(r.url)+'" target="_blank" rel="noopener">'+hl(r.title,words)+'</a>'+(/^https:/.test(r.url)?'<span title="HTTPS آمن">🔒</span>':'<span title="HTTP غير آمن">⚠️</span>')+'</div><p class="muted small sr-url" dir="ltr">'+esc(r.url)+'</p><p class="sr-ext">'+hl((r.extract||'').slice(0,320),words)+'</p><div class="sr-actions"><button data-sract="open">فتح</button><button data-sract="read">قارئ</button><button data-sract="cite">استشهاد</button><button data-sract="copy">نسخ</button><button data-sract="sum">لخّص</button></div><div class="sr-reader" hidden></div></div>').join(''):'<p class="muted">لا نتائج مطابقة للفلتر.</p>';
+    box.innerHTML=weatherCard+(list.length?list.map(r=>'<div class="panel sr-card" data-url="'+esc(r.url)+'"><div class="sr-top"><span class="sr-dom">'+esc(r.domain||dom(r.url))+'</span><a href="'+esc(r.url)+'" target="_blank" rel="noopener">'+hl(r.title,words)+'</a>'+(/^https:/.test(r.url)?'<span title="HTTPS آمن">🔒</span>':'<span title="HTTP غير آمن">⚠️</span>')+'</div><p class="muted small sr-url" dir="ltr">'+esc(r.url)+'</p><p class="sr-ext">'+hl((r.extract||'').slice(0,320),words)+'</p><div class="sr-actions"><button data-sract="open">فتح</button><button data-sract="read">قارئ</button><button data-sract="cite">استشهاد</button><button data-sract="copy">نسخ</button><button data-sract="sum">لخّص</button></div><div class="sr-reader" hidden></div></div>').join(''):'<p class="muted">لا نتائج مطابقة للفلتر.</p>');
     const sources=new Set(lastResults.map(r=>r.domain||dom(r.url)));
     const meta=$('#srMeta'); if(meta) meta.textContent=list.length+' نتيجة · '+sources.size+' مصدر · '+lastMs+'ms · «'+lastQ+'»';
   }
@@ -9053,6 +9058,16 @@ async function summarizeChatNow(){
       try{const j=await apiFetch('/api/search?q='+encodeURIComponent(v));addAll(j.results,'search')}catch(e){}
     }
     if(results.length<3){try{const j=await apiFetch('/api/news?q='+encodeURIComponent(q));addAll((j.results||[]).map(n=>({title:n.title,url:n.link,extract:'خبر · '+(n.date||'')})),'news')}catch(e){}}
+    weatherCard='';
+    if(/طقس|الطقس|حرارة|درجة الحرارة|مطر|رياح|رطوبة|weather/i.test(q)){
+      let city=q.replace(/حالة|الطقس|طقس|الجو|اليوم|غدا|غداً|الآن|درجة|الحرارة|بمدينة|مدينة|كيف|ما|هو|عن/gi,' ').replace(/في/g,' ').replace(/[^\u0600-\u06FFA-Za-z\s]/g,' ').replace(/\s+/g,' ').trim();
+      if(city.length<2) city=localStorage.getItem('nexa2_last_city')||'الرياض';
+      try{
+        const w=await apiFetch('/api/weather?q='+encodeURIComponent(city));
+        weatherCard='<div class="panel sr-weather"><div class="wx-top"><b>'+esc(w.city||city)+'</b><span>'+esc(w.desc||'')+'</span></div><div class="wx-temp">'+esc(w.temp==null?'--':w.temp)+'°</div><div class="muted small">محسوسة '+esc(w.feels||'')+'° · رطوبة '+esc(w.humidity||'')+'% · رياح '+esc(w.wind||'')+' كم/س</div>'+((w.days||[]).length?'<div class="wx-days">'+w.days.map(d=>'<span>'+esc(d.date||'')+': '+esc(d.min||'')+'° - '+esc(d.max||'')+'°</span>').join('')+'</div>':'')+'</div>';
+        localStorage.setItem('nexa2_last_city', city);
+      }catch(e){ weatherCard='<div class="panel sr-weather"><b>تعذر جلب الطقس الآن</b><div class="muted small">تحقق من الاتصال وأعد المحاولة</div></div>'; }
+    }
     const seen=new Set();const uniq=[];
     for(const r of results){const k=norm(String(r.url).replace(/^https?:\/\//,'').replace(/\/+$/,''));if(!k||seen.has(k))continue;seen.add(k);uniq.push(r)}
     const per={};const div=[];
@@ -9223,7 +9238,8 @@ async function summarizeChatNow(){
   /* cloud speech (server /api/tts) with device fallback */
   async function cloudSpeak(text, lang2){
     const tk=(typeof getToken==='function')?await getToken().catch(()=>null):null;
-    const r=await fetch('/api/tts?lang='+encodeURIComponent(lang2||'ar')+'&text='+encodeURIComponent(text.slice(0,280)),{headers:tk?{'x-aios-token':tk}:{}});
+    const spd=Math.max(.6,Math.min(1,+(localStorage.getItem('nexa2_call_rate')||1)));
+    const r=await fetch('/api/tts?lang='+encodeURIComponent(lang2||'ar')+'&ttsspeed='+spd+'&text='+encodeURIComponent(text.slice(0,280)),{headers:tk?{'x-aios-token':tk}:{}});
     if(!r.ok) throw new Error('tts '+r.status);
     const blob=await r.blob();
     if(!blob.size) throw new Error('tts empty');
