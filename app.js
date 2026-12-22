@@ -836,7 +836,7 @@ async function aiImageUrl(prompt,w,h){
           cv.getContext('2d').drawImage(im,0,0,cv.width,cv.height);
           thumb=cv.toDataURL('image/jpeg',0.82);
         }catch(e){}
-        return { full, thumb, source:'NEXA Local · SDXL-Turbo' };
+        return { full, thumb, source:r.source || 'NEXA Local · SDXL-Turbo' };
       }
     }catch(e){ lastErr=e; }
     await new Promise(r=>setTimeout(r,8000));

@@ -716,6 +716,31 @@ async function api(req, res, u){
     const meter = await consumeCredit(req, 5);
     if (!meter.ok) return json(res, meter.status, { error: meter.error, plan: meter.plan, credits: meter.credits, limit: meter.limit, upgrade: true });
     const body = await readBody(req);
+    // ---- NVIDIA FLUX cloud image (uses the server-held key) ----
+    try {
+      const nvKey = loadNvKey();
+      if (nvKey && String(body.prompt || '').trim()) {
+        const up2 = await fetch('https://ai.api.nvidia.com/v1/genai/black-forest-labs/flux-3-image-klein', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + nvKey, Accept: 'application/json' },
+          body: JSON.stringify({ prompt: String(body.prompt || '').slice(0, 1200), width: body.width || 512, height: body.height || 512, steps: 4, cfg_scale: 3.5 })
+        });
+        const t2 = await up2.text();
+        if (up2.ok) {
+          let j2 = null; try { j2 = JSON.parse(t2); } catch (e) {}
+          let b64 = '';
+          if (j2) {
+            if (typeof j2.image === 'string') b64 = j2.image;
+            else if (j2.artifacts && j2.artifacts[0]) b64 = j2.artifacts[0].base64 || j2.artifacts[0].image || '';
+            else if (Array.isArray(j2.data) && j2.data[0]) b64 = j2.data[0].b64_json || '';
+          }
+          if (b64) {
+            if (!/^data:/.test(b64)) b64 = 'data:image/png;base64,' + b64;
+            return json(res, 200, { image: b64, source: 'NVIDIA FLUX 3 Klein' });
+          }
+        }
+      }
+    } catch (e) {}
     const call = () => fetch('http://127.0.0.1:8010/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     let up = null;
     try { up = await call(); } catch (e) { up = null; }
