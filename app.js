@@ -508,6 +508,7 @@ async function cloudReply(text,attachImgs,hist,sys,prov,onToken,opts){
     if(prov==='nvidia'&&viaServer){ if(key)hdr['x-nv-key']=key; try{ const tk=await getToken(); if(tk)hdr['x-aios-token']=tk; }catch(e){} }
     const jobId = (opts&&opts.jobId)||'';
     const r=await fetch(url,{method:'POST',headers:hdr,body:JSON.stringify({model:modelName,messages:[{role:'system',content:sys},...hist,{role:'user',content}],max_tokens:(opts&&opts.maxTokens)||65535,...(jobId?{jobId}:{}),...(prov==='nvidia'?(opts&&opts.fast?{reasoning_effort:'low',chat_template_kwargs:{enable_thinking:false}}:{reasoning_effort:'high',chat_template_kwargs:{enable_thinking:true}}):{}),...(onToken?{stream:true}:{})})});
+    if(!r.ok && (r.status===429 || r.status>=500)){ try{ toast('النموذج المختار لا يعمل مؤقتاً ('+r.status+') — نرجو تبديل النموذج أو إعادة المحاولة'); }catch(e){} }
     if(r.status===429){
       let j=null;try{ j=await r.json(); }catch(e){}
       if(j&&j.upgrade){ try{ toast(j.error||'نفدت الأرصدة اليومية'); openPlans(); }catch(e){} }
@@ -5895,7 +5896,13 @@ localStorage.setItem('nexa2_only_nvidia','1');
       {name:'Nemotron Super VL',label:'NVIDIA · Nemotron Super',desc:'nemotron-3.5-super-vl-120b-a12b — نموذج ثقيل 120B',tag:'NVIDIA',cloud:'nvidia',cloudModel:'nvidia/nemotron-3.5-super-vl-120b-a12b',group:0},
       {name:'MiniMax M3.1 Flash',label:'NVIDIA · MiniMax',desc:'minimax-m3.1-flash - سريع للمهام القصيرة',tag:'NVIDIA',cloud:'nvidia',cloudModel:'minimaxai/minimax-m3.1-flash',group:0},
       {name:'GLM 5.3 Flash',label:'NVIDIA · GLM',desc:'glm-5.3-flash - سريع ومنظم',tag:'NVIDIA',cloud:'nvidia',cloudModel:'z-ai/glm-5.3-flash',group:0},
-      {name:'Step 5 Preview',label:'NVIDIA · Step',desc:'step-5-preview - متعدد الوسائط',tag:'NVIDIA',cloud:'nvidia',cloudModel:'stepfun-ai/step-5-preview',group:0}
+      {name:'Step 5 Preview',label:'NVIDIA · Step',desc:'step-5-preview - متعدد الوسائط',tag:'NVIDIA',cloud:'nvidia',cloudModel:'stepfun-ai/step-5-preview',group:0},
+      {name:'Qwen 4 35B',label:'NVIDIA · Qwen',desc:'qwen4-35b-a3b - سريع ومتعدد اللغات',tag:'NVIDIA',cloud:'nvidia',cloudModel:'qwen/qwen4-35b-a3b',group:0},
+      {name:'Gemma 3 12B',label:'NVIDIA · Gemma',desc:'gemma-3-12b-it',tag:'NVIDIA',cloud:'nvidia',cloudModel:'google/gemma-3-12b-it',group:0},
+      {name:'Gemma 3 4B',label:'NVIDIA · Gemma',desc:'gemma-3-4b-it - خفيف',tag:'NVIDIA',cloud:'nvidia',cloudModel:'google/gemma-3-4b-it',group:0},
+      {name:'Nemotron Lightning',label:'NVIDIA · Lightning',desc:'nemotron-3.5-lightning-30b-a3b - سريع',tag:'NVIDIA',cloud:'nvidia',cloudModel:'nvidia/nemotron-3.5-lightning-30b-a3b',group:0},
+      {name:'Nemotron Bolt',label:'NVIDIA · Bolt',desc:'nemotron-3.5-bolt-e4b - خفيف جداً',tag:'NVIDIA',cloud:'nvidia',cloudModel:'nvidia/nemotron-3.5-bolt-e4b',group:0},
+      {name:'Nemotron Nano Omni',label:'NVIDIA · Nano',desc:'nemotron-3-nano-omni-30b-a3b-reasoning - استدلال',tag:'NVIDIA',cloud:'nvidia',cloudModel:'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning',group:0}
     ];
   };
 })();
