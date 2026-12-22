@@ -9115,7 +9115,7 @@ async function summarizeChatNow(){
   const escRe=w=>w.replace(/[.*+?^$()|[\]\\]/g,'\\$&');
   const hl=(txt,words)=>{let t=esc(txt);(words||[]).forEach(w=>{if(!w||w.length<2)return;try{t=t.replace(new RegExp('('+escRe(w)+')','gi'),'<mark>$1</mark>')}catch(e){}});return t};
   const origSearch=doSearch;
-  let lastResults=[],lastQ='',lastMs=0,weatherCard='',lastEngines=0; /* NEXA_SEARCH_WEATHER */
+  let lastResults=[],lastQ='',lastMs=0,weatherCard='',lastEngines=0,timeFilter='all'; /* NEXA_SEARCH_WEATHER */
 
   function render(){
     const words=norm(lastQ).split(/\s+/).filter(w=>w.length>1);
@@ -9143,7 +9143,7 @@ async function summarizeChatNow(){
     const addAll=(arr,src,limit)=>{(arr||[]).slice(0,limit||2).forEach(r=>{if(r&&r.title&&r.url)results.push({title:String(r.title),url:String(r.url),extract:String(r.extract||r.snippet||''),src,engine:String(r.engine||'')})})};
     lastEngines=0;
     try{
-      const j=await apiFetch('/api/omnisearch?q='+encodeURIComponent(q));
+      const j=await apiFetch('/api/omnisearch?q='+encodeURIComponent(q+(timeFilter!=='all'?' when:'+timeFilter:'')));
       const by={}; (j.results||[]).forEach(r=>{ const k=r.engine||'engine'; by[k]=by[k]||[]; if(k==='DuckDuckGo'||by[k].length<2) by[k].push(r); });
       lastEngines=Object.keys(by).length;
       Object.values(by).forEach(arr=>addAll(arr,'omni',2));
@@ -9206,6 +9206,7 @@ async function summarizeChatNow(){
   $('#searchQ').onkeydown=e=>{if(e.key==='Enter')run()};
 
   $('#srFilter')&&($('#srFilter').oninput=render);
+  $('#srTime')&&($('#srTime').addEventListener('click',e=>{ const b=e.target.closest('[data-stime]'); if(!b) return; timeFilter=b.dataset.stime; [...document.querySelectorAll('#srTime button')].forEach(x=>x.classList.toggle('on',x===b)); if(lastQ) run(); }));
   $('#srSummary')&&($('#srSummary').onclick=async()=>{
     if(!lastResults.length)return;
     const sb=$('#srSummaryBox'); if(!sb)return;
@@ -9967,4 +9968,16 @@ async function summarizeChatNow(){
     return r;
   };
   renderFavs();
+})();
+
+/* API library chips for studio prompt */
+(function(){
+  const lib=document.getElementById('apiLib'); if(!lib) return;
+  lib.addEventListener('click',e=>{
+    const b=e.target.closest('[data-api]'); if(!b) return;
+    const ta=document.getElementById('appDesc'); if(!ta) return;
+    ta.value=(ta.value.trim()+' '+b.dataset.api).trim();
+    ta.dispatchEvent(new Event('input'));
+    ta.focus();
+  });
 })();

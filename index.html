@@ -127,6 +127,7 @@
         <div class="search-pro" id="searchPro" hidden>
           <div class="row-inline" style="flex-wrap:wrap;gap:8px;margin-top:10px">
             <input id="srFilter" placeholder="فلترة النتائج...">
+            <span class="sr-time" id="srTime"><button data-stime="all" class="on">كل الوقت</button><button data-stime="1d">يوم</button><button data-stime="7d">أسبوع</button><button data-stime="30d">شهر</button></span>
             <button class="btn-ghost small" id="srSummary">✨ تلخيص بالذكاء</button>
             <button class="btn-ghost small" id="srTranslate">🌐 ترجمة</button>
             <button class="btn-ghost small" id="srExportMd">⬇ Markdown</button>
@@ -192,6 +193,8 @@
                   <option value="ts">TypeScript</option>
                 </select>
                 <label>عدد ملفات المشروع (10 - 250)</label><input id="fileCount" type="number" min="10" max="250" value="10">
+                <label>مكتبة الواجهات (أضف للوصف بضغطة)</label>
+                <div class="api-lib" id="apiLib"><button type="button" data-api="استخدم Open-Meteo للطقس الحقيقي (geocoding-api.open-meteo.com و api.open-meteo.com)">🌤️ طقس</button><button type="button" data-api="استخدم Aladhan لمواقيت الصلاة (api.aladhan.com/timingsByCity)">🕌 مواقيت</button><button type="button" data-api="استخدم Al Quran Cloud للقرآن (api.alquran.cloud/v1)">📖 قرآن</button><button type="button" data-api="استخدم REST Countries للدول (restcountries.com/v3.1)">🌍 دول</button><button type="button" data-api="استخدم open.er-api.com لأسعار العملات">💱 عملات</button></div>
                 <label>استيراد كود كسياق (اختياري)</label>
                 <div class="row-inline"><button type="button" class="btn-ghost small" id="importCodeBtn">اختر ملف كود...</button><span class="muted small" id="importCodeName">لا ملف</span></div>
                 <input type="file" id="importCodeInput" accept=".html,.htm,.css,.js,.jsx,.ts,.tsx,.py,.json,.md,.sql,.txt,.php,.java,.kt,.dart,.xml,.yml,.yaml" hidden>

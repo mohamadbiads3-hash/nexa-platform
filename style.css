@@ -2034,3 +2034,11 @@ body{overscroll-behavior:none}
 .fav-item{display:flex;align-items:center;gap:6px;font-size:11.5px;border:1px solid var(--border);border-radius:8px;padding:4px 8px}
 .fav-item span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .fav-item button{border:0;background:transparent;color:var(--muted);cursor:pointer;font-size:11px}
+
+/* time filter + api library */
+.sr-time{display:inline-flex;gap:4px;flex-wrap:wrap}
+.sr-time button{font-size:11px;padding:3px 10px;border-radius:99px;border:1px solid var(--border);background:transparent;color:var(--muted);cursor:pointer}
+.sr-time button.on{background:var(--hover);color:var(--text);font-weight:600}
+.api-lib{display:flex;gap:6px;flex-wrap:wrap}
+.api-lib button{font-size:11.5px;padding:4px 10px;border-radius:99px;border:1px solid var(--border);background:transparent;color:var(--muted);cursor:pointer}
+.api-lib button:hover{background:var(--hover);color:var(--text)}
