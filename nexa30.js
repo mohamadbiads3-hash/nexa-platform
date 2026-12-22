@@ -2405,3 +2405,28 @@ try { installRiskGate(); } catch (e) {}
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', installN30UI); else installN30UI();
 setTimeout(installN30UI, 400);
 })();
+
+/* NEXA_FIRST_USE_HINT */
+(function(){
+  const orig=N30.open;
+  N30.open=function(id){
+    const r=orig.apply(this,arguments);
+    try{
+      const seen=JSON.parse(localStorage.getItem('nexa2_tour_seen')||'[]');
+      if(!seen.includes(id)){
+        const f=(N30.features||[]).find(x=>x.id===id)||{title:'',desc:'',icon:''};
+        const m=document.querySelector('.modal.open');
+        if(f&&m){
+          const hint=document.createElement('div');
+          hint.className='n30-first-hint';
+          const escH=x=>String(x==null?'':x).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+          hint.innerHTML='<b>'+escH((f.icon||'')+' '+(f.title||''))+'</b><span>'+escH(f.desc||'')+'</span><button type="button" title="إخفاء">✕</button>';
+          m.prepend(hint);
+          hint.querySelector('button').onclick=()=>hint.remove();
+          seen.push(id); localStorage.setItem('nexa2_tour_seen',JSON.stringify(seen.slice(-100)));
+        }
+      }
+    }catch(e){}
+    return r;
+  };
+})();

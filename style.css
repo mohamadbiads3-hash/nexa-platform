@@ -2061,3 +2061,10 @@ body{overscroll-behavior:none}
 .cmp-out{flex:1;overflow:auto;max-height:58vh;font-size:13px;line-height:1.85;white-space:pre-wrap}
 .cmp-col button{align-self:flex-start}
 @media(max-width:760px){.cmp-grid{grid-template-columns:1fr}.cmp-col{border-inline-end:0;border-bottom:1px solid var(--border)}}
+
+/* first-use hint */
+.n30-first-hint{display:flex;align-items:center;gap:10px;margin:0 0 10px;padding:9px 12px;border-radius:12px;background:rgba(47,109,246,.12);border:1px solid rgba(47,109,246,.3);font-size:12px;line-height:1.7}
+.n30-first-hint b{flex:none;font-size:12.5px}
+.n30-first-hint span{flex:1;min-width:0;color:var(--muted)}
+.n30-first-hint button{flex:none;border:0;background:transparent;color:var(--muted);cursor:pointer;font-size:12px;padding:2px 6px;border-radius:6px}
+.n30-first-hint button:hover{background:var(--hover);color:var(--text)}
