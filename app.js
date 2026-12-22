@@ -2321,6 +2321,7 @@ async function apiFetch(pathname,opts){
     }
     let msg='',data=null;
     try{data=await r.json();msg=data.error||''}catch(e){}
+    if(!msg && r.status>=500) msg='الخدمة غير متاحة مؤقتاً ('+r.status+') — أعد المحاولة، مسودتك محفوظة.';
     const err=new Error(msg||('HTTP '+r.status));
     err.status=r.status;err.data=data;
     throw err;
@@ -9826,7 +9827,10 @@ async function summarizeChatNow(){
       }
     }catch(e){}
     if(!html){
-      body.innerHTML='<p class="muted">تعذر توليد التطبيق الآن. جرّب وصفاً أوضح أو أعد المحاولة.</p>';
+      body.innerHTML='<p class="muted">تعذر توليد التطبيق الآن (قد يكون النموذج مشغولاً أو الاتصال انقطع).</p><div class="sr-alt"><button data-appretry="1">↻ إعادة المحاولة</button><button data-appex="ابنِ لي تطبيق آلة حاسبة">مثال: حاسبة</button><button data-appex="ابنِ لي تطبيق قائمة مهام">مثال: مهام</button><button data-appex="ابنِ لي تطبيق طقس حقيقي">مثال: طقس</button></div>';
+      const rt=body.querySelector('[data-appretry]');
+      if(rt) rt.onclick=()=>{ const inp=document.getElementById('input'); if(inp){ inp.value=text; try{autoResize()}catch(e){} inp.focus(); } };
+      body.querySelectorAll('[data-appex]').forEach(b=>b.onclick=()=>{ const inp=document.getElementById('input'); if(inp){ inp.value=b.dataset.appex; try{autoResize()}catch(e){} inp.focus(); } });
       chat.messages.push({role:'ai',text:'تعذر توليد التطبيق الآن.',ts:Date.now()});
       try{save()}catch(e){}
       return;
@@ -9966,6 +9970,10 @@ async function summarizeChatNow(){
     if(ar>0) sc+=8;
     if(ar>=la) sc+=7;
     if(/(مصدر|المصادر|\[\d+\]|https?:\/\/)/.test(t)) sc+=5;
+    const foreign=(t.match(/[\u0E00-\u0E7F\u0400-\u04FF\u4E00-\u9FFF\uAC00-\uD7AF]/g)||[]).length;
+    if(foreign>0) sc-=45;
+    if(la>0&&ar>0&&la>ar*.5) sc-=15;
+    if(ar===0&&la>0) sc-=12;
     if(/(خطأ|تعذر|لم أستلم|⚠️)/.test(t.slice(0,80))) sc-=30;
     if(t.length<40) sc-=20;
     return Math.max(0,Math.min(100,sc));
