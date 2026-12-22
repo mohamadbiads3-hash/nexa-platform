@@ -9726,6 +9726,105 @@ async function summarizeChatNow(){
       +'<script>(function(){var T=document.getElementById("nxLiveT"),P=document.getElementById("nxLiveP"),O=document.getElementById("nxLiveOut"),I=document.getElementById("nxLiveI"),B=document.getElementById("nxLiveGo");T.onclick=function(){P.hidden=!P.hidden};async function go(){var city=(I.value||"").trim();O.textContent="جارٍ الجلب...";try{'+fn+'}catch(e){O.textContent="تعذر الجلب — تحقق من الاتصال"}}B.onclick=go;I.addEventListener("keydown",function(e){if(e.key==="Enter")go()});go();})();</script>';
     return html.includes('</body>')?html.replace('</body>',widget+'\n</body>'):html+widget;
   }
+
+/* NEXA_MULTI_AGENT_V1 */
+async function multiAgentBuild(text, body, nameHint){
+  const status=h=>{ try{ if(body) body.innerHTML='<div class="bstemp"><span class="spin-dot"></span> '+esc(h)+'</div>'; }catch(e){} };
+  const name=(nameHint||String(text).slice(0,40)||'تطبيقي').slice(0,48);
+  /* 1) المخطط */
+  status('المخطط: يفكك الطلب إلى أقسام...');
+  let plan=null;
+  try{
+    const out=await rawGen('أنت وكيل التخطيط في فريق بناء تطبيقات. فكك الطلب إلى 3 إلى 5 أقسام قصيرة (شاشات/ميزات) لكل قسم جملة واحدة، وحدد إن كان يحتاج API خارجي. أعد JSON فقط بهذا الشكل: {"name":"اسم التطبيق","sections":[{"title":"العنوان","goal":"ما يفعله"}],"needApi":true|false,"api":"open-meteo|aladhan|alquran|none"}\nالطلب: '+text, 420);
+    const m=String(out||'').match(/\{[\s\S]*\}/);
+    if(m) plan=JSON.parse(m[0]);
+  }catch(e){}
+  let sections=(plan&&Array.isArray(plan.sections)&&plan.sections.length)?plan.sections.slice(0,5).map(x=>typeof x==='string'?{title:x,goal:x}:(x||{})).filter(x=>x.title):[{title:'الواجهة الرئيسية',goal:'الواجهة الأساسية'},{title:'الوظائف',goal:'الوظائف الأساسية'}];
+  /* 2) الباحث (API) */
+  let apiCtx='';
+  const needApi=plan&&plan.needApi;
+  const apiKind=String((plan&&plan.api)||'none');
+  if(needApi){
+    status('الباحث: يجمع معلومات الـ API...');
+    try{
+      if(apiKind==='open-meteo') apiCtx='الطقس: استخدم https://geocoding-api.open-meteo.com/v1/search?name=CITY&count=1&language=ar ثم https://api.open-meteo.com/v1/forecast?latitude=LAT&longitude=LON&current_weather=true';
+      else if(apiKind==='aladhan') apiCtx='المواقيت: https://api.aladhan.com/v1/timingsByCity?city=CITY&country=&method=4';
+      else if(apiKind==='alquran') apiCtx='القرآن: https://api.alquran.cloud/v1/surah/1 وأيضاً https://api.alquran.cloud/v1/ayah/2:255/ar.alafasy';
+      else {
+        const j=await apiFetch('/api/omnisearch?q='+encodeURIComponent(text.slice(0,120)));
+        apiCtx=(j.results||[]).slice(0,3).map(r=>'- '+r.title+' :: '+String(r.extract||'').slice(0,120)).join('\n');
+      }
+    }catch(e){}
+  }
+  /* 3) مولد التصميمات (حتمي) */
+  status('مولد التصميم: يختار الهوية البصرية...');
+  const palettes=[
+    {bg:'#0b1120',card:'#121a2b',text:'#e8edf7',muted:'#8b96b2',accent:'#4f7cff',accent2:'#22d3ee'},
+    {bg:'#f7f8fc',card:'#ffffff',text:'#111827',muted:'#6b7280',accent:'#0f766e',accent2:'#d97706'},
+    {bg:'#140f1e',card:'#1d1630',text:'#f1eaff',muted:'#a99cc4',accent:'#a855f7',accent2:'#f472b6'}
+  ];
+  const pal=palettes[Math.abs(String(text).length)%palettes.length];
+  /* 4) المهندس (حتمي) */
+  status('المهندس: يحدد هيكل التطبيق...');
+  const tabs=sections.map((x,i)=>'<button class="m-tab'+(i===0?' on':'')+'" data-mtab="'+i+'">'+esc(x.title)+'</button>').join('');
+  /* 5) ٣ بنائين بالتوازي */
+  status('٣ بنّائين يكتبون الأقسام بالتوازي...');
+  const groups=[[],[],[]];
+  sections.forEach((sec,i)=>groups[i%3].push(sec));
+  const brief=g=>g.map((x,i)=>(i+1)+') '+x.title+': '+(x.goal||x.title)).join('\n');
+  const cssVars='--m-bg:'+pal.bg+';--m-card:'+pal.card+';--m-text:'+pal.text+';--m-muted:'+pal.muted+';--m-accent:'+pal.accent+';--m-accent2:'+pal.accent2+';';
+  const buildPrompt=g=>'أنت بنّاء واجهات في فريق. اكتب محتوى HTML لقسم/أقسام التطبيق التالي داخل التطبيق: '+text+'\n'
+    +'الأقسام المطلوبة منك:\n'+brief(g)+'\n'
+    +(apiCtx?('مصادر API حقيقية يجب استخدامها عبر fetch:\n'+apiCtx+'\n'):'')
+    +'قواعد:\n- أعد فقط مقتطفاً يبدأ بـ <div class="m-sec"> وينتهي بـ </div> مع <style> و<script> خاصة بك داخله إن لزم.\n- استخدم المتغيرات CSS: '+cssVars+'\n- كل زر يعمل، معالجة أخطاء، بيانات حقيقية أو محلية عبر localStorage.\n- التصميم عصري: بطاقات، حواف 14px، مسافات 14px، خطوط system-ui، RTL.\n- ممنوع placeholder أو TODO أو بيانات وهمية ثابتة.';
+  const settled=await Promise.allSettled(groups.filter(g=>g.length).map(g=>rawGen(buildPrompt(g),1600)));
+  const frags=settled.map(r=>r.status==='fulfilled'?String(r.value||''):'').filter(x=>x.trim());
+  const cleanFrag=f=>{
+    const t=String(f||'');
+    const d=t.match(/<div class="m-sec"[\s\S]*<\/div>\s*(?=<style|<script|$)/i);
+    if(d) return d[0];
+    const b=t.match(/<body[^>]*>([\s\S]*)<\/body>/i);
+    if(b) return b[1];
+    return t;
+  };
+  const parts=frags.map(cleanFrag);
+  /* 6) المدمج (حتمي) */
+  status('المدمج: يوحد الأقسام في تطبيق واحد...');
+  const viewSections=parts.map((frag,i)=>'<section class="m-view'+(i===0?' on':'')+'" data-mview="'+i+'">'+frag+'</section>').join('\n');
+  let html='<!--NEXA_MA_V1--><!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>'+esc(name)+'</title><style>\n'
+    +':root{'+cssVars+'}\n*{box-sizing:border-box}\nbody{margin:0;background:var(--m-bg);color:var(--m-text);font-family:system-ui,Tahoma,sans-serif;line-height:1.8}\n'
+    +'.m-appbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:10px;padding:12px 16px;background:color-mix(in srgb,var(--m-card) 88%,transparent);backdrop-filter:blur(12px);border-bottom:1px solid color-mix(in srgb,var(--m-text) 10%,transparent)}\n'
+    +'.m-appbar b{font-size:16px}\n.m-tabs{display:flex;gap:4px;overflow-x:auto;margin-inline-start:auto}\n.m-tab{border:0;background:transparent;color:var(--m-muted);font:inherit;font-size:12px;padding:6px 12px;border-radius:99px;cursor:pointer;white-space:nowrap}\n'
+    +'.m-tab.on{background:color-mix(in srgb,var(--m-accent) 22%,transparent);color:var(--m-text);font-weight:700}\n'
+    +'.m-main{max-width:1080px;margin:auto;padding:16px}\n.m-view{display:none}.m-view.on{display:block}\n'
+    +'.m-sec{margin-bottom:14px}\n.m-sec h2,.m-sec h3{margin:0 0 8px}\n.m-card{background:var(--m-card);border:1px solid color-mix(in srgb,var(--m-text) 10%,transparent);border-radius:14px;padding:14px}\n'
+    +'button,input,select,textarea{font:inherit}\n.m-btn{background:var(--m-accent);color:#fff;border:0;border-radius:10px;padding:9px 16px;cursor:pointer}\n.m-btn.ghost{background:transparent;color:var(--m-text);border:1px solid color-mix(in srgb,var(--m-text) 20%,transparent)}\n'
+    +'input,select,textarea{background:color-mix(in srgb,var(--m-card) 70%,var(--m-bg));border:1px solid color-mix(in srgb,var(--m-text) 14%,transparent);border-radius:10px;padding:8px 10px;color:var(--m-text)}\n'
+    +'@media(max-width:640px){.m-main{padding:12px}.m-appbar{flex-wrap:wrap}.m-tabs{width:100%;margin:0}}\n'
+    +'</style></head><body>\n<header class="m-appbar"><b>'+esc(name)+'</b><nav class="m-tabs">'+tabs+'</nav></header>\n<main class="m-main">'+viewSections+'</main>\n'
+    +'<script>(function(){var tabs=document.querySelectorAll("[data-mtab]"),views=document.querySelectorAll("[data-mview]");tabs.forEach(function(b){b.addEventListener("click",function(){tabs.forEach(function(x){x.classList.toggle("on",x===b)});views.forEach(function(v){v.classList.toggle("on",v.getAttribute("data-mview")===b.getAttribute("data-mtab"))})})});})();<\/script>\n</body></html>';
+  /* 7) المختبر */
+  status('المختبر: يشغل التطبيق ويجمع الأخطاء...');
+  let errors=[];
+  try{ const v=await validateAppCode(html); errors=(v&&v.errors)||[]; }catch(e){}
+  /* 8) المصلح */
+  if(errors.length){
+    status('المصلح: يصلح '+errors.length+' خطأ...');
+    try{
+      const fixed=await aiGenerateApp('', 'landing', html, 'أصلح أخطاء التشغيل التالية دون حذف ميزة: '+errors.slice(0,5).join(' | '));
+      const nh=(typeof normalizeResult==='function')?normalizeResult(fixed):null;
+      if(nh) html=nh;
+    }catch(e){}
+  }
+  /* 9) المراجع */
+  status('المراجع: يتأكد من المطابقة...');
+  try{
+    const low=String(text).toLowerCase();
+    if(/طقس|weather/.test(low) && !/open-meteo|weather|طقس|حرارة/.test(html.toLowerCase())) html=injectLiveWidget(html,text);
+    if(/إسلام|اسلام|صلاة|قرآن|قران/.test(low) && !/aladhan|alquran|صلاة|قرآن|قران/.test(html)) html=injectLiveWidget(html,text);
+  }catch(e){}
+  return html;
+}
   function appCard(bubble, html, desc, ts, files){
     bubble.innerHTML='';
     const card=document.createElement('div'); card.className='chat-app-card';
@@ -9828,7 +9927,7 @@ async function summarizeChatNow(){
       const tpl=(typeof pickTpl==='function')?pickTpl(desc):'landing';
       const __sections=String(text).split(/\n|،|\.|؛/).map(x=>x.trim()).filter(x=>x.length>12);
       const __baseAsk=__sections.length>6 ? (desc.slice(0,900)+' | المطلوب الآن: الأساس فقط (هيكل التطبيق والتبويبات الرئيسية مع أول ميزتين تعملان)، بلا تفاصيل إضافية.') : desc;
-      const raw=await aiGenerateApp(__baseAsk,tpl);
+      const raw=(localStorage.getItem('nexa2_multiagent')!=='0' && typeof multiAgentBuild==='function') ? await multiAgentBuild(__baseAsk, body, (typeof appName==='function'?appName(text):text.slice(0,40))) : await aiGenerateApp(__baseAsk,tpl);
       html=normalizeResult(raw);
     }catch(e){}
     try{
@@ -9849,7 +9948,7 @@ async function summarizeChatNow(){
     }catch(e){}
     /* NEXA_CHAT_APP_QUALITY_V1 */
     try{
-      if(html){
+      if(html && !/NEXA_MA_V1/.test(html)){
         for(let qr=0; qr<3; qr++){
           const placeholder=/your css|your code|your javascript|add your|todo\s*:|lorem ipsum|placeholder here|اكتب الكود هنا/i;
           const staticText=html.replace(/<script[\s\S]*?<\/script>/gi,'').replace(/<style[\s\S]*?<\/style>/gi,'').replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim();
@@ -9901,7 +10000,7 @@ async function summarizeChatNow(){
       const tplFn=(typeof STUDIO_TPL!=='undefined'&&STUDIO_TPL[tplKey])?STUDIO_TPL[tplKey]:null;
       const weak=!html || html.length<3800 || !/<script/i.test(html) || /your css|your code|add your|todo\s*:/i.test(html)
         || (/حاسب|اله حاسبة|آلة حاسبة/.test(text) && !/[+\-*/=]/.test(html));
-      if(tplFn && weak){
+      if(tplFn && weak && !/NEXA_MA_V1/.test(html)){
         html=tplFn({name:appName(text),color:'#2f6df6'});
         try{ if(typeof bmsg==='function') bmsg('استخدمت قالباً مضموناً جاهزاً (يعمل) لأن التوليد الحر لم يكن بجودة كافية.', 'ai'); }catch(e){}
       }
@@ -9918,7 +10017,7 @@ async function summarizeChatNow(){
     /* NEXA_STAGED_BUILD_V1 */
     try{
       const sections=String(text).split(/\n|،|\.|؛/).map(x=>x.trim()).filter(x=>x.length>12);
-      if(sections.length>6 && html){
+      if(sections.length>6 && html && !/NEXA_MA_V1/.test(html)){
         for(let pass=0; pass<2; pass++){
           if(!html || html.length<400){ break; }
           const part=sections.slice(2+pass*4, 6+pass*4).join('، ');
