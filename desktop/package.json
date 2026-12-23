@@ -1,0 +1,14 @@
+{
+  "name": "nexa-desktop",
+  "version": "1.0.0",
+  "private": true,
+  "description": "NEXA Desktop: an Electron shell that runs the NEXA platform in a desktop window",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron main.js",
+    "shortcut": "powershell -ExecutionPolicy Bypass -File create-shortcut.ps1"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2"
+  }
+}
