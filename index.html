@@ -312,7 +312,7 @@
               </div>
             </div>
             <div class="preview-stage" id="previewStage">
-              <iframe id="appPreview" class="app-frame" sandbox="allow-scripts allow-same-origin"></iframe>
+              <iframe id="appPreview" class="app-frame" sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-downloads allow-popups"></iframe>
               <button class="pv-float" id="pvFloatOpen" title="عرض الموقع في تبويب كامل"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="14" height="14"><path d="M14 3h7v7M21 3l-9 9"/><path d="M19 13v7a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h7"/></svg> عرض الموقع</button>
               <div class="pv-term hide" id="pvTerm">
                 <div class="pv-term-head"><i></i><i></i><i></i><span>NEXA · بناء التطبيق</span></div>
@@ -466,20 +466,71 @@
         </section>
 
 
-    <!-- Browser view -->
+    <!-- Browser view (NEXA in-platform browser) -->
     <section class="view" id="browserView">
-      <div class="scroll"><div class="library">
-        <h1>متصفح NEXA</h1>
-        <p class="lib-sub">متصفح داخل المنصة يتحكم به الذكاء الاصطناعي — يفتح صفحات المنصة ويقرأها وينقر ويكتب فيها.</p>
-        <div class="row-inline">
-          <input id="bvUrl" dir="ltr" value="/" placeholder="https://... أو /preview/...">
-          <button class="btn-dark" id="bvGo">فتح</button>
-          <button class="btn-ghost" id="bvBack">‹</button>
-          <button class="btn-ghost" id="bvReload">⟳</button>
+      <div class="bx-shell">
+        <div class="bx-chrome">
+          <div class="bx-tabs">
+            <div class="bx-tab" id="bvTab">
+              <svg class="bx-tab-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 4 5.6 4 9s-1.5 6.4-4 9c-2.5-2.6-4-5.6-4-9s1.5-6.4 4-9z"/></svg>
+              <span class="bx-tab-title" id="bvTabTitle">متصفح NEXA</span>
+              <span class="bx-tab-dot"></span>
+            </div>
+            <button class="bx-newtab" id="bvHomeTab" title="الصفحة الرئيسية للمتصفح" aria-label="الرئيسية"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 5v14M5 12h14"/></svg></button>
+          </div>
+          <div class="bx-bar">
+            <div class="bx-nav">
+              <button class="bx-ic" id="bvBack" title="رجوع" aria-label="رجوع"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+              <button class="bx-ic" id="bvFwd" title="تقدم" aria-label="تقدم"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button>
+              <button class="bx-ic" id="bvReload" title="إعادة التحميل" aria-label="تحديث"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 12a9 9 0 1 1-2.6-6.3M21 3v6h-6"/></svg></button>
+              <button class="bx-ic" id="bvHome" title="الرئيسية" aria-label="الرئيسية"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg></button>
+            </div>
+            <form class="bx-addr" id="bvForm" autocomplete="off">
+              <span class="bx-lock" id="bvLock" title="اتصال آمن"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></span>
+              <input id="bvUrl" dir="ltr" placeholder="اكتب رابطاً أو كلمة بحث ثم Enter…" spellcheck="false" autocomplete="off">
+              <button type="submit" class="bx-go" id="bvGo">فتح</button>
+            </form>
+            <div class="bx-tools">
+              <button class="bx-chip" id="bvReader" title="وضع القارئ — نص مرتب بدون إعلانات"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 5a2 2 0 0 1 2-2h13v18H6a2 2 0 0 1-2-2z"/><path d="M8 7h7M8 11h7"/></svg><span class="lbl">وضع القارئ</span></button>
+              <button class="bx-chip" id="bvAi" title="اطلب من NEXA قراءة هذه الصفحة وتلخيصها"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 16l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z"/></svg><span class="lbl">اسأل NEXA</span></button>
+            </div>
+          </div>
+          <div class="bx-progress" id="bvProgress" hidden><i></i></div>
         </div>
-        <div class="muted small" id="bvStatus" style="margin:8px 0">جاهز</div>
-        <iframe id="bvFrame" class="nb-frame" style="height:58vh;border:1px solid var(--border);border-radius:12px;background:#fff" sandbox="allow-scripts allow-same-origin allow-forms"></iframe>
-      </div></div>
+        <div class="bx-stage">
+          <div class="bx-start" id="bvStart">
+            <div class="bx-start-inner">
+              <div class="bx-hero">
+                <div class="bx-hero-badge"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 4 5.6 4 9s-1.5 6.4-4 9c-2.5-2.6-4-5.6-4-9s1.5-6.4 4-9z"/></svg> متصفح NEXA</div>
+                <h2>أي موقع… داخل المنصة</h2>
+                <p>تُفتح صفحات الويب عبر خادم NEXA داخل المتصفح مباشرة، ويمكنك أن تطلب من الذكاء الاصطناعي فتح صفحة وقراءتها والنقر والكتابة فيها — كل ذلك دون مغادرة المنصة.</p>
+                <form class="bx-bigsearch" id="bvSearchForm" autocomplete="off">
+                  <span aria-hidden="true"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg></span>
+                  <input id="bvSearchInput" placeholder="ابحث في الويب أو الصق رابطاً هنا…" spellcheck="false">
+                  <button type="submit">انتقال</button>
+                </form>
+              </div>
+              <div class="bx-links" id="bvLinks">
+                <button class="bx-link" data-bx-url="https://ar.wikipedia.org/wiki/%D8%A7%D9%84%D8%B1%D8%A6%D9%8A%D8%B3%D9%8A%D8%A9" style="--lc:#3b7ae0"><span class="bx-link-ic">W</span><span><b>ويكيبيديا العربية</b><small>ar.wikipedia.org</small></span></button>
+                <button class="bx-link" data-bx-url="https://www.bbc.com/arabic" style="--lc:#c0392b"><span class="bx-link-ic">B</span><span><b>BBC عربي</b><small>bbc.com/arabic</small></span></button>
+                <button class="bx-link" data-bx-url="https://www.aljazeera.net" style="--lc:#c9a227"><span class="bx-link-ic">A</span><span><b>الجزيرة</b><small>aljazeera.net</small></span></button>
+                <button class="bx-link" data-bx-url="https://github.com" style="--lc:#57606a"><span class="bx-link-ic">G</span><span><b>GitHub</b><small>github.com</small></span></button>
+                <button class="bx-link" data-bx-url="https://html.duckduckgo.com/html/?q=%D8%A3%D8%AE%D8%A8%D8%A7%D8%B1" style="--lc:#de5833"><span class="bx-link-ic">D</span><span><b>DuckDuckGo</b><small>duckduckgo.com</small></span></button>
+                <button class="bx-link" data-bx-url="https://example.com" style="--lc:#6b7cff"><span class="bx-link-ic">E</span><span><b>Example</b><small>example.com</small></span></button>
+              </div>
+              <div class="bx-note">🔒 للخصوصية: الصفحات الخارجية تعمل معزولة عن المنصة ولا تستطيع الوصول إلى بيانات حسابك أو ملفاتك. بعض التطبيقات المعتمدة كلياً على تسجيل الدخول قد تحتاج وضع القارئ.</div>
+            </div>
+          </div>
+          <iframe id="bvFrame" class="bx-frame" title="متصفح NEXA" hidden sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-downloads"></iframe>
+        </div>
+        <div class="bx-statusbar">
+          <span class="bx-dot" id="bvDot"></span>
+          <span id="bvStatus" class="bx-status-txt">جاهز</span>
+          <span class="bx-spacer"></span>
+          <span id="bvMeta" class="bx-meta"></span>
+          <span class="bx-badge">🔒 داخل المنصة</span>
+        </div>
+      </div>
     </section>
 
   </main>
@@ -826,19 +877,7 @@ ollama pull qwen2.5:3b</pre>
     <button class="avo-ic" id="avoNewTab" title="فتح في تبويب">↗</button>
     <button class="avo-ic" id="avoDevice" title="تغيير الجهاز">🖥</button>
   </div>
-  <div class="avo-stage" id="avoStage"><iframe id="avoFrame" sandbox="allow-scripts allow-same-origin"></iframe></div>
-</div>
-<div class="nexa-browser" id="nexaBrowser" hidden>
-  <div class="nb-bar">
-    <button class="nb-ic" id="nbBack" title="رجوع">‹</button>
-    <button class="nb-ic" id="nbFwd" title="تقدم">›</button>
-    <button class="nb-ic" id="nbReload" title="تحديث">⟳</button>
-    <input id="nbUrl" dir="ltr" placeholder="https://... أو /preview/..." value="/">
-    <button class="nb-go" id="nbGo">فتح</button>
-    <button class="nb-ic" id="nbClose" title="إغلاق">✕</button>
-  </div>
-  <div class="nb-status" id="nbStatus">متصفح NEXA — يتحكم به الذكاء الاصطناعي داخل المنصة فقط</div>
-  <iframe id="nbFrame" class="nb-frame" sandbox="allow-scripts allow-same-origin allow-forms"></iframe>
+  <div class="avo-stage" id="avoStage"><iframe id="avoFrame" sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-downloads allow-popups"></iframe></div>
 </div>
 <div class="toast" id="toast"></div>
 <script src="app.js"></script>

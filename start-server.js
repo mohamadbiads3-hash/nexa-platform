@@ -13,6 +13,7 @@ try {
 } catch (e) {}
 const DB = require('./db.js');
 let NX30 = null; try { NX30 = require('./nexa30-server.js'); } catch (e) { console.error('[nx30] load failed:', e.message); }
+let WEBPROXY = null; try { WEBPROXY = require('./nexa-webproxy.js'); } catch (e) { console.error('[webproxy] load failed:', e.message); }
 const ACCESS_PASSWORD = String(process.env.NEXA_PASSWORD || '').trim();
 const BRIDGE_KEY = String(process.env.NEXA_BRIDGE_KEY || '').trim();
 const GOOGLE_CLIENT_ID = String(process.env.GOOGLE_CLIENT_ID || '').trim();
@@ -323,6 +324,132 @@ function normUiStep(s){
   if (+s.after > 0) o.after = clamp(num(s.after), 1, 10000);
   return o;
 }
+
+/* NEXA_BG_JOBS_V2: NVIDIA chat runner that keeps generating in the cloud even if the client disconnects.
+   The upstream fetch is fully detached from the HTTP response; the final text is persisted in the job store. */
+const nvActiveJobs = new Map();
+function nvModelKeyFor(model){
+  try { const mk = JSON.parse(process.env.NVIDIA_MODEL_KEYS || '{}'); return (model && mk[model]) ? String(mk[model]) : ''; } catch(e){ return ''; }
+}
+function nvChatKeyFor(model){
+  const dedicated = nvModelKeyFor(model);
+  if (dedicated) return dedicated;
+  const saved = loadNvKey(); if (saved) return saved;
+  return String(process.env.NVIDIA_FLUX_KEY || process.env.NVIDIA_API_KEY || '').trim();
+}
+function nvStartChat(o){
+  const st = { jobId:o.jobId||'', text:'', reasoning:'', done:false, ok:false, opened:false, streamOk:false, statusCode:0, raw:'', error:'', listeners:new Set(), started:Date.now() };
+  if (st.jobId) nvActiveJobs.set(st.jobId, st);
+  const emit = (name, a, b) => { for (const l of Array.from(st.listeners)) { try { if (typeof l[name] === 'function') l[name](a, b); } catch(e){} } };
+  const finish = async (ok) => {
+    if (st.done) return; st.done = true; st.ok = !!ok;
+    const out = { status: st.ok ? 'done' : 'error', jobId: o.jobId||'', text: st.text.trim(), reasoning: st.reasoning.trim(), error: st.ok ? '' : (st.error || ('upstream ' + st.statusCode)), finished: Date.now(), model: o.model };
+    if (o.jobId && o.saveJob) { try { await o.saveJob(out); } catch(e){} }
+    emit('onDone', st);
+    st.listeners.clear();
+    if (st.jobId) { const t = setTimeout(() => { if (nvActiveJobs.get(st.jobId) === st) nvActiveJobs.delete(st.jobId); }, 90000); if (t.unref) t.unref(); }
+  };
+  (async () => {
+    const ctl = new AbortController();
+    let timedOut = false;
+    const doAbort = () => { timedOut = true; try { ctl.abort(); } catch(e){} };
+    const hardTimer = setTimeout(doAbort, Math.max(60000, o.timeoutMs || 330000));
+    let firstTimer = setTimeout(doAbort, 45000);
+    let idleTimer = null;
+    const resetIdle = () => { if (idleTimer) clearTimeout(idleTimer); idleTimer = setTimeout(doAbort, 110000); };
+    try {
+      const payload = Object.assign({}, o.payload, o.wantStream ? { stream: true } : {});
+      const up = await fetch('https://integrate.api.nvidia.com/v1/chat/completions', {
+        method:'POST',
+        headers:{ 'Content-Type':'application/json', Authorization:'Bearer ' + o.key, Accept: o.wantStream ? 'text/event-stream' : 'application/json' },
+        body: JSON.stringify(payload), signal: ctl.signal
+      });
+      if (firstTimer) { clearTimeout(firstTimer); firstTimer = null; }
+      st.statusCode = up.status;
+      const upCt = String(up.headers.get('content-type') || '');
+      if (o.wantStream && up.ok && up.body && /text\/event-stream/i.test(upCt)) {
+        st.opened = true; st.streamOk = true; emit('onOpen', 200, true);
+        const reader = up.body.getReader(); const dec = new TextDecoder(); let carry = '';
+        resetIdle();
+        while (true) {
+          const rd = await reader.read(); if (rd.done) break;
+          resetIdle();
+          const buf = Buffer.from(rd.value);
+          emit('onRaw', buf);
+          carry += dec.decode(rd.value, { stream:true });
+          let nl;
+          while ((nl = carry.indexOf('\n')) >= 0) {
+            const line = carry.slice(0, nl).trim(); carry = carry.slice(nl + 1);
+            if (!line.startsWith('data:')) continue;
+            const d = line.slice(5).trim(); if (!d || d === '[DONE]') continue;
+            let j = null; try { j = JSON.parse(d); } catch(e) { continue; }
+            const dl = j && j.choices && j.choices[0] && j.choices[0].delta || {};
+            const rc = dl.reasoning_content || dl.reasoning || '';
+            if (rc) st.reasoning += String(rc);
+            if (dl.content) st.text += String(dl.content);
+          }
+        }
+        st.error = st.text.trim() ? '' : 'empty_response';
+        await finish(!!st.text.trim());
+      } else {
+        const t = await up.text();
+        let j = null; try { j = JSON.parse(t); } catch(e) {}
+        const msg = j && j.choices && j.choices[0] && j.choices[0].message || {};
+        st.raw = t;
+        st.text = String(msg.content || '').trim();
+        st.reasoning = String(msg.reasoning_content || msg.reasoning || '').trim();
+        st.error = up.ok ? (st.text ? '' : 'empty_response') : String((j && j.error && (j.error.message || j.error)) || t.slice(0, 300));
+        st.opened = true; st.streamOk = false; emit('onOpen', st.statusCode, false);
+        await finish(up.ok && !!st.text);
+      }
+    } catch (e) {
+      st.error = (e && e.name === 'AbortError') || timedOut ? 'timeout' : String((e && e.message) || e).slice(0, 300);
+      if (!st.opened) { st.opened = true; emit('onOpen', 0, false); }
+      await finish(false);
+    } finally { clearTimeout(hardTimer); if (firstTimer) clearTimeout(firstTimer); if (idleTimer) clearTimeout(idleTimer); }
+  })();
+  return st;
+}
+function nvAttach(res, req, st, wantStream){
+  let sseStarted = false, closed = false;
+  const sseHead = () => {
+    if (sseStarted || closed) return;
+    res.writeHead(200, { 'Content-Type':'text/event-stream; charset=utf-8', 'Cache-Control':'no-cache, no-transform', 'Connection':'keep-alive', 'X-Accel-Buffering':'no' });
+    sseStarted = true;
+    try { if (res.flushHeaders) res.flushHeaders(); } catch(e){}
+  };
+  const sendFinished = (s) => {
+    if (closed) return;
+    if (s.ok) {
+      if (wantStream) {
+        try {
+          if (!sseStarted) { sseHead(); try { res.write('data: ' + JSON.stringify({ choices:[{ delta:{ content: s.text || '' } }] }) + '\n\n'); res.write('data: [DONE]\n\n'); } catch(e){} }
+        } catch(e){}
+        try { if (!res.writableEnded) res.end(); } catch(e){}
+      } else {
+        try { res.writeHead(200, { 'Content-Type':'application/json; charset=utf-8', 'Cache-Control':'no-store' }); res.end(JSON.stringify({ choices:[{ message:{ role:'assistant', content: s.text || '', reasoning_content: s.reasoning || '' } }] })); } catch(e){}
+      }
+      return;
+    }
+    if (sseStarted) { try { if (!res.writableEnded) res.end(); } catch(e){} return; }
+    const code = (s.statusCode && s.statusCode >= 400) ? s.statusCode : (s.error === 'timeout' ? 504 : 502);
+    const msg = (s.statusCode === 504 || s.error === 'timeout') ? 'النموذج المختار لا يعمل مؤقتاً (504) — نرجو تبديل النموذج أو إعادة المحاولة' : (s.error || 'upstream error');
+    let out = { error: msg };
+    if (s.raw) { try { const j = JSON.parse(s.raw); if (j && typeof j === 'object') out = Object.assign({}, j, { error: msg }); } catch(e){} }
+    try { res.writeHead(code, { 'Content-Type':'application/json; charset=utf-8', 'Cache-Control':'no-store' }); res.end(JSON.stringify(out)); } catch(e){}
+  };
+  if (st.done) { sendFinished(st); return; }
+  const l = {
+    onOpen: (status, streamOk) => { if (closed) return; if (streamOk && wantStream) sseHead(); },
+    onRaw: (buf) => { if (closed || !sseStarted) return; try { if (!res.writableEnded) res.write(buf); } catch(e){} },
+    onDone: (s) => { if (closed) return; sendFinished(s); }
+  };
+  st.listeners.add(l);
+  const drop = () => { closed = true; try { st.listeners.delete(l); } catch(e){} };
+  res.on('close', drop); res.on('error', drop); req.on('aborted', drop);
+  if (st.opened && st.streamOk) l.onOpen(200, true);
+}
+
 async function api(req, res, u){
   const p = u.pathname;
   const origin = req.headers.origin;
@@ -335,7 +462,9 @@ async function api(req, res, u){
   if (p === '/api/token') return json(res, 200, { token: TOKEN });
   // logout is a cookie-session action; allow same-origin session without x-aios-token
   const isLogout = p === '/api/logout' && req.method === 'POST';
-  if (!authed(req) && !(isLogout && isAuthorized(req)) && !(p === '/api/pc' && bridgeOk(req)) && !publicApi(p, req.method)) return json(res, 401, { error: 'unauthorized' });
+  /* the in-platform browser iframe navigates with the session cookie only (no custom headers on navigation) */
+  const isWebProxy = (p === '/api/webpage' || p === '/api/webpage/' || p === '/api/readpage') && req.method === 'GET' && isAuthorized(req);
+  if (!authed(req) && !isWebProxy && !(isLogout && isAuthorized(req)) && !(p === '/api/pc' && bridgeOk(req)) && !publicApi(p, req.method)) return json(res, 401, { error: 'unauthorized' });
   // ---- CLOUD DATABASE (sync of chats/settings/library) ----
   if (p === '/api/db/status') { await dbReady; return json(res, 200, { ok: true, ...(await DB.status()) }); }
   if (p === '/api/db/pull') { await dbReady; const data = await DB.all(''); return json(res, 200, { ok: true, data }); }
@@ -450,7 +579,7 @@ async function api(req, res, u){
       if (ex) {
         const j = JSON.parse(ex);
         if (j && j.status === 'done') return json(res, 200, j);
-        if (j && j.status === 'running' && (Date.now() - (+j.started||0)) < 180000) return json(res, 202, { ok:true, status:'running', jobId });
+        if (j && j.status === 'running' && nvActiveJobs.has(jobId)) return json(res, 202, { ok:true, status:'running', jobId });
       }
     } catch (e) {}
     const meter = await consumeCredit(req, 1);
@@ -458,25 +587,14 @@ async function api(req, res, u){
     const messages = Array.isArray(body.messages) ? body.messages.slice(-24).map(m => ({ role: String((m&&m.role)||'user').slice(0,20), content: String((m&&m.content)||'').slice(0,24000) })) : [];
     const rawModel = String(body.model || '').trim();
     const model = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.:-]+$/.test(rawModel) ? rawModel : (process.env.NVIDIA_MODEL || 'nvidia/nemotron-3.5-super-vl-120b-a12b');
-    const maxTokens = Math.max(64, Math.min(4096, +(body.max_tokens || 1400)));
+    const nvKey = String(req.headers['x-nv-key'] || '').trim() || nvChatKeyFor(model);
+    if (!nvKey) return json(res, 400, { error: 'NVIDIA key required' });
+    const maxTokens = Math.max(64, Math.min(16000, +(body.max_tokens || 1400)));
     const temperature = body.temperature == null ? 0.6 : +body.temperature;
-    const payload = { model, messages, max_tokens: maxTokens, temperature, stream: false, reasoning_effort: body.reasoning_effort || 'high', chat_template_kwargs: body.chat_template_kwargs || { enable_thinking: true } };
-    const pending = { status:'running', jobId, started: Date.now() };
-    try { await DB.put(key, JSON.stringify(pending)); } catch (e) {}
-    (async () => {
-      try {
-        const r = await fetch('https://integrate.api.nvidia.com/v1/chat/completions', { method:'POST', headers:{ 'Content-Type':'application/json', 'Authorization':'Bearer '+loadNvKey(), 'Accept':'application/json' }, body: JSON.stringify(payload) });
-        const t = await r.text();
-        let j = null; try { j = JSON.parse(t); } catch (e) {}
-        const msg = j && j.choices && j.choices[0] && j.choices[0].message || {};
-        const text = String(msg.content || '').trim();
-        const reasoning = String(msg.reasoning_content || msg.reasoning || '').trim();
-        const out = { status: (r.ok && text) ? 'done' : 'error', jobId, text, reasoning, error: (!r.ok ? ((j && j.error && (j.error.message||j.error)) || t.slice(0,300)) : (!text ? 'empty_response' : '')), finished: Date.now(), credits: meter.credits ?? null, model };
-        try { await DB.put(key, JSON.stringify(out)); } catch (e) {}
-      } catch (e) {
-        try { await DB.put(key, JSON.stringify({ status:'error', jobId, error:String(e && e.message || e).slice(0,300), finished: Date.now() })); } catch (e2) {}
-      }
-    })();
+    const payload = { model, messages, max_tokens: maxTokens, temperature, reasoning_effort: body.reasoning_effort || 'high', chat_template_kwargs: body.chat_template_kwargs || { enable_thinking: true } };
+    const saveJob = async (o) => { try { await DB.put(key, JSON.stringify(o)); } catch (e) {} };
+    await saveJob({ status:'running', jobId, started: Date.now(), model });
+    nvStartChat({ jobId, key: nvKey, payload, model, wantStream: false, saveJob });
     return json(res, 202, { ok:true, status:'running', jobId, credits: meter.credits ?? null });
   }
   if (p === '/api/chat/job' && req.method === 'GET') {
@@ -484,7 +602,15 @@ async function api(req, res, u){
     if (!jobId) return json(res, 400, { error: 'id required' });
     const user = identityOf(req);
     const key = 'chatjob:' + user + ':' + jobId;
-    try { const raw = await DB.get(key); if (!raw) return json(res, 404, { error: 'not found' }); return json(res, 200, JSON.parse(raw)); } catch (e) { return json(res, 500, { error: 'read failed' }); }
+    try {
+      const raw = await DB.get(key); if (!raw) return json(res, 404, { error: 'not found' });
+      const j = JSON.parse(raw);
+      if (j && j.status === 'running' && !nvActiveJobs.has(jobId) && (Date.now() - (+j.started || 0)) > 480000) {
+        j.status = 'error'; j.error = 'timeout'; j.finished = Date.now();
+        try { await DB.put(key, JSON.stringify(j)); } catch (e) {}
+      }
+      return json(res, 200, j);
+    } catch (e) { return json(res, 500, { error: 'read failed' }); }
   }
   // ---- Omnisearch: aggregate 10+ engines ----
   if (p === '/api/omnisearch' && req.method === 'GET') {
@@ -659,63 +785,47 @@ async function api(req, res, u){
     } catch (e) { return json(res, 502, { error: 'tts failed' }); }
   }
   if (p === '/api/nvidia' && req.method === 'POST') {
-    let key = String(req.headers['x-nv-key'] || '').trim() || loadNvKey();
+    const body = await readBody(req);
+    /* Only forward real provider model ids (vendor/model); placeholders from a stale client UI fall back. */
+    const rawModel = String((body && body.model) || '').trim();
+    const model = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.:-]+$/.test(rawModel) ? rawModel : (process.env.NVIDIA_MODEL || 'nvidia/nemotron-3.5-super-vl-120b-a12b');
+    const key = String(req.headers['x-nv-key'] || '').trim() || nvChatKeyFor(model);
     if (!key) return json(res, 400, { error: 'NVIDIA key required' });
+    const wantStream = !!body.stream;
+    const jobId = String((body && body.jobId) || '').replace(/[^a-zA-Z0-9_-]/g,'').slice(0,100);
+    const jobKey = jobId ? ('chatjob:' + identityOf(req) + ':' + jobId) : '';
+    const saveJob = async (obj) => { if (!jobKey) return; try { await DB.put(jobKey, JSON.stringify(obj)); } catch(e){} };
+    const sendStored = (j) => {
+      try {
+        if (wantStream) {
+          res.writeHead(200, { 'Content-Type':'text/event-stream; charset=utf-8', 'Cache-Control':'no-cache, no-transform', 'X-Accel-Buffering':'no' });
+          res.write('data: ' + JSON.stringify({ choices:[{ delta:{ content: String(j.text || '') } }] }) + '\n\n');
+          res.write('data: [DONE]\n\n');
+          res.end();
+        } else {
+          res.writeHead(200, { 'Content-Type':'application/json; charset=utf-8', 'Cache-Control':'no-store' });
+          res.end(JSON.stringify({ choices:[{ message:{ role:'assistant', content: String(j.text || '') } }] }));
+        }
+      } catch(e){}
+    };
+    /* 1) a job with this id already exists: never double-charge or start a second upstream run */
+    if (jobKey) {
+      let ex = null; try { const raw = await DB.get(jobKey); if (raw) ex = JSON.parse(raw); } catch(e){}
+      if (ex && ex.status === 'done' && ex.text) return sendStored(ex);
+      if (ex && ex.status === 'running' && (Date.now() - (+ex.started || 0)) < 420000) {
+        const act = nvActiveJobs.get(jobId);
+        if (act) { if (ex.credits != null) { try { res.setHeader('x-nexa-credits', String(ex.credits)); } catch(e){} } return nvAttach(res, req, act, wantStream); }
+      }
+    }
     const meter = await consumeCredit(req, 1);
     if (!meter.ok) return json(res, meter.status, { error: meter.error, plan: meter.plan, credits: meter.credits, limit: meter.limit, upgrade: true });
     if (meter.credits != null) res.setHeader('x-nexa-credits', String(meter.credits));
     res.setHeader('x-nexa-plan', meter.plan || 'free');
-    const body = await readBody(req);
-    /* Only forward real provider model ids (vendor/model); placeholders like "default" or
-       "gpt-4o-mini" from a stale client UI fall back to the server-selected model. */
-    const rawModel = String((body && body.model) || '').trim();
-    const model = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.:-]+$/.test(rawModel) ? rawModel : (process.env.NVIDIA_MODEL || 'nvidia/nemotron-3.5-super-vl-120b-a12b');
-    try{
-      if(!String(req.headers['x-nv-key'] || '').trim()){
-        const mk = JSON.parse(process.env.NVIDIA_MODEL_KEYS || '{}');
-        if(mk[model]) key = mk[model];
-      }
-    }catch (e) {}
-    const payload = { ...body, model, reasoning_effort: body.reasoning_effort || 'high', chat_template_kwargs: body.chat_template_kwargs || { enable_thinking: true } };
-    const jobId = String((body && body.jobId) || '').replace(/[^a-zA-Z0-9_-]/g,'').slice(0,100);
-    const jobKey = jobId ? ('chatjob:' + identityOf(req) + ':' + jobId) : '';
-    const saveJob = async (obj) => { if(!jobKey) return; try { await DB.put(jobKey, JSON.stringify(obj)); } catch(e){} };
-    if (jobKey) await saveJob({ status:'running', jobId, started: Date.now() });
-    try {
-      const up = await fetch('https://integrate.api.nvidia.com/v1/chat/completions', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
-        body: JSON.stringify(payload)
-      });
-      if (body.stream && up.ok && up.body) {
-        res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
-        const reader = up.body.getReader();
-        let acc=''; let accR='';
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          const buf = Buffer.from(value);
-          try { res.write(buf); } catch(e) { /* client left; keep collecting */ }
-          // best-effort parse for background resume
-          try {
-            const chunk = buf.toString('utf8');
-            for (const line of chunk.split('\n')) {
-              const t=line.trim(); if(!t.startsWith('data:')||t.includes('[DONE]')) continue;
-              try { const j=JSON.parse(t.slice(5).trim()); const d=j&&j.choices&&j.choices[0]&&j.choices[0].delta||{}; if(d.content) acc+=String(d.content); if(d.reasoning_content||d.reasoning) accR+=String(d.reasoning_content||d.reasoning); } catch(e){}
-            }
-          } catch(e){}
-        }
-        if (jobKey) await saveJob({ status: acc.trim() ? 'done' : 'error', jobId, text: acc.trim(), reasoning: accR.trim(), finished: Date.now(), model });
-        try { return res.end(); } catch(e){ return; }
-      }
-      const text = await up.text();
-      if (jobKey) {
-        let j=null; try{ j=JSON.parse(text); }catch(e){}
-        const msg = j && j.choices && j.choices[0] && j.choices[0].message || {};
-        await saveJob({ status: (up.ok && (msg.content||'').trim()) ? 'done' : 'error', jobId, text: String(msg.content||'').trim(), reasoning: String(msg.reasoning_content||msg.reasoning||'').trim(), error: up.ok ? '' : String((j&&j.error&&(j.error.message||j.error))||text.slice(0,300)), finished: Date.now(), model });
-      }
-      try { res.writeHead(up.status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); return res.end(text); } catch(e){ return; }
-    } catch (e) { if (jobKey) await saveJob({ status:'error', jobId, error:String(e.message||e).slice(0,300), finished: Date.now() }); try { return json(res, 502, { error: e.message }); } catch(e2){ return; } }
+    if (jobKey) await saveJob({ status:'running', jobId, started: Date.now(), credits: meter.credits == null ? null : meter.credits, model });
+    const payload = Object.assign({}, body, { model, reasoning_effort: body.reasoning_effort || 'high', chat_template_kwargs: body.chat_template_kwargs || { enable_thinking: true } });
+    delete payload.jobId; delete payload.stream;
+    const st = nvStartChat({ jobId, key, payload, model, wantStream, saveJob });
+    return nvAttach(res, req, st, wantStream);
   }
 
   if (p === '/api/imggen' && req.method === 'POST') {
@@ -876,6 +986,16 @@ async function api(req, res, u){
       }).filter(i => i.title && i.link);
       return json(res, 200, { query: q, results: items });
     } catch(e) { return json(res, 200, { query: q, results: [], error: e.message }); }
+  }
+  /* NEXA platform browser: safe server-side web proxy (pages open inside the platform even if the site blocks iframes) */
+  if ((p === '/api/webpage' || p === '/api/webpage/') && (req.method === 'GET' || req.method === 'HEAD')) {
+    if (!WEBPROXY) return json(res, 500, { error: 'web proxy unavailable' });
+    if (u.searchParams.get('format') === 'json') return WEBPROXY.readPage(req, res, u, { json });
+    return WEBPROXY.proxyPage(req, res, u, { json });
+  }
+  if (p === '/api/readpage' && req.method === 'GET') {
+    if (!WEBPROXY) return json(res, 500, { error: 'web proxy unavailable' });
+    return WEBPROXY.readPage(req, res, u, { json });
   }
   if (p === '/api/read') {
     const target = u.searchParams.get('url') || '';
@@ -1363,6 +1483,9 @@ const server = http.createServer(async (req, res) => {
   });
 });
 if (NX30) { try { NX30.init({ DB, json, readBody, currentUser, identityOf, consumeCredit, planOf, limitOf, userRecord, saveUser, OWNER_EMAILS, ACCESS_PASSWORD, TOKEN, loadNvKey, logCommand, revokeSessions, userCookieHeader, verifyTotp, cookieTs }); } catch (e) { console.error('[nx30] init', e.message); } }
+/* NEXA_SAFE_ERRORS_V2 */
+process.on('uncaughtException', e => { console.error('[uncaught]', e && e.message || e); });
+process.on('unhandledRejection', e => { console.error('[unhandled]', e && e.message || e); });
 server.listen(PORT, HOST, () => {
   const url = 'http://localhost:' + PORT;
   console.log('NEXA running at ' + url + '  (Ctrl+C to stop)');

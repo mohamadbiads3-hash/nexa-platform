@@ -400,65 +400,146 @@ async function streamSSE(r,onToken){
   }
   return out;
 }
+/* NEXA_BG_RESUME_V2 — cloud-continued replies that survive leaving the app */
 function nexaJobId(chatId, salt){ return 'bg_' + String(chatId||'c').replace(/[^a-zA-Z0-9_-]/g,'').slice(0,24) + '_' + String(salt||Date.now()); }
 function nexaPendingSave(obj){ try{ localStorage.setItem('nexa2_pending_reply', JSON.stringify(obj)); }catch(e){} }
 function nexaPendingClear(jobId){ try{ const cur=JSON.parse(localStorage.getItem('nexa2_pending_reply')||'null'); if(!cur || !jobId || cur.jobId===jobId) localStorage.removeItem('nexa2_pending_reply'); }catch(e){} }
 function nexaPendingGet(){ try{ return JSON.parse(localStorage.getItem('nexa2_pending_reply')||'null'); }catch(e){ return null; } }
-async function nexaResumePendingReply(){
-  const p = nexaPendingGet();
-  if(!p || !p.jobId || !p.chatId) return;
-  // don't interrupt active busy generation
-  if(typeof busy !== 'undefined' && busy) return;
-  try {
-    const tk = (typeof getToken==='function') ? await getToken().catch(()=>null) : null;
-    const headers = tk ? {'x-aios-token':tk} : {};
-    const r = await fetch('/api/chat/job?id='+encodeURIComponent(p.jobId), { headers });
-    if(!r.ok) { if(r.status===404 && (Date.now()-(+p.ts||0))>10*60*1000) nexaPendingClear(p.jobId); return; }
-    const j = await r.json();
-    if(j && j.status==='running') { setTimeout(nexaResumePendingReply, 2500); return; }
-    if(j && j.status==='done' && j.text){
-      const chat = (typeof chats!=='undefined' ? chats : []).find(c=>c.id===p.chatId);
-      if(chat){
-        const msgs = chat.messages||[];
-        const last = msgs[msgs.length-1];
-        // avoid duplicate if reply already present
-        if(!(last && last.role==='ai' && String(last.text||'').trim() === String(j.text).trim())){
-          const msg = {role:'ai', text:String(j.text), ts:Date.now(), stats:{words:(String(j.text).match(/[\p{L}\p{N}]+/gu)||[]).length, chars:String(j.text).length, ms:0, model:(j.model||'NEXA')}, resumed:true};
-          msgs.push(msg);
-          if(chat.messages.length===2&&chat.messages[0].role==='user'&&chat.title===String(chat.messages[0].text||'').slice(0,44)){
-            const st = (typeof smartTitle==='function') ? smartTitle(chat.messages[0].text) : null;
-            if(st&&st!==chat.title) chat.title=st;
-          }
-          try{ if(typeof save==='function') save(); }catch(e){}
-          try{ if(typeof currentId!=='undefined' && currentId===chat.id && typeof renderChat==='function') renderChat(chat); }catch(e){}
-          try{ if(typeof renderHistory==='function') renderHistory(); }catch(e){}
-          try{ toast('✅ اكتمل الرد الذي بدأته سابقاً'); }catch(e){}
-        }
-      }
-      nexaPendingClear(p.jobId);
-      return;
+async function nexaJobFetch(jobId){
+  try{
+    const tk=(typeof getToken==='function') ? await getToken().catch(()=>null) : null;
+    const headers={}; if(tk) headers['x-aios-token']=tk;
+    const r=await fetch('/api/chat/job?id='+encodeURIComponent(jobId),{headers,cache:'no-store'});
+    if(r.status===404) return {missing:true};
+    if(!r.ok) return {failed:true,status:r.status};
+    return await r.json();
+  }catch(e){ return {failed:true,net:true}; }
+}
+/* Waits for a server-side job to finish. The server keeps generating even if this page is frozen/closed. */
+async function nexaWaitJob(jobId, opts){
+  const deadline=Date.now()+((opts&&opts.maxMs)||9*60*1000);
+  let missingCount=0;
+  while(Date.now()<deadline){
+    const j=await nexaJobFetch(jobId);
+    if(j && !j.failed){
+      if(j.missing){ missingCount++; if(missingCount>=4) return {status:'missing'}; }
+      else if(j.status==='done' && j.text) return j;
+      else if(j.status==='error' || j.status==='timeout') return j;
     }
-    if(j && j.status==='error'){ nexaPendingClear(p.jobId); return; }
-  } catch(e) {
-    // network error -> retry later
-    setTimeout(nexaResumePendingReply, 4000);
+    await new Promise(r=>setTimeout(r,(opts&&opts.intervalMs)||2500));
   }
+  return {status:'timeout'};
+}
+function nexaAppendResumed(chatId, job, pending){
+  try{
+    if(typeof chats==='undefined') return false;
+    let chat=chats.find(c=>c.id===chatId);
+    if(!chat && pending && pending.userText){
+      chat={id:chatId||uid(), title:String(pending.title||pending.userText).slice(0,44), messages:[{role:'user',text:String(pending.userText),ts:+pending.ts||Date.now()}]};
+      chats.unshift(chat);
+    }
+    if(!chat) return false;
+    const text=String(job.text||'').trim(); if(!text) return false;
+    const msgs=chat.messages||[];
+    let lastAi=null; for(let i=msgs.length-1;i>=0;i--){ if(msgs[i].role==='ai'){ lastAi=msgs[i]; break; } }
+    if(lastAi && String(lastAi.text||'').trim()===text) return false;
+    const msg={role:'ai', text, ts:Date.now(), resumed:true, stats:{words:(text.match(/[\p{L}\p{N}]+/gu)||[]).length, chars:text.length, ms:(job.finished && job.started) ? Math.max(0, job.finished-job.started) : 0, model:(job.model||'NEXA')}};
+    if(lastAi && lastAi.fallback && !lastAi.resumed){ Object.assign(lastAi, msg); delete lastAi.fallback; }
+    else {
+      msgs.push(msg);
+      if(chat.messages.length===2 && chat.messages[0].role==='user' && typeof smartTitle==='function'){
+        const st=smartTitle(chat.messages[0].text); if(st && st!==chat.title) chat.title=st;
+      }
+    }
+    try{ if(typeof save==='function') save(); }catch(e){}
+    try{
+      const activeView=document.querySelector('.view.active');
+      const onChatView=!activeView || activeView.id==='chatView';
+      if((typeof currentId==='undefined' || !currentId) && typeof loadChat==='function' && onChatView){
+        loadChat(chat.id); /* user came back to the platform — open the conversation whose reply just finished */
+      } else if(typeof currentId!=='undefined' && currentId===chat.id && typeof renderChat==='function'){
+        renderChat(chat);
+      }
+    }catch(e){}
+    try{ if(typeof renderHistory==='function') renderHistory(); }catch(e){}
+    try{ if(typeof scrollDown==='function') scrollDown(); }catch(e){}
+    return true;
+  }catch(e){ return false; }
+}
+let nexaResumeTimer=null;
+async function nexaResumePendingReply(){
+  const p=nexaPendingGet();
+  if(!p || !p.jobId || !p.chatId) return;
+  if(typeof busy!=='undefined' && busy){ clearTimeout(nexaResumeTimer); nexaResumeTimer=setTimeout(nexaResumePendingReply, 3500); return; }
+  const j=await nexaJobFetch(p.jobId);
+  if(!j || j.failed){ nexaResumeTimer=setTimeout(nexaResumePendingReply, 6000); return; }
+  if(j.missing){
+    if(Date.now()-(+p.ts||0) > 150000) nexaPendingClear(p.jobId);
+    else nexaResumeTimer=setTimeout(nexaResumePendingReply, 5000);
+    return;
+  }
+  if(j.status==='running'){
+    if(Date.now()-(+p.ts||0) > 12*60*1000){ nexaPendingClear(p.jobId); return; }
+    nexaResumeTimer=setTimeout(nexaResumePendingReply, 3000); return;
+  }
+  if(j.status==='done' && j.text){
+    const added=nexaAppendResumed(p.chatId, j, p);
+    nexaPendingClear(p.jobId);
+    if(added){ try{ toast('✅ اكتمل الرد الذي بدأته سابقاً — استمر التوليد في السحابة'); }catch(e){} }
+    return;
+  }
+  if(j.status==='error' || j.status==='timeout'){ nexaPendingClear(p.jobId); return; }
 }
 document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState==='visible') nexaResumePendingReply(); });
 window.addEventListener('focus', ()=>nexaResumePendingReply());
-setTimeout(nexaResumePendingReply, 1200);
+window.addEventListener('online', ()=>nexaResumePendingReply());
+setTimeout(nexaResumePendingReply, 900);
+setInterval(()=>{ if(document.visibilityState==='visible' && !(typeof busy!=='undefined'&&busy) && nexaPendingGet()) nexaResumePendingReply(); }, 12000);
 
-async function apiReply(text,attachImgs,history,onToken){
-  const prov=localStorage.getItem('nexa2_provider')||'webllm';
-  const sys=sysPrompt(), hist=histMsgs(history);
-  const __bgChatId = (typeof currentId!=='undefined' && currentId) ? currentId : 'chat';
-  const __bgJobId = nexaJobId(__bgChatId, Date.now());
-  const __bgUse = (prov==='nvidia' || prov==='openai' || prov==='openrouter' || prov==='groq' || prov==='gemini');
-  if(__bgUse) nexaPendingSave({ jobId: __bgJobId, chatId: __bgChatId, ts: Date.now(), prov });
+async function apiReply(text,attachImgs,history,onToken,opts){
+  opts=opts||{};
+  const prov=opts.provider||localStorage.getItem('nexa2_provider')||'webllm';
+  const sys=opts.sys||sysPrompt(), hist=histMsgs(history);
+  const chatId=opts.chatId||'';
+  let __bgJobId=opts.jobId||nexaJobId(chatId||'c', Date.now());
+  const __bgUse=!opts.noBg && !!chatId && (prov==='nvidia' || prov==='openai' || prov==='openrouter' || prov==='groq' || prov==='gemini');
+  const savePending=(jid)=>{ if(__bgUse) nexaPendingSave({ jobId: jid, chatId, ts: Date.now(), prov, userText: opts.userText||'', title: opts.title||'', model: localStorage.getItem('nexa2_model')||'' }); };
+  savePending(__bgJobId);
+  const waitCloud=async(jid)=>{
+    jid=jid||__bgJobId;
+    if(!__bgUse) return null;
+    try{
+      const j=await nexaWaitJob(jid,{maxMs:opts.jobWaitMs||9*60*1000});
+      if(j && j.status==='done' && j.text){ nexaPendingClear(jid); return j.text; }
+      if(j && (j.status==='error'||j.status==='timeout'||j.status==='missing')) nexaPendingClear(jid);
+    }catch(e){}
+    return null;
+  };
+  const cloudTry=async(extra,jid)=>{
+    try{ return await cloudReply(text,attachImgs,hist,sys,prov,onToken,Object.assign({},opts,extra||{},{jobId: __bgUse ? jid : (opts.jobId||'')})); }catch(e){ return null; }
+  };
   try {
   if(prov==='openai'||prov==='openrouter'||prov==='gemini'||prov==='groq'||prov==='nvidia'){
-    const r=await cloudReply(text,attachImgs,hist,sys,prov,onToken, __bgUse ? { jobId: __bgJobId } : undefined);
-    if(r){ nexaPendingClear(__bgJobId); return r; } // no key / failure -> fall through to real in-browser engines below
+    let r=null;
+    if(opts.fastPlan && prov==='nvidia'){
+      /* fast lane for short questions — still a real background job so it survives leaving the page */
+      r=await cloudTry({fast:true}, __bgJobId);
+      if(r){ nexaPendingClear(__bgJobId); return r; }
+      if(__bgUse){
+        __bgJobId=nexaJobId(chatId||'c', Date.now()+'_f');
+        savePending(__bgJobId);
+      }
+      r=await cloudTry({fast:false}, __bgJobId);
+      if(r){ nexaPendingClear(__bgJobId); return r; }
+      if(__bgUse){ const jb=await waitCloud(__bgJobId); if(jb) return jb; }
+      if(opts.noBg) return null;
+    } else {
+      r=await cloudTry({}, __bgJobId);
+      if(r){ nexaPendingClear(__bgJobId); return r; }
+      /* The live stream can be cut when the tab is hidden/closed or the network blips — the server keeps generating the same job. */
+      if(__bgUse){ const jb=await waitCloud(__bgJobId); if(jb) return jb; }
+      if(opts.noBg) return null;
+    }
   }
   if(prov==='local'){
     const r=await localServerReply(text,attachImgs,hist,sys,null,onToken);
@@ -474,16 +555,17 @@ async function apiReply(text,attachImgs,history,onToken){
     if(r)return r;
     return ollamaAutoReply(text,attachImgs,hist,sys,onToken);
   }
+  if(opts.noBg) return null;
   // A local Ollama server is unlimited and key-free: use it before any browser model download
   const oa=await ollamaAutoReply(text,attachImgs,hist,sys,onToken);
   if(oa)return oa;
   const r=await webllmReply(text,hist,sys,true,onToken);
   if(r)return r;
   const tr=await transformersReply(text,hist,sys);
-  if(tr){ nexaPendingClear(__bgJobId); return tr; }
+  if(tr){ if(!__bgUse) nexaPendingClear(__bgJobId); return tr; }
   if(!__bgUse) nexaPendingClear(__bgJobId);
   return null;
-  } catch(e) { /* keep pending for resume if it was a background-capable request */ if(!__bgUse) nexaPendingClear(__bgJobId); throw e; }
+  } catch(e) { if(__bgUse){ const jb=await waitCloud(); if(jb) return jb; return null; } nexaPendingClear(__bgJobId); throw e; }
 }
 async function cloudReply(text,attachImgs,hist,sys,prov,onToken,opts){
   const key=localStorage.getItem('nexa2_apikey');
@@ -507,8 +589,11 @@ async function cloudReply(text,attachImgs,hist,sys,prov,onToken,opts){
     if(key)hdr.Authorization='Bearer '+key;
     if(prov==='nvidia'&&viaServer){ if(key)hdr['x-nv-key']=key; try{ const tk=await getToken(); if(tk)hdr['x-aios-token']=tk; }catch(e){} }
     const jobId = (opts&&opts.jobId)||'';
-    const r=await fetch(url,{method:'POST',headers:hdr,body:JSON.stringify({model:modelName,messages:[{role:'system',content:sys},...hist,{role:'user',content}],max_tokens:(opts&&opts.maxTokens)||65535,...(jobId?{jobId}:{}),...(prov==='nvidia'?(opts&&opts.fast?{reasoning_effort:'low',chat_template_kwargs:{enable_thinking:false}}:{reasoning_effort:'high',chat_template_kwargs:{enable_thinking:true}}):{}),...(onToken?{stream:true}:{})})});
-    if(!r.ok && (r.status===429 || r.status>=500)){ try{ toast('النموذج المختار لا يعمل مؤقتاً ('+r.status+') — نرجو تبديل النموذج أو إعادة المحاولة'); }catch(e){} }
+    const reqBody={model:modelName,messages:[{role:'system',content:sys},...hist,{role:'user',content}],max_tokens:(opts&&opts.maxTokens)||65535,...(jobId?{jobId}:{}),...(prov==='nvidia'?(opts&&opts.fast?{reasoning_effort:'low',chat_template_kwargs:{enable_thinking:false}}:{reasoning_effort:'high',chat_template_kwargs:{enable_thinking:true}}):{}),...(onToken?{stream:true}:{})};
+    const fo={method:'POST',headers:hdr,body:JSON.stringify(reqBody)};
+    if(opts&&opts.signal) fo.signal=opts.signal;
+    const r=(opts&&opts.timeoutMs)?await fetchTO(url,fo,opts.timeoutMs):await fetch(url,fo);
+    if(!r.ok && (r.status===429 || r.status>=500 || r.status===504)){ try{ toast(r.status===504?'النموذج المختار لا يعمل مؤقتاً (504) — نرجو تبديل النموذج أو إعادة المحاولة':'النموذج المختار لا يعمل مؤقتاً ('+r.status+') — نرجو تبديل النموذج أو إعادة المحاولة'); }catch(e){} }
     if(r.status===429){
       let j=null;try{ j=await r.json(); }catch(e){}
       if(j&&j.upgrade){ try{ toast(j.error||'نفدت الأرصدة اليومية'); openPlans(); }catch(e){} }
@@ -543,8 +628,10 @@ async function localServerReply(text,attachImgs,hist,sys,opts,onToken){
   const imgs=(attachImgs||[]).map(a=>a.dataUrl||a.thumb).filter(Boolean);
   const content=imgs.length?[{type:'text',text},...imgs.map(u=>({type:'image_url',image_url:{url:u}}))]:text;
   const ac=new AbortController();window.__studioAbort=ac;
+  let locSig=ac.signal;
+  if(opts&&opts.signal){ try{ locSig=AbortSignal.any?AbortSignal.any([ac.signal,opts.signal]):opts.signal; }catch(e){ locSig=opts.signal; } }
   try{
-    const r=await fetchTO(((opts&&opts.base)||localBase())+'/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json'},signal:ac.signal,
+    const r=await fetchTO(((opts&&opts.base)||localBase())+'/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json'},signal:locSig,
       body:JSON.stringify({model:modelName,messages:[{role:'system',content:sys},...hist,{role:'user',content}],temperature:(opts&&typeof opts.temperature==='number')?opts.temperature:0.7,...((opts&&opts.maxTokens)?{max_tokens:opts.maxTokens}:{}),...(onToken?{stream:true}:{})})},300000);
     if(!r.ok)throw new Error('HTTP '+r.status);
     if(onToken&&r.body)return await streamSSE(r,onToken);
@@ -1383,7 +1470,7 @@ async function produceAssistant(chat,text,attachImgs,modelText){
       }catch(e){}
     };
     try{
-      reply=await apiReply(askText+searchCtx+styleCtx+pageCtx,attachImgs,hist,tok=>{liveText+=tok;body.textContent=stripLiveTags(liveText);scrollDown()});
+      reply=await apiReply(askText+searchCtx+styleCtx+pageCtx,attachImgs,hist,tok=>{liveText+=tok;body.textContent=stripLiveTags(liveText);scrollDown()},{chatId:chat.id,userText:text,title:chat.title});
     }catch(e){reply=null}
     window.__reasoningSink=null;
   }
@@ -1436,7 +1523,7 @@ async function produceAssistant(chat,text,attachImgs,modelText){
   const idx=chat.messages.length;
   const _modelLbl=(($('#modelLabel')&&$('#modelLabel').textContent)||localStorage.getItem('nexa2_modelLabel')||'NEXA').trim();
   const _words=(finalText.match(/[\p{L}\p{N}]+/gu)||[]).length;
-  const msg={role:'ai',text:finalText,ts:Date.now(),stats:{words:_words,chars:finalText.length,ms:Date.now()-tStart,model:_modelLbl}};
+  const msg={role:'ai',text:finalText,ts:Date.now(),...(fallbackUsed?{fallback:true}:{}),stats:{words:_words,chars:finalText.length,ms:Date.now()-tStart,model:_modelLbl}};
   if(followUps)msg.followups=followUps;
   if(exQ.quizzes.length)msg.quizzes=exQ.quizzes;
   if(actResults.length)msg.actions=actResults;
@@ -1692,7 +1779,7 @@ async function runInlineAi(prompt){
   const body=appendAiBody();body.textContent='...';scrollDown();
   let live='';
   let r=null;
-  try{r=await apiReply(prompt,null,[],tok=>{live+=tok;body.textContent=live;scrollDown()})}catch(e){}
+  try{r=await apiReply(prompt,null,[],tok=>{live+=tok;body.textContent=live;scrollDown()},{noBg:true})}catch(e){}
   const final=r||live;
   if(!final){body.textContent='تعذّر التنفيذ: لا يوجد نموذج حقيقي متصل حالياً.';return}
   body.innerHTML=md(final);
@@ -3461,7 +3548,7 @@ function bresultActions(){
   if(studioHtml){
     const fr=document.createElement('iframe');
     fr.className='bcard-thumb';
-    fr.setAttribute('sandbox','allow-scripts allow-same-origin');
+    fr.setAttribute('sandbox','allow-scripts allow-same-origin allow-forms allow-modals allow-downloads allow-popups');
     fr.title='معاينة مصغرة';
     fr.srcdoc=studioHtml;
     d.insertBefore(fr,d.querySelector('.bcard-btns'));
@@ -3472,24 +3559,49 @@ function bresultActions(){
   d.querySelector('[data-act="details"]').onclick=()=>{ $('#pvSeg [data-pv="code"]')?.click(); document.querySelector('.build-preview')?.scrollIntoView({behavior:'smooth',block:'start'}); };
   d.querySelector('[data-act="regen"]').onclick=()=>{ if(typeof window.__lastBuild==='function')window.__lastBuild(); else toast('لا توجد عملية سابقة'); };
 }
-async function rawGen(prompt,maxTokens){
+const RAWGEN_SYS='أنت مهندس برمجيات خبير (Senior Frontend Engineer) تبني تطبيقات ويب حقيقية مكتملة وعالية الجودة. نفّذ ما يطلبه المستخدم بدقة وأعد الكود المطلوب فقط بصيغة نظيفة صالحة فوراً. لا تكتب شرحاً طويلاً ولا أسئلة توضيحية ولا رموز تحكم مثل [[QUIZ]] أو [[FOLLOW]] أو [[MEM]]؛ إن طُلب JSON فأعد JSON صالحاً فقط.';
+async function rawGen(prompt,maxTokens,opts){
+  opts=opts||{};
   let out='';
   const onTok=tok=>{out+=tok;liveChars+=tok.length;try{window.__partialGen=out}catch(e){};try{termToken(tok)}catch(e){};try{const ta=$('#appCode');if(ta&&!ta.hidden){ta.value+=tok;ta.scrollTop=ta.scrollHeight}}catch(e){}};
-  // NVIDIA 120B only for the app builder; never fall back to a local model there
+  /* one hard deadline for the whole rawGen call (cloud + any fallback) so agent pipelines never hang */
+  const totalMs=(opts&&opts.timeoutMs)||(maxTokens?90000:240000);
+  const deadline=Date.now()+totalMs;
+  const leftMs=()=>Math.max(1000,deadline-Date.now());
+  let rAc=null, rTimer=null;
+  if(totalMs && typeof AbortController!=='undefined'){
+    rAc=new AbortController();
+    rTimer=setTimeout(function(){ try{rAc.abort()}catch(e){} }, totalMs);
+  }
+  const rSig=rAc?rAc.signal:undefined;
+  try{
+  // NVIDIA cloud for the app builder; respects the model the user picked in the model menu
   const curKey=localStorage.getItem('nexa2_apikey')||'';
   let nvKey=/^nvapi-/.test(curKey)?curKey:'';
   if(!nvKey){
     try{ const kk=(typeof apiKeys!=='undefined'?apiKeys:[]).find(x=>/^nvapi-/i.test(String(x.key||''))); if(kk)nvKey=kk.key; }catch(e){}
   }
-  const forceNv=!!window.__studioForceNvidia;
-  if((localStorage.getItem('nexa2_provider')||'')==='nvidia' || nvKey){
+  const forceNv=!!window.__studioForceNvidia; /* NEXA_RAWGEN_V2 */
+  const selProv=localStorage.getItem('nexa2_provider')||'';
+  const selModel=localStorage.getItem('nexa2_model')||'';
+  const validSel=/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.:-]+$/.test(selModel) && !/^Qwen|^Llama|^gemma|^Phi|^Smol|^Tiny/i.test(selModel) ? selModel : '';
+  const modelToUse=(opts&&opts.model)||validSel||'nvidia/nemotron-3.5-super-vl-120b-a12b';
+  if(selProv==='nvidia' || nvKey || (opts&&opts.forceNvidia)){
     const pv=localStorage.getItem('nexa2_provider'), pm=localStorage.getItem('nexa2_model'), pk=localStorage.getItem('nexa2_apikey');
     localStorage.setItem('nexa2_provider','nvidia');
-    localStorage.setItem('nexa2_model','nvidia/nemotron-3.5-super-vl-120b-a12b');
+    localStorage.setItem('nexa2_model',modelToUse);
     if(nvKey)localStorage.setItem('nexa2_apikey',nvKey);
     try{
-      for(let att=0;att<2;att++){
-        try{ const r=await apiReply(prompt,null,[],onTok); const rr=(r&&r.trim().length>40)?r:lastReasoning; if(rr&&String(rr).trim().length>40)return rr; }catch(e){}
+      const ro={noBg:true, fast:!!(opts&&opts.fast), timeoutMs:leftMs()};
+      if(maxTokens) ro.maxTokens=Math.max(600, Math.min(8000, +maxTokens + 300));
+      ro.sys=(opts&&opts.sys)||RAWGEN_SYS;
+      if(rSig) ro.signal=rSig;
+      const tries=(opts&&opts.retries)||1;
+      for(let att=0;att<tries;att++){
+        if(rSig&&rSig.aborted) break;
+        out='';
+        try{ const r=await apiReply(prompt,null,[],onTok,ro); const rr=(r&&r.trim().length>20)?r:lastReasoning; if(rr&&String(rr).trim().length>20)return rr; }catch(e){}
+        if(out && String(out).trim().length>20) break;
       }
     }finally{
       if(pv===null)localStorage.removeItem('nexa2_provider');else localStorage.setItem('nexa2_provider',pv);
@@ -3497,24 +3609,28 @@ async function rawGen(prompt,maxTokens){
       if(pk===null)localStorage.removeItem('nexa2_apikey');else localStorage.setItem('nexa2_apikey',pk);
     }
     if(forceNv){ window.__lastGenError='nvidia-failed'; return out; }
-  }else if(forceNv){
+  } else if(forceNv){
     window.__lastGenError='nvidia-key';
     return out;
   }
+  if(rSig&&rSig.aborted) return out;
   const model=chosenGenModel();
   const maxT=maxTokens||((/26b|30b|14b/i.test(model))?81920:40960);
   try{
     if(model){
       const sys='أنت مهندس برمجيات منتج (Senior Product Engineer). مهمتك الوحيدة: إخراج تطبيق ويب حقيقي يعمل فعلاً من أول مرة. اكتب كوداً كاملاً ومنظماً ومختبراً ذهنياً. ممنوع: نصوص وهمية بلا وظيفة، أزرار لا تعمل، TODO، شرح خارج الكود، أو كود ناقص. أعد ملف HTML واحد كامل فقط.';
-      const r=await localServerReply(prompt,null,[],sys,{silent:true,model:model,base:localBase(),maxTokens:maxT,temperature:0.35},onTok);
-      if(r&&!out)out=r;
+      if(!(rSig&&rSig.aborted)){
+        const r=await localServerReply(prompt,null,[],sys,{silent:true,model:model,base:localBase(),maxTokens:maxT,temperature:0.35,signal:rSig},onTok);
+        if(r&&!out)out=r;
+      }
     }
-    if(!out||out.length<120){
-      const r=await apiReply(prompt,null,[],onTok);
+    if((!out||out.length<120) && (localStorage.getItem('nexa2_provider')||'')!=='nvidia' && !(rSig&&rSig.aborted)){
+      const r=await apiReply(prompt,null,[],onTok,{noBg:true,timeoutMs:leftMs(),signal:rSig,sys:(opts&&opts.sys)||RAWGEN_SYS});
       if(r)out=r;
     }
   }catch(e){}
   return out;
+  } finally { if(rTimer) clearTimeout(rTimer); }
 }
 /* quality gate: run the generated app invisibly, capture real runtime errors, check requested features */
 function designChecks(code){
@@ -3530,7 +3646,7 @@ function designChecks(code){
 function validateAppCode(code){
   return new Promise(resolve=>{
     const ifr=document.createElement('iframe');
-    ifr.setAttribute('sandbox','allow-scripts allow-same-origin');
+    ifr.setAttribute('sandbox','allow-scripts allow-same-origin allow-forms allow-modals allow-downloads allow-popups');
     ifr.style.cssText='position:fixed;left:-9999px;top:-9999px;width:700px;height:500px;opacity:0;pointer-events:none';
     const capture=`<script>
 (function(){
@@ -6205,14 +6321,19 @@ async function runSiteAction(a){
   }
   if(d==='browser'){
     const u=String(a.url||'/').trim();
-    if(window.NexaBrowser&&window.NexaBrowser.open){ window.NexaBrowser.open(u); return 'فتحت متصفح NEXA على: '+u.slice(0,60); }
+    if(window.NexaBrowser&&window.NexaBrowser.open){
+      const pr=window.NexaBrowser.open(u,{reader:!!a.reader});
+      try{ if(pr&&pr.then) await pr; }catch(e){}
+      const st=(window.NexaBrowser.state&&window.NexaBrowser.state())||{};
+      return 'فتحت متصفح NEXA على: '+u.slice(0,60)+(st.title?' — '+st.title:'')+(st.external?' (عبر خادم NEXA)':'');
+    }
     return null;
   }
   if(d==='browser_click'||d==='browser_type'||d==='browser_read'){
     if(!window.NexaBrowser) return null;
-    if(d==='browser_click'){ const ok=window.NexaBrowser.click(String(a.selector||'')); return ok?('نقرت: '+String(a.selector).slice(0,40)):('لم أجد العنصر: '+String(a.selector).slice(0,40)); }
-    if(d==='browser_type'){ const ok=window.NexaBrowser.type(String(a.selector||''),String(a.text||'')); return ok?('كتبت في: '+String(a.selector).slice(0,40)):('لم أجد الحقل: '+String(a.selector).slice(0,40)); }
-    const txt=window.NexaBrowser.read(); return txt?('قرأت الصفحة: '+txt.slice(0,200)):'لا أستطيع قراءة هذه الصفحة';
+    if(d==='browser_click'){ const ok=await window.NexaBrowser.click(String(a.selector||'')); return ok?('نقرت: '+String(a.selector).slice(0,40)):('لم أجد العنصر: '+String(a.selector).slice(0,40)); }
+    if(d==='browser_type'){ const ok=await window.NexaBrowser.type(String(a.selector||''),String(a.text||'')); return ok?('كتبت في: '+String(a.selector).slice(0,40)):('لم أجد الحقل: '+String(a.selector).slice(0,40)); }
+    const txt=await window.NexaBrowser.read(); return txt?('قرأت الصفحة ('+txt.length+' حرف): '+String(txt).replace(/\s+/g,' ').slice(0,220)):'لا أستطيع قراءة هذه الصفحة — إن كانت الصفحة تعتمد على جافاسكربت ثقيلاً جرّب وضع القارئ (do=browser مع reader=true)';
   }
   if(d==='learn'){
     showView('learn');closeMobile();
@@ -8203,7 +8324,7 @@ async function nexaMeta(instruction, inputText){
   const sys='أنت مساعد NEXA الداخلي. نفّذ المطلوب بدقة وأعد النتيجة فقط دون مقدمات أو تعليقات أو شرح للتعليمات، ودون أي وسوم خاصة مثل [[FOLLOW]] أو [[QUIZ]] أو [[MEM]]. اكتب دائماً بلغة النص المطلوب نفسها (إن كان النص عربياً فأجب بالعربية الفصحى حصراً). لا تكتب أي ملاحظات أو تفسيرات حول ما فعلته.';
   let out=null;
   try{ out=await cloudReply(instruction+'\n\n'+String(inputText||''),null,[],sys,prov,null,{fast:true}); }catch(e){}
-  if(!out){ try{ out=await apiReply(instruction+'\n\n'+String(inputText||''),null,[],null); }catch(e){} }
+  if(!out){ try{ out=await apiReply(instruction+'\n\n'+String(inputText||''),null,[],null,{noBg:true}); }catch(e){} }
   let clean=stripLiveTags(String(out||'')).replace(/```[a-zA-Z]*\s*|```/g,'').trim();
   // drop meta-commentary lines such as "(Note: ...)" / "ملاحظة: ..." / "Here are ..."
   clean=clean.split('\n').filter(l=>!/^\s*[\(\[]?\s*(?:note|ملاحظة|here (?:are|is)|sure|certainly|of course|بالطبع|بالتأكيد)\b/i.test(l)).join('\n').trim();
@@ -9663,14 +9784,21 @@ async function summarizeChatNow(){
   const nav=document.getElementById('studioNav'); if(nav) nav.style.display='none';
 
   const hash32=str=>{ let x=0; const s=String(str||''); for(let i=0;i<s.length;i++){ x=((x<<5)-x+s.charCodeAt(i))|0; } return Math.abs(x).toString(36); };
-  const appName=t=>{ const s=String(t||'تطبيق').replace(/[\u064B-\u0652\u0640]/g,'').replace(/^(?:ابن|ابني|أنشئ|انشئ|اصنع|صمم|اعمل|طور|حسن|حسّن)\s*(?:لي|لنا)?\s*/,'').trim(); return s.slice(0,48)||'تطبيق'; };
+  const appName=t=>{
+    const s=String(t||'تطبيق').replace(/[\u064B-\u0652\u0640]/g,'')
+      .replace(/^(?:ابن|ابني|ابنِ|أنشئ|انشئ|اصنع|صمم|اعمل|طور|حسن|حسّن|سوي|سو|أريد|اريد|ابغى|أبغى|ابني لي)\s*(?:لي|لنا|من فضلك)?\s*/,'')
+      .split(/[\n:：،؛]|\s[-–]\s/)[0]
+      .replace(/\b(?:كامل|كاملة|كاملاً|احترافي|احترافية|جميل|جميلة|حديث|حديثة|متكامل|متكاملة|جدا|جداً|حقيقي|حقيقية|ممتاز|ممتازة|سريع|بسيطة|بسيط)\b/g,' ')
+      .replace(/\s+/g,' ').trim();
+    return s.slice(0,40)||'تطبيق';
+  };
   function lastApp(){
     const chat=(typeof chats!=='undefined')?chats.find(c=>c.id===currentId):null;
     if(!chat) return null;
     for(let i=chat.messages.length-1;i>=0;i--){ if(chat.messages[i]&&chat.messages[i].app) return chat.messages[i]; }
     return null;
   }
-  const isBuild=t=>/(?:^|\s)(?:ابن|ابني|ابنِ|أنشئ|انشئ|اصنع|صمم|اعمل|طور|حسّن|حسن)\s*(?:لي|لنا)?\s*(?:تطبيق|موقع|لعبة|صفحة|متجر|لوحة|أداة|آلة|اله حاسبة)/i.test(t)
+  const isBuild=t=>/(?:^|\s)(?:ابن|ابني|ابنِ|أنشئ|انشئ|اصنع|صمم|اعمل|طور|حسّن|حسن|سوي|سو|أريد|اريد|ابغى|أبغى)\s*(?:لي|لنا)?\s*(?:تطبيق|موقع|لعبة|صفحة|متجر|لوحة|أداة|آلة|اله حاسبة)/i.test(t)
     || /^(?:build|create|make)\s+(?:me\s+)?(?:an?\s+)?(?:app|website|game|page)/i.test(t);
   const isRefine=t=>/^(?:عدّل|عدل|أضف|اضف|غيّر|غير|حسّن|أصلح|اصلح|refine|add|change|fix)(?:\s|$|:)/i.test(t);
   const isRefineIntent=t=>isRefine(t) && (/تطبيق|الموقع|الصفحة|اللعبة|الكود|الألوان|الالوان|التصميم/.test(t) || !!lastApp());
@@ -9738,104 +9866,710 @@ async function summarizeChatNow(){
     return html.includes('</body>')?html.replace('</body>',widget+'\n</body>'):html+widget;
   }
 
-/* NEXA_MULTI_AGENT_V1 */
-async function multiAgentBuild(text, body, nameHint){
-  const status=h=>{ try{ if(body) body.innerHTML='<div class="bstemp"><span class="spin-dot"></span> '+esc(h)+'</div>'; }catch(e){} };
-  const name=(nameHint||String(text).slice(0,40)||'تطبيقي').slice(0,48);
-  /* 1) المخطط */
-  status('المخطط: يفكك الطلب إلى أقسام...');
-  let plan=null;
-  try{
-    const out=await rawGen('أنت وكيل التخطيط في فريق بناء تطبيقات. فكك الطلب إلى 3 إلى 5 أقسام قصيرة (شاشات/ميزات) لكل قسم جملة واحدة، وحدد إن كان يحتاج API خارجي. أعد JSON فقط بهذا الشكل: {"name":"اسم التطبيق","sections":[{"title":"العنوان","goal":"ما يفعله"}],"needApi":true|false,"api":"open-meteo|aladhan|alquran|none"}\nالطلب: '+text, 420);
-    const m=String(out||'').match(/\{[\s\S]*\}/);
-    if(m) plan=JSON.parse(m[0]);
-  }catch(e){}
-  let sections=(plan&&Array.isArray(plan.sections)&&plan.sections.length)?plan.sections.slice(0,5).map(x=>typeof x==='string'?{title:x,goal:x}:(x||{})).filter(x=>x.title):[{title:'الواجهة الرئيسية',goal:'الواجهة الأساسية'},{title:'الوظائف',goal:'الوظائف الأساسية'}];
-  /* 2) الباحث (API) */
-  let apiCtx='';
-  const needApi=plan&&plan.needApi;
-  const apiKind=String((plan&&plan.api)||'none');
-  if(needApi){
-    status('الباحث: يجمع معلومات الـ API...');
-    try{
-      if(apiKind==='open-meteo') apiCtx='الطقس: استخدم https://geocoding-api.open-meteo.com/v1/search?name=CITY&count=1&language=ar ثم https://api.open-meteo.com/v1/forecast?latitude=LAT&longitude=LON&current_weather=true';
-      else if(apiKind==='aladhan') apiCtx='المواقيت: https://api.aladhan.com/v1/timingsByCity?city=CITY&country=&method=4';
-      else if(apiKind==='alquran') apiCtx='القرآن: https://api.alquran.cloud/v1/surah/1 وأيضاً https://api.alquran.cloud/v1/ayah/2:255/ar.alafasy';
+/* NEXA_MULTI_AGENT_V2 */
+function maEsc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}); }
+function maExtractJson(raw){
+  let s=String(raw==null?'':raw).replace(/```[a-zA-Z]*/g,'').trim();
+  const a=s.indexOf('{'), b=s.lastIndexOf('}');
+  if(a<0||b<=a) return null;
+  const body=s.slice(a,b+1);
+  try{ return JSON.parse(body); }catch(e){}
+  try{ return JSON.parse(body.replace(/,\s*([}\]])/g,'$1').replace(/[\u201c\u201d]/g,'"').replace(/[\u2018\u2019]/g,"'")); }catch(e){}
+  return null;
+}
+function maDomains(text){
+  const t=String(text||'').toLowerCase(); const out=[];
+  const rules=[
+    ['weather',/طقس|weather|حرارة|مطر|رياح|توقعات جوية/],
+    ['prayer',/مواقيت|صلاة|صلاه|أذان|اذان|اذكار الصلاة/],
+    ['quran',/قرآن|قران|سورة|سوره|تلاوة|أذكار|اذكار|حديث/],
+    ['tasks',/مهام|مهمة|مهمه|todo|task|قائمة مهام|إنجاز|انجاز/],
+    ['notes',/ملاحظ|note|دفتر|مفكرة/],
+    ['finance',/مصاريف|مصروف|ميزانية|دخل|مالي|محفظة|expense|finance|فاتورة/],
+    ['shop',/متجر|سلة|منتجات|تسوق|shop|store|cart/],
+    ['calc',/حاسب|آلة حاسبة|الة حاسبة|calculator|عمليات حسابية/],
+    ['quiz',/اختبار|كويز|quiz|أسئلة|اسئلة|مذاكرة|تعليمي/],
+    ['booking',/حجز|موعد|مواعيد|booking|reservation|عيادة|مطعم/],
+    ['currency',/عملات|عملة|صرف|currency|exchange|دولار|ريال/],
+    ['countries',/دول|دولة|عواصم|countries/],
+    ['game',/لعبة|لعبه|game|لغز|ذاكرة/],
+    ['landing',/هبوط|تسويق|شركة|landing|منتج/]
+  ];
+  rules.forEach(function(r){ if(r[1].test(t)) out.push(r[0]); });
+  return out.length?out:['generic'];
+}
+const MA_PLANS={
+  weather:[['الطقس الآن وتوقعات 5 أيام','عرض حالة الطقس الحالية لمدينة يختارها المستخدم مع توقعات خمسة أيام عبر Open-Meteo'],['المدن المفضلة','إضافة مدن وحفظها محلياً لفتحها بسرعة'],['ملاحظات الطقس','تدوين ملاحظات عن حالة الطقس في مدنك']],
+  prayer:[['مواقيت الصلاة اليوم','إدخال المدينة وعرض مواقيت الصلاة الخمس عبر Aladhan مع التاريخ الهجري والوقت المتبقي للصلاة القادمة'],['المدن المحفوظة','حفظ المدن المفضلة محلياً لتبديل سريع بينها'],['تنبيهات الصلاة','قائمة مهام وتنبيهات للصلوات والأذكار']],
+  quran:[['قراءة السورة','إدخال رقم السورة أو اختيار سورة سريعة وجلب نصها من Al Quran Cloud'],['السور المفضلة','قائمة بالسور التي تريد الرجوع إليها لاحقاً'],['تأملاتي','تدوين ملاحظات وتأملات حول الآيات']],
+  tasks:[['قائمة المهام','إضافة مهام جديدة وعرضها في قائمة منظمة مع حالة الإنجاز'],['إدارة المهمة','تحديد المهمة كمنجزة وتعديلها وحذفها مع تأكيد'],['الإحصائيات','عدّاد للمهام الكلية والمنجزة والمتبقية مع تصفية وبحث']],
+  notes:[['الملاحظات','إضافة ملاحظات جديدة بعنوان ومحتوى وعرضها كبطاقات'],['تعديل وحذف','تعديل الملاحظة وحذفها والبحث فيها فورياً'],['الحفظ المحلي','حفظ كل الملاحظات تلقائياً في localStorage']],
+  finance:[['إضافة عملية','نموذج لإضافة دخل أو مصروف بالمبلغ والتصنيف والتاريخ'],['سجل العمليات','قائمة بكل العمليات مع إمكانية الحذف والتصفية'],['الملخص','حساب إجمالي الدخل والمصروف والرصيد ورسم شريطي بسيط']],
+  shop:[['المنتجات','عرض المنتجات في بطاقات مع السعر والتصنيف والبحث'],['سلة الشراء','إضافة المنتجات للسلة وتعديل الكميات وحساب الإجمالي'],['إتمام الطلب','نموذج بيانات العميل وإتمام الطلب وحفظه محلياً']],
+  calc:[['الآلة الحاسبة','شاشة عرض وأزرار أرقام وعمليات تعمل بالنقر'],['سجل العمليات','تدوين العمليات الحسابية المهمة'],['ملاحظاتي','ملاحظات سريعة حول الحسابات']],
+  quiz:[['بنك الأسئلة','أسئلة متنوعة مع أربع خيارات لكل سؤال'],['التفاعل','اختيار الإجابة وعرض النتيجة الصحيحة فوراً'],['النتيجة','حساب الدرجة النهائية وعرضها مع إعادة المحاولة']],
+  booking:[['الحجز','نموذج لاختيار الخدمة والتاريخ والوقت وإدخال البيانات'],['التحقق','التحقق من الحقول وعدم تكرار نفس الموعد'],['المواعيد','عرض الحجوزات المحفوظة وإمكانية الإلغاء']],
+  currency:[['محوّل العملات','اختيار العملة الأساسية والمبلغ وتحويله لعملات أخرى بأسعار حقيقية من open.er-api.com'],['العملات المفضلة','قائمة بالعملات التي تتابعها'],['ملاحظات الصرف','تدوين ملاحظات حول أسعار الصرف']],
+  countries:[['معلومات الدول','بحث عن أي دولة بالاسم وعرض العاصمة وعدد السكان والعلم'],['الدول المفضلة','قائمة بالدول التي تريد الرجوع إليها'],['ملاحظاتي','ملاحظات ومقارنات بين الدول']],
+  game:[['اللعبة','لوحة لعب تفاعلية بقواعد واضحة'],['النتيجة','احتساب النقاط وتحديثها فوراً'],['إعادة اللعب','زر بدء من جديد مع حفظ أفضل نتيجة']],
+  landing:[['الواجهة الرئيسية','عنوان جذاب ووصف واضح مع زر إجراء رئيسي'],['الميزات','بطاقات تشرح الميزات والخدمات'],['التواصل','نموذج تواصل يحفظ الرسائل ويعرض تأكيداً']],
+  generic:[['الواجهة الرئيسية','نظرة عامة على التطبيق وأهم العناصر'],['الميزة الأساسية','إضافة عناصر وحفظها محلياً وإدارتها'],['السجل والإحصائيات','عرض ملخص العناصر المحفوظة والعدّادات']]
+};
+function maFallbackPlan(text){
+  const dom=maDomains(text)[0];
+  const rows=(MA_PLANS[dom]||MA_PLANS.generic);
+  return rows.map(function(r){ return {title:r[0],goal:r[1],kind:dom}; });
+}
+function maSectionKind(sec, domain){
+  const s=String((sec&&sec.title)||'')+' '+String((sec&&sec.goal)||'');
+  if(/طقس|weather|حرارة|رياح/i.test(s)) return 'weather';
+  if(/مواقيت|صلاة|أذان|أذان/i.test(s)) return 'prayer';
+  if(/قرآن|قران|سورة|آية|آيات/i.test(s) && !/أذكار|اذكار/i.test(s)) return 'quran';
+  if(/عملات|صرف|محوّل|محول العملات|أسعار العملات/i.test(s)) return 'currency';
+  if(/دول|عواصم|دولة/i.test(s)) return 'countries';
+  if(/آلة حاسبة|الة حاسبة|حاسبة|calculator/i.test(s)) return 'calc';
+  if(/مهمة|مهام|todo|task/i.test(s)) return 'tasks';
+  if(/ملاحظ|note/i.test(s)) return 'notes';
+  return domain||'generic';
+}
+function maFbShell(idx, title, goal, body, script){
+  return '<div class="m-sec" data-msec="'+idx+'" data-fallback="1"><div class="m-card"><h3 style="margin:0 0 4px">'+maEsc(title)+'</h3>'
+    +(goal?'<p class="m-muted" style="margin:0 0 10px;font-size:13px">'+maEsc(goal)+'</p>':'')
+    +body+'</div>'+(script?('<'+'script>(function(){var root=document.querySelector(\'[data-msec="'+idx+'"]\');if(!root)return;try{'+script+'}catch(e){}})();<'+'/'+'script>'):'')+'</div>';
+}
+function maFbList(idx, title, goal, ctx){
+  const ph=(ctx&&ctx.domain==='tasks'&&/مهام|مهمة/.test(title))?'أضف مهمة جديدة...':'أضف عنصراً إلى «'+String(title).slice(0,24)+'»...';
+  const body='<form data-fb-form class="m-row" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">'
+    +'<input type="text" data-fb-input placeholder="'+maEsc(ph)+'" aria-label="'+maEsc(title)+'" style="flex:1;min-width:170px" required>'
+    +'<button type="button" data-fb-add class="m-btn">إضافة</button></form>'
+    +'<div data-fb-list style="margin-top:12px;display:flex;flex-direction:column;gap:8px"></div>'
+    +'<p data-fb-empty class="m-muted" style="margin:10px 0 0;font-size:13px">لا توجد عناصر بعد — أضف أول عنصر من الأعلى وسيُحفظ تلقائياً.</p>'
+    +'<div style="margin-top:10px"><span class="m-badge" data-fb-count>0 عنصر</span></div>';
+  const script=`
+    var KEY='nexa_ma_list_${(ctx&&ctx.domain)||'g'}_${idx}';
+    var form=root.querySelector('[data-fb-form]'),inp=root.querySelector('[data-fb-input]'),list=root.querySelector('[data-fb-list]'),empty=root.querySelector('[data-fb-empty]'),cnt=root.querySelector('[data-fb-count]');
+    var items=[]; try{ items=JSON.parse(localStorage.getItem(KEY)||'[]')||[]; }catch(e){ items=[]; }
+    function save(){ try{ localStorage.setItem(KEY, JSON.stringify(items)); }catch(e){} }
+    function render(){
+      list.innerHTML='';
+      items.forEach(function(it,i){
+        var row=document.createElement('div');
+        row.style.cssText='display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid color-mix(in srgb,var(--m-text) 12%,transparent);border-radius:10px';
+        var cb=document.createElement('input'); cb.type='checkbox'; cb.checked=!!it.done; cb.setAttribute('aria-label','مكتمل');
+        cb.addEventListener('change', function(){ items[i].done=cb.checked; save(); render(); });
+        var sp=document.createElement('span'); sp.style.cssText='flex:1;word-break:break-word;'+(it.done?'text-decoration:line-through;opacity:.55;':''); sp.textContent=it.text;
+        var del=document.createElement('button'); del.type='button'; del.className='m-btn ghost'; del.style.cssText='padding:4px 10px;font-size:12px'; del.textContent='حذف';
+        del.addEventListener('click', function(){ items.splice(i,1); save(); render(); });
+        row.appendChild(cb); row.appendChild(sp); row.appendChild(del); list.appendChild(row);
+      });
+      var done=items.filter(function(x){return x.done;}).length;
+      if(cnt) cnt.textContent=items.length?(items.length+' عنصر · '+done+' مكتمل'):'0 عنصر';
+      if(empty) empty.hidden=items.length>0;
+    }
+    function add(){
+      var v=(inp.value||'').trim(); if(!v) return;
+      items.push({text:v,done:false,at:Date.now()}); inp.value=''; save(); render();
+      if(window.NexaUI&&NexaUI.toast) NexaUI.toast('تمت الإضافة');
+    }
+    form.addEventListener('submit', function(e){ e.preventDefault(); add(); });
+    var addBtn=root.querySelector('[data-fb-add]'); if(addBtn) addBtn.addEventListener('click', function(e){ e.preventDefault(); add(); });
+    render();`;
+  return maFbShell(idx, title, goal, body, script);
+}
+function maFbWeather(idx, title, goal){
+  const body='<form data-fb-wform class="m-row" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">'
+    +'<input data-fb-city placeholder="اكتب اسم المدينة (مثال: الرياض)" aria-label="المدينة" style="flex:1;min-width:160px">'
+    +'<button type="button" data-fb-wgo class="m-btn">جلب الطقس</button></form>'
+    +'<div data-fb-out class="m-muted" style="margin-top:12px">جارٍ تحميل الطقس...</div>';
+  const script=`
+    var form=root.querySelector('[data-fb-wform]'),inp=root.querySelector('[data-fb-city]'),out=root.querySelector('[data-fb-out]');
+    function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}); }
+    var days=['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
+    function dayName(d){ var x=new Date(d+'T12:00:00'); return isNaN(x)?d:(days[x.getDay()]+' '+x.getDate()+'/'+(x.getMonth()+1)); }
+    async function load(city){
+      out.className='m-muted'; out.textContent='جارٍ جلب الطقس لـ «'+city+'»...';
+      try{
+        if(!window.NexaAPI) throw new Error('helper');
+        var w=await NexaAPI.weather(city); var c=w.current||{};
+        var h='<div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap"><div style="font-size:36px;font-weight:800;line-height:1.1">'+Math.round(c.temperature)+'°</div><div><b>'+esc(w.place)+(w.country?' · '+esc(w.country):'')+'</b><div class="m-muted" style="font-size:13px">رياح '+c.windspeed+' كم/س'+(w.humidity!=null?' · رطوبة '+w.humidity+'%':'')+'</div></div></div>';
+        if(w.daily&&w.daily.length){
+          h+='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:8px;margin-top:14px">';
+          w.daily.forEach(function(d){ h+='<div style="border:1px solid color-mix(in srgb,var(--m-text) 12%,transparent);border-radius:12px;padding:10px;text-align:center"><div class="m-muted" style="font-size:12px">'+dayName(d.date)+'</div><b>'+Math.round(d.max)+'° / '+Math.round(d.min)+'°</b></div>'; });
+          h+='</div>';
+        }
+        out.className=''; out.innerHTML=h;
+        try{ localStorage.setItem('nexa_ma_city', city); }catch(e){}
+      }catch(e){
+        out.className='';
+        out.innerHTML='<p class="m-muted" style="margin:0">تعذر جلب الطقس لـ «'+esc(city)+'». تحقق من اسم المدينة أو اتصالك بالإنترنت.</p>';
+      }
+    }
+    function go(){ var c=(inp.value||'').trim(); if(c) load(c); }
+    form.addEventListener('submit', function(e){ e.preventDefault(); go(); });
+    var wb=root.querySelector('[data-fb-wgo]'); if(wb) wb.addEventListener('click', function(e){ e.preventDefault(); go(); });
+    var saved=''; try{ saved=localStorage.getItem('nexa_ma_city')||''; }catch(e){}
+    var start=saved||'الرياض'; inp.value=start; load(start);`;
+  return maFbShell(idx, title, goal, body, script);
+}
+function maFbPrayer(idx, title, goal){
+  const body='<form data-fb-pform class="m-row" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">'
+    +'<input data-fb-pcity value="Makkah" placeholder="المدينة (مثال: Makkah)" aria-label="المدينة" style="flex:1;min-width:120px">'
+    +'<input data-fb-pcountry value="Saudi Arabia" placeholder="الدولة (مثال: Saudi Arabia)" aria-label="الدولة" style="flex:1;min-width:120px">'
+    +'<button type="button" data-fb-pgo class="m-btn">عرض المواقيت</button></form>'
+    +'<div data-fb-pout class="m-muted" style="margin-top:12px">جارٍ جلب المواقيت...</div>';
+  const script=`
+    var form=root.querySelector('[data-fb-pform]'),ci=root.querySelector('[data-fb-pcity]'),co=root.querySelector('[data-fb-pcountry]'),out=root.querySelector('[data-fb-pout]'),timer=null;
+    var names={Fajr:'الفجر',Sunrise:'الشروق',Dhuhr:'الظهر',Asr:'العصر',Maghrib:'المغرب',Isha:'العشاء'};
+    function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}); }
+    function mins(t){ var p=String(t||'').split(' ')[0].split(':'); return (+p[0])*60+(+p[1]||0); }
+    function nextInfo(t){
+      var now=new Date(), cur=now.getHours()*60+now.getMinutes(), order=['Fajr','Dhuhr','Asr','Maghrib','Isha'], nx=null;
+      for(var i=0;i<order.length;i++){ if(mins(t[order[i]])>cur){ nx={name:names[order[i]],m:mins(t[order[i]])}; break; } }
+      var add=0; if(!nx){ nx={name:names.Fajr,m:mins(t.Fajr)}; add=1440; }
+      var diff=nx.m-cur+add; return {name:nx.name,h:Math.floor(diff/60),mm:diff%60};
+    }
+    async function load(city,country){
+      out.className='m-muted'; out.textContent='جارٍ جلب المواقيت...';
+      try{
+        if(!window.NexaAPI) throw new Error('helper');
+        var d=await NexaAPI.prayer(city,country); var t=d.timings||{}; if(!t.Fajr) throw new Error('empty');
+        var hij=d.hijri||{}, greg=d.gregorian||{};
+        var h='<div class="m-muted" style="font-size:13px;margin-bottom:8px">'+esc((greg.day||'')+' '+(greg.month&&greg.month.en||'')+' '+(greg.year||''))+' · '+esc((hij.day||'')+' '+(hij.month&&hij.month.ar||'')+' '+(hij.year||'')+' هـ')+'</div>';
+        h+='<div data-fb-next class="m-badge" style="display:inline-block;margin-bottom:10px;font-size:13px"></div>';
+        h+='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px">';
+        ['Fajr','Sunrise','Dhuhr','Asr','Maghrib','Isha'].forEach(function(k){ h+='<div style="border:1px solid color-mix(in srgb,var(--m-text) 12%,transparent);border-radius:12px;padding:10px;text-align:center"><div class="m-muted" style="font-size:12px">'+names[k]+'</div><b>'+esc(String(t[k]||'').split(' ')[0])+'</b></div>'; });
+        h+='</div>';
+        out.className=''; out.innerHTML=h;
+        function tick(){ var n=root.querySelector('[data-fb-next]'); if(!n) return; var x=nextInfo(t); n.textContent='الصلاة القادمة: '+x.name+' بعد '+(x.h?x.h+' ساعة و':'')+x.mm+' دقيقة'; }
+        tick(); if(timer) clearInterval(timer); timer=setInterval(tick,30000);
+        try{ localStorage.setItem('nexa_ma_pcity', JSON.stringify({city:city,country:country})); }catch(e){}
+      }catch(e){
+        out.className=''; out.innerHTML='<p class="m-muted" style="margin:0">تعذر جلب المواقيت — جرّب كتابة اسم المدينة والدولة بالإنجليزية (مثل Makkah / Saudi Arabia).</p>';
+      }
+    }
+    function go(){ var c=(ci.value||'').trim(), k=(co.value||'').trim(); if(c) load(c,k); }
+    form.addEventListener('submit', function(e){ e.preventDefault(); go(); });
+    var pb=root.querySelector('[data-fb-pgo]'); if(pb) pb.addEventListener('click', function(e){ e.preventDefault(); go(); });
+    try{ var sv=JSON.parse(localStorage.getItem('nexa_ma_pcity')||'null'); if(sv&&sv.city){ ci.value=sv.city; co.value=sv.country||''; } }catch(e){}
+    load((ci.value||'').trim(),(co.value||'').trim());`;
+  return maFbShell(idx, title, goal, body, script);
+}
+function maFbQuran(idx, title, goal){
+  const body='<div class="m-row" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">'
+    +'<button type="button" class="m-btn ghost" data-fb-s="1">الفاتحة</button><button type="button" class="m-btn ghost" data-fb-s="18">الكهف</button><button type="button" class="m-btn ghost" data-fb-s="36">يس</button><button type="button" class="m-btn ghost" data-fb-s="55">الرحمن</button><button type="button" class="m-btn ghost" data-fb-s="67">الملك</button></div>'
+    +'<form data-fb-qform class="m-row" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">'
+    +'<input data-fb-qn type="number" min="1" max="114" value="1" aria-label="رقم السورة" style="width:110px">'
+    +'<button type="button" data-fb-qgo class="m-btn">عرض السورة</button></form>'
+    +'<div data-fb-qout class="m-muted" style="margin-top:12px">جارٍ جلب السورة...</div>';
+  const script=`
+    var form=root.querySelector('[data-fb-qform]'),num=root.querySelector('[data-fb-qn]'),out=root.querySelector('[data-fb-qout]');
+    function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}); }
+    async function load(n){
+      n=Math.max(1,Math.min(114,parseInt(n||1,10)||1)); num.value=n;
+      out.className='m-muted'; out.textContent='جارٍ جلب السورة...';
+      try{
+        if(!window.NexaAPI) throw new Error('helper');
+        var d=await NexaAPI.quran(n); var ayahs=d.ayahs||[];
+        var h='<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px"><b style="font-size:17px">'+esc(d.name||('سورة '+n))+'</b><span class="m-badge">'+esc(String(d.numberOfAyahs||ayahs.length))+' آية · '+(d.revelationType==='Medinan'?'مدنية':'مكية')+'</span></div>';
+        h+='<div style="max-height:320px;overflow:auto;display:flex;flex-direction:column;gap:8px;padding-inline-end:4px">';
+        ayahs.slice(0,15).forEach(function(a){ h+='<div style="border:1px solid color-mix(in srgb,var(--m-text) 10%,transparent);border-radius:12px;padding:10px;font-size:16px;line-height:2"><span class="m-badge" style="margin-inline-end:6px">'+esc(a.numberInSurah)+'</span>'+esc(a.text)+'</div>'; });
+        h+='</div>';
+        out.className=''; out.innerHTML=h;
+        try{ localStorage.setItem('nexa_ma_surah', String(n)); }catch(e){}
+      }catch(e){ out.className=''; out.innerHTML='<p class="m-muted" style="margin:0">تعذر جلب السورة الآن — تحقق من الاتصال وأعد المحاولة.</p>'; }
+    }
+    form.addEventListener('submit', function(e){ e.preventDefault(); load(num.value); });
+    var qb=root.querySelector('[data-fb-qgo]'); if(qb) qb.addEventListener('click', function(e){ e.preventDefault(); load(num.value); });
+    root.querySelectorAll('[data-fb-s]').forEach(function(b){ b.addEventListener('click', function(){ load(b.getAttribute('data-fb-s')); }); });
+    var sv='1'; try{ sv=localStorage.getItem('nexa_ma_surah')||'1'; }catch(e){}
+    load(sv);`;
+  return maFbShell(idx, title, goal, body, script);
+}
+function maFbCurrency(idx, title, goal){
+  const opts=['USD','SAR','EGP','AED','EUR','GBP','KWD','QAR','JOD','TRY'].map(c=>'<option value="'+c+'">'+c+'</option>').join('');
+  const body='<form data-fb-xform class="m-row" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">'
+    +'<input data-fb-xamt type="number" value="1" min="0" step="any" aria-label="المبلغ" style="width:110px">'
+    +'<select data-fb-xbase aria-label="العملة الأساسية" style="width:120px">'+opts+'</select>'
+    +'<button type="button" data-fb-xgo class="m-btn">تحويل</button></form>'
+    +'<div data-fb-xout class="m-muted" style="margin-top:12px">جارٍ جلب أسعار الصرف الحقيقية...</div>';
+  const script=`
+    var form=root.querySelector('[data-fb-xform]'),amt=root.querySelector('[data-fb-xamt]'),base=root.querySelector('[data-fb-xbase]'),out=root.querySelector('[data-fb-xout]');
+    var targets=['USD','SAR','EGP','AED','EUR','GBP','KWD','QAR','JOD','TRY'];
+    function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}); }
+    async function load(){
+      var b=base.value||'USD', a=parseFloat(amt.value||'1'); if(!isFinite(a)||a<0) a=0;
+      out.className='m-muted'; out.textContent='جارٍ تحديث الأسعار...';
+      try{
+        if(!window.NexaAPI) throw new Error('helper');
+        var j=await NexaAPI.rates(b); if(!j||!j.rates) throw new Error('no-rates');
+        var h='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px">';
+        targets.forEach(function(t){ var r=j.rates[t]; if(!r) return; var v=r*a; h+='<div style="border:1px solid color-mix(in srgb,var(--m-text) 12%,transparent);border-radius:12px;padding:10px;display:flex;justify-content:space-between;align-items:center;gap:6px"><b>'+t+'</b><span style="font-weight:700">'+(v>=100?v.toFixed(0):v.toFixed(2))+'</span></div>'; });
+        h+='</div><p class="m-muted" style="margin:8px 0 0;font-size:12px">أسعار حقيقية من open.er-api.com'+(j.time_last_update_utc?' · آخر تحديث: '+esc(String(j.time_last_update_utc).slice(0,16)):'')+'</p>';
+        out.className=''; out.innerHTML=h;
+        try{ localStorage.setItem('nexa_ma_cur', b); }catch(e){}
+      }catch(e){ out.className=''; out.innerHTML='<p class="m-muted" style="margin:0">تعذر جلب أسعار الصرف الآن — تحقق من الاتصال.</p>'; }
+    }
+    form.addEventListener('submit', function(e){ e.preventDefault(); load(); });
+    var xb=root.querySelector('[data-fb-xgo]'); if(xb) xb.addEventListener('click', function(e){ e.preventDefault(); load(); });
+    base.addEventListener('change', load);
+    try{ var sv=localStorage.getItem('nexa_ma_cur'); if(sv&&targets.indexOf(sv)>=0) base.value=sv; }catch(e){}
+    load();`;
+  return maFbShell(idx, title, goal, body, script);
+}
+function maFbCountries(idx, title, goal){
+  const body='<form data-fb-cform class="m-row" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">'
+    +'<input data-fb-cq placeholder="ابحث عن دولة (مثال: Egypt أو Saudi)" aria-label="اسم الدولة" style="flex:1;min-width:170px">'
+    +'<button type="button" data-fb-cgo class="m-btn">بحث</button></form>'
+    +'<div data-fb-cout class="m-muted" style="margin-top:12px">جارٍ جلب معلومات الدول...</div>';
+  const script=`
+    var form=root.querySelector('[data-fb-cform]'),q=root.querySelector('[data-fb-cq]'),out=root.querySelector('[data-fb-cout]');
+    function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}); }
+    async function load(query){
+      out.className='m-muted'; out.textContent='جارٍ جلب معلومات الدول...';
+      try{
+        if(!window.NexaAPI) throw new Error('helper');
+        var j=await NexaAPI.countries(query); if(!Array.isArray(j)||!j.length) throw new Error('empty');
+        var h='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px">';
+        j.slice(0,9).forEach(function(c){
+          var nm=c.name&&(c.name.common||c.name.official)||'—';
+          var cap=c.capital&&c.capital.length?c.capital.join('، '):'—';
+          var pop=c.population?Number(c.population).toLocaleString('en-US'):'—';
+          var fl=c.flags&&(c.flags.svg||c.flags.png)||'';
+          h+='<div style="border:1px solid color-mix(in srgb,var(--m-text) 12%,transparent);border-radius:12px;padding:10px"><div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">'+(fl?'<img src="'+esc(fl)+'" alt="" style="width:38px;height:26px;object-fit:cover;border-radius:4px">':'')+'<b>'+esc(nm)+'</b></div><div class="m-muted" style="font-size:13px">العاصمة: '+esc(cap)+'</div><div class="m-muted" style="font-size:13px">السكان: '+pop+'</div><div class="m-muted" style="font-size:12px">'+esc(c.region||'')+'</div></div>';
+        });
+        h+='</div>';
+        out.className=''; out.innerHTML=h;
+      }catch(e){
+        out.className='';
+        out.innerHTML='<p class="m-muted" style="margin:0">'+(query?'لا توجد نتائج لـ «'+esc(query)+'» — جرّب الاسم بالإنجليزية (مثل Egypt).':'تعذر جلب بيانات الدول الآن — تحقق من الاتصال.')+'</p>';
+      }
+    }
+    function go(){ load((q.value||'').trim()); }
+    form.addEventListener('submit', function(e){ e.preventDefault(); go(); });
+    var cb=root.querySelector('[data-fb-cgo]'); if(cb) cb.addEventListener('click', function(e){ e.preventDefault(); go(); });
+    load('');`;
+  return maFbShell(idx, title, goal, body, script);
+}
+function maFbCalc(idx, title, goal){
+  const rows=[['C','⌫','÷','×'],['7','8','9','−'],['4','5','6','+'],['1','2','3','='],['0','.']];
+  let btns='';
+  rows.forEach(row=>{ row.forEach(k=>{
+    const isOp=/[÷×−+=]/.test(k), isEq=k==='=', isC=k==='C'||k==='⌫';
+    let style='grid-column:span 2;' ;
+    if(!(k==='0')) style='';
+    if(isEq) style='grid-row:span 2;background:var(--m-accent);color:#fff;';
+    else if(isOp||isC) style+='background:color-mix(in srgb,var(--m-accent) 16%,transparent);color:var(--m-text);font-weight:700;';
+    btns+='<button type="button" class="m-btn'+(isEq?'':' ghost')+'" data-k="'+k+'" style="'+style+'padding:12px 0;font-size:16px">'+k+'</button>';
+  });});
+  const body='<div data-fb-disp style="background:color-mix(in srgb,var(--m-bg) 70%,var(--m-card));border:1px solid color-mix(in srgb,var(--m-text) 12%,transparent);border-radius:12px;padding:12px 14px;text-align:left;direction:ltr;font-size:28px;font-weight:800;min-height:58px;margin:8px 0 12px;overflow:auto">0</div>'
+    +'<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px">'+btns+'</div>';
+  const script=`
+    var disp=root.querySelector('[data-fb-disp]');
+    var cur='0',prev=null,op=null,justEval=false;
+    function fmt(n){ var r=Math.round(n*1e10)/1e10; return String(r); }
+    function calc(a,b,o){ if(o==='+')return a+b; if(o==='−')return a-b; if(o==='×')return a*b; if(o==='÷')return b===0?null:a/b; return b; }
+    function show(){ disp.textContent=cur+(op!==null&&prev!==null?'  '+op:''); }
+    function press(k){
+      if(/^[0-9]$/.test(k)){ if(cur==='0'||justEval||cur==='خطأ'){ cur=k; justEval=false; } else cur+=k; }
+      else if(k==='.'){ if(justEval||cur==='خطأ'){ cur='0.'; justEval=false; } else if(cur.indexOf('.')<0) cur+='.'; }
+      else if(k==='C'){ cur='0'; prev=null; op=null; justEval=false; }
+      else if(k==='⌫'){ if(cur==='خطأ'||justEval){ cur='0'; justEval=false; } else cur=cur.length>1?cur.slice(0,-1):'0'; }
+      else if(k==='='){ if(op!==null&&prev!==null){ var r=calc(prev,parseFloat(cur),op); cur=r===null?'خطأ':fmt(r); prev=null; op=null; justEval=true; } }
       else {
-        const j=await apiFetch('/api/omnisearch?q='+encodeURIComponent(text.slice(0,120)));
-        apiCtx=(j.results||[]).slice(0,3).map(r=>'- '+r.title+' :: '+String(r.extract||'').slice(0,120)).join('\n');
+        if(cur==='خطأ'){ cur='0'; }
+        if(op!==null&&prev!==null&&!justEval){ var r2=calc(prev,parseFloat(cur),op); if(r2===null){ cur='خطأ'; prev=null; op=null; justEval=true; show(); return; } cur=fmt(r2); }
+        prev=parseFloat(cur); op=k; justEval=true;
+      }
+      show();
+    }
+    root.querySelectorAll('[data-k]').forEach(function(b){ b.addEventListener('click', function(){ press(b.getAttribute('data-k')); }); });
+    show();`;
+  return maFbShell(idx, title, goal, body, script);
+}
+function maFallbackSection(idx, sec, ctx){
+  ctx=ctx||{};
+  var used=ctx.usedKinds||(ctx.usedKinds={});
+  var title=String((sec&&sec.title)||'قسم').slice(0,60);
+  var goal=String((sec&&sec.goal)||'').slice(0,170);
+  var kind=maSectionKind(sec, ctx.domain||'generic');
+  if(kind==='weather' && !used.weather){ used.weather=1; return maFbWeather(idx,title,goal); }
+  if(kind==='prayer' && !used.prayer){ used.prayer=1; return maFbPrayer(idx,title,goal); }
+  if(kind==='quran' && !used.quran){ used.quran=1; return maFbQuran(idx,title,goal); }
+  if(kind==='currency' && !used.currency){ used.currency=1; return maFbCurrency(idx,title,goal); }
+  if(kind==='countries' && !used.countries){ used.countries=1; return maFbCountries(idx,title,goal); }
+  if(kind==='calc' && !used.calc){ used.calc=1; return maFbCalc(idx,title,goal); }
+  return maFbList(idx, title, goal, ctx);
+}
+function maFragIssues(html){
+  const issues=[];
+  const sre=/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi; let m;
+  while((m=sre.exec(html))){
+    const attrs=m[1]||'', code=m[2]||'';
+    if(/\bsrc\s*=/i.test(attrs)) continue;
+    if(/\btype\s*=\s*["'](?!text\/javascript|application\/javascript|module)/i.test(attrs)) continue;
+    try{ new Function(code); }catch(e){ issues.push('js: '+String((e&&e.message)||e).slice(0,90)); }
+  }
+  const openS=(html.match(/<script\b/gi)||[]).length, closeS=(html.match(/<\/script\s*>/gi)||[]).length;
+  if(openS!==closeS) issues.push('script-unbalanced');
+  // tag balance for structural tags (skip script/style/comments and void tags)
+  let clean=html.replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi,'').replace(/<style\b[^>]*>[\s\S]*?<\/style\s*>/gi,'').replace(/<!--[\s\S]*?-->/g,'');
+  const strict=/^(?:div|section|form|main|header|footer|nav|article|aside|table|ul|ol|select|button|textarea|label)$/i;
+  const re=/<(\/?)([a-zA-Z][\w-]*)([^>]*)>/g; const stack=[]; let tm;
+  while((tm=re.exec(clean))){
+    const closing=tm[1]==='/', tag=tm[2].toLowerCase(), attrs=tm[3]||'';
+    if(!strict.test(tag)) continue;
+    if(!closing && /\/\s*$/.test(attrs)) continue;
+    if(!closing){ stack.push(tag); }
+    else{
+      if(!stack.length || stack[stack.length-1]!==tag){ issues.push('tag-mismatch:'+tag); break; }
+      stack.pop();
+    }
+  }
+  if(stack.length) issues.push('tag-unclosed:'+stack[stack.length-1]);
+  return issues;
+}
+function maCleanFrag(raw, idx){
+  let t=String(raw==null?'':raw).replace(/\r/g,'').replace(/<think>[\s\S]*?<\/think>/gi,'').trim();
+  // strip assistant-side control tokens that the platform system prompt may ask models to append
+  t=t.replace(/\[\[(?:MEM|FOLLOW|QUIZ|SUGGEST|SUGGESTIONS|NEXA|MEMORY)[\s\S]*?\]\]/gi,'').trim();
+  t=t.replace(/^\s*```[a-zA-Z0-9_-]*\s*$/gm,'').trim();
+  if(/<html\b|<body\b/i.test(t)){
+    const bm=t.match(/<body[^>]*>([\s\S]*?)<\/body\s*>/i);
+    if(bm) t=bm[1];
+    else t=t.replace(/<!DOCTYPE[^>]*>/gi,'').replace(/<\/?html[^>]*>/gi,'').replace(/<\/?body[^>]*>/gi,'');
+  }
+  t=t.replace(/<head\b[^>]*>[\s\S]*?<\/head\s*>/gi,'');
+  // strip external scripts / stylesheet links that may break or block rendering
+  t=t.replace(/<script\b[^>]*\bsrc\s*=[^>]*>[\s\S]*?<\/script\s*>/gi,'').replace(/<script\b[^>]*\bsrc\s*=[^>]*\/>/gi,'');
+  t=t.replace(/<link\b[^>]*>/gi,'');
+  // drop leading prose before the first m-sec wrapper or first tag
+  const ms=t.search(/<div\b[^>]*class=["'][^"']*\bm-sec\b/i);
+  if(ms>0) t=t.slice(ms);
+  else if(ms<0){ const lt=t.indexOf('<'); if(lt>0) t=t.slice(lt); }
+  t=t.replace(/```\s*$/,'').trim();
+  if(t.length<120) return {html:'',reason:'too-short'};
+  if(!/<[a-z][a-z0-9-]*[\s>]/i.test(t)) return {html:'',reason:'no-html'};
+  if(/^(?:عذراً|عذرًا|أعتذر|للأسف|لا أستطيع|آسف|As an AI|I'm sorry|I cannot|Sorry)/i.test(t)) return {html:'',reason:'refusal'};
+  if(/(?:\/\/|\/\*|<!--)\s*TODO\b|\bTODO\s*[:：]|\bTODO\s+(?:later\b|لاحقاً|لاحقا)|your code here|lorem ipsum|placeholder here|placeholder text|اكتب الكود هنا|أضف الكود هنا/i.test(t)) return {html:'',reason:'placeholder'};
+  if(!/\bm-sec\b/i.test(t)){
+    if(!/^</.test(t)) return {html:'',reason:'no-root'};
+    t='<div class="m-sec" data-msec="'+idx+'">'+t+'</div>';
+  }
+  const visible=t.replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi,'').replace(/<style\b[^>]*>[\s\S]*?<\/style\s*>/gi,'').replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim();
+  if(visible.length<12) return {html:'',reason:'no-text'};
+  const issues=maFragIssues(t);
+  if(issues.length) return {html:'',reason:issues.join('; ')};
+  return {html:t,reason:''};
+}
+function maFixFragPrompt(raw, sec, idx, issues, ctx){
+  return 'أنت مُصلح واجهات في فريق. المقتطف التالي لقسم «'+(sec.title||'')+'» فيه مشاكل: '+issues+'\n'
+    +'أعد كتابة المقتطف كاملاً بشكل صحيح: يبدأ بـ <div class="m-sec" data-msec="'+idx+'"> وينتهي بـ </div> ويحتوي كل الوسوم والوسوم البرمجية مغلقة بشكل صحيح. استخدم window.NexaStore وwindow.NexaAPI وwindow.NexaUI المتاحة، وبدون أي مكتبات خارجية. أعد الكود فقط.\n'
+    +'المقتطف الأصلي:\n'+String(raw||'').slice(0,9000);
+}
+function maPalettes(){
+  return [
+    {bg:'#0b1120',card:'#121a2b',text:'#e8edf7',muted:'#9aa6c2',accent:'#4f7cff',accent2:'#22d3ee'},
+    {bg:'#f6f8fc',card:'#ffffff',text:'#111827',muted:'#64748b',accent:'#0f766e',accent2:'#d97706'},
+    {bg:'#140f1e',card:'#1e1733',text:'#f1eaff',muted:'#a99cc4',accent:'#a855f7',accent2:'#f472b6'},
+    {bg:'#f5f8f4',card:'#ffffff',text:'#12241b',muted:'#5a6b62',accent:'#166534',accent2:'#ca8a04'},
+    {bg:'#0b1626',card:'#12233a',text:'#eef6ff',muted:'#93a9c4',accent:'#f97316',accent2:'#38bdf8'},
+    {bg:'#fffaf4',card:'#ffffff',text:'#2b1c14',muted:'#7c6a5f',accent:'#b45309',accent2:'#0e7490'}
+  ];
+}
+function maPickPalette(text, domain){
+  const pal=maPalettes();
+  const map={weather:4,prayer:3,quran:3,tasks:0,notes:5,finance:1,shop:2,calc:0,quiz:2,currency:3,countries:1,game:2,landing:5,generic:1};
+  let i=map[domain];
+  if(i==null){ let h=0; const s=String(text||''); for(let k=0;k<s.length;k++) h=(h*31+s.charCodeAt(k))|0; i=Math.abs(h)%pal.length; }
+  return pal[i];
+}
+function maHelperScript(dataKey){
+  return `<script>(function(){
+window.NexaStore={get:function(k,d){try{var v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set:function(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+window.NexaData={key:${JSON.stringify(String(dataKey||'nexa_ma_data'))},
+read:function(){try{var v=JSON.parse(localStorage.getItem(this.key)||'[]');return Array.isArray(v)?v:[]}catch(e){return []}},
+write:function(list){try{localStorage.setItem(this.key,JSON.stringify(list||[]))}catch(e){}try{window.dispatchEvent(new CustomEvent('nexa:data'))}catch(e){}},
+add:function(item){var l=this.read();l.push(item);this.write(l);return item},
+remove:function(id){this.write(this.read().filter(function(x){return String(x.id)!==String(id)}))},
+update:function(id,patch){this.write(this.read().map(function(x){return String(x.id)===String(id)?Object.assign({},x,patch):x}))}};
+window.NexaAPI={
+json:async function(url,ms){var c=new AbortController();var t=setTimeout(function(){c.abort()},ms||12000);try{var r=await fetch(url,{signal:c.signal});if(!r.ok)throw new Error('HTTP '+r.status);return await r.json()}finally{clearTimeout(t)}},
+weather:async function(city){var g=await this.json('https://geocoding-api.open-meteo.com/v1/search?name='+encodeURIComponent(city)+'&count=1&language=ar');var p=g.results&&g.results[0];if(!p)throw new Error('city');var w=await this.json('https://api.open-meteo.com/v1/forecast?latitude='+p.latitude+'&longitude='+p.longitude+'&current_weather=true&hourly=relativehumidity_2m&daily=temperature_2m_max,temperature_2m_min&forecast_days=5&timezone=auto');return {place:p.name,country:p.country||'',current:w.current_weather||{},daily:(w.daily&&w.daily.time||[]).map(function(d,i){return {date:d,max:w.daily.temperature_2m_max[i],min:w.daily.temperature_2m_min[i]}}),humidity:(w.hourly&&w.hourly.relativehumidity_2m&&w.hourly.relativehumidity_2m[0])}},
+prayer:async function(city,country){var j=await this.json('https://api.aladhan.com/v1/timingsByCity?city='+encodeURIComponent(city)+'&country='+encodeURIComponent(country||'')+'&method=4');return j.data||{}},
+quran:async function(surah){var j=await this.json('https://api.alquran.cloud/v1/surah/'+encodeURIComponent(surah||1));return j.data||{}},
+rates:async function(base){return await this.json('https://open.er-api.com/v6/latest/'+encodeURIComponent(base||'USD'))},
+countries:async function(q){var u='https://restcountries.com/v3.1/'+(q?('name/'+encodeURIComponent(q)):'all')+'?fields=name,capital,population,flags,currencies,region';return await this.json(u)}
+};
+window.NexaUI={esc:function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})},
+toast:function(m){var t=document.getElementById('mToast');if(!t){t=document.createElement('div');t.id='mToast';t.className='m-toast';document.body.appendChild(t)}t.textContent=String(m);t.classList.add('on');clearTimeout(t._h);t._h=setTimeout(function(){t.classList.remove('on')},2600)}};
+})();</script>`;
+}
+function maIntegrate(name, sections, frags, pal){
+  let dhash=0; const dseed=String(name||'app')+'|'+String((sections&&sections[0]&&sections[0].title)||'');
+  for(let di=0;di<dseed.length;di++) dhash=(dhash*31+dseed.charCodeAt(di))|0;
+  const dataKey='nexa_ma_'+Math.abs(dhash).toString(36);
+  const vars='--m-bg:'+pal.bg+';--m-card:'+pal.card+';--m-text:'+pal.text+';--m-muted:'+pal.muted+';--m-accent:'+pal.accent+';--m-accent2:'+pal.accent2+';';
+  const tabs=sections.map((x,i)=>'<button type="button" role="tab" aria-selected="'+(i===0?'true':'false')+'" class="m-tab'+(i===0?' on':'')+'" data-mtab="'+i+'">'+maEsc(x.title)+'</button>').join('');
+  const views=frags.map((frag,i)=>'<section class="m-view'+(i===0?' on':'')+'" data-mview="'+i+'" role="tabpanel">'+frag+'</section>').join('\n');
+  const css=`:root{${vars}}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;min-height:100vh;background:radial-gradient(1100px 500px at 85% -10%,color-mix(in srgb,var(--m-accent) 16%,transparent),transparent 60%),var(--m-bg);color:var(--m-text);font-family:"Segoe UI",Tahoma,system-ui,-apple-system,sans-serif;line-height:1.8;font-size:15px}
+button,input,select,textarea{font:inherit}
+button{cursor:pointer}
+.m-appbar{position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:12px;padding:12px 18px;background:color-mix(in srgb,var(--m-card) 86%,transparent);backdrop-filter:blur(14px);border-bottom:1px solid color-mix(in srgb,var(--m-text) 10%,transparent)}
+.m-brand{display:flex;align-items:center;gap:8px;font-weight:800;font-size:16px;white-space:nowrap}
+.m-brand i{width:10px;height:10px;border-radius:50%;background:linear-gradient(135deg,var(--m-accent),var(--m-accent2));display:inline-block}
+.m-tabs{display:flex;gap:4px;overflow-x:auto;margin-inline-start:auto;scrollbar-width:none}
+.m-tabs::-webkit-scrollbar{display:none}
+.m-tab{border:0;background:transparent;color:var(--m-muted);font-size:13px;padding:7px 14px;border-radius:99px;white-space:nowrap;transition:background .2s,color .2s}
+.m-tab:hover{color:var(--m-text);background:color-mix(in srgb,var(--m-text) 7%,transparent)}
+.m-tab.on{background:color-mix(in srgb,var(--m-accent) 22%,transparent);color:var(--m-text);font-weight:700}
+.m-main{max-width:1080px;margin:0 auto;padding:18px 16px 40px}
+.m-view{display:none}
+.m-view.on{display:block;animation:mFade .25s ease}
+@keyframes mFade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.m-sec{margin-bottom:14px}
+.m-sec h2{font-size:19px;margin:0 0 10px;font-weight:800}
+.m-sec h3{font-size:16px;margin:0 0 8px;font-weight:700}
+.m-sec h4{margin:6px 0;font-size:14px}
+.m-card{background:var(--m-card);border:1px solid color-mix(in srgb,var(--m-text) 10%,transparent);border-radius:16px;padding:16px;box-shadow:0 8px 24px color-mix(in srgb,var(--m-bg) 55%,transparent)}
+.m-card+.m-card{margin-top:10px}
+.m-muted{color:var(--m-muted)}
+.m-badge{display:inline-block;font-size:12px;padding:3px 10px;border-radius:99px;background:color-mix(in srgb,var(--m-accent) 15%,transparent);color:var(--m-text)}
+.m-btn{background:linear-gradient(135deg,var(--m-accent),color-mix(in srgb,var(--m-accent) 72%,var(--m-accent2)));color:#fff;border:0;border-radius:10px;padding:9px 16px;font-weight:700;transition:transform .15s,filter .15s;white-space:nowrap}
+.m-btn:hover{filter:brightness(1.08)}
+.m-btn:active{transform:scale(.97)}
+.m-btn.ghost{background:transparent;color:var(--m-text);border:1px solid color-mix(in srgb,var(--m-text) 20%,transparent);font-weight:600}
+.m-btn.ghost:hover{background:color-mix(in srgb,var(--m-text) 7%,transparent)}
+input,select,textarea{background:color-mix(in srgb,var(--m-card) 65%,var(--m-bg));border:1px solid color-mix(in srgb,var(--m-text) 16%,transparent);border-radius:10px;padding:9px 12px;color:var(--m-text);outline:none}
+input:focus,select:focus,textarea:focus{border-color:var(--m-accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--m-accent) 22%,transparent)}
+input[type=checkbox]{width:18px;height:18px;accent-color:var(--m-accent);padding:0}
+.m-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.m-grid{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}
+.m-toast{position:fixed;bottom:18px;left:50%;transform:translate(-50%,20px);background:var(--m-text);color:var(--m-bg);padding:9px 18px;border-radius:99px;font-size:13px;font-weight:700;opacity:0;pointer-events:none;transition:all .25s;z-index:99;max-width:90vw}
+.m-toast.on{opacity:1;transform:translate(-50%,0)}
+.m-foot{text-align:center;color:var(--m-muted);font-size:12px;padding:8px 0 0}
+@media(max-width:680px){.m-main{padding:14px 12px 32px}.m-appbar{flex-wrap:wrap;padding:10px 12px;gap:8px}.m-tabs{width:100%;margin:0}.m-card{padding:14px;border-radius:14px}}`;
+  const shell=`(function(){
+var tabs=[].slice.call(document.querySelectorAll('[data-mtab]')),views=[].slice.call(document.querySelectorAll('[data-mview]'));
+function show(i){
+  i=String(i);
+  tabs.forEach(function(b){var on=b.getAttribute('data-mtab')===i;b.classList.toggle('on',on);b.setAttribute('aria-selected',on?'true':'false')});
+  views.forEach(function(v){v.classList.toggle('on',v.getAttribute('data-mview')===i)});
+}
+tabs.forEach(function(b){b.addEventListener('click',function(){var i=b.getAttribute('data-mtab');show(i);try{localStorage.setItem('nexa_ma_tab',i)}catch(e){}})});
+var saved='0';try{saved=localStorage.getItem('nexa_ma_tab')||'0'}catch(e){}
+if(!tabs.some(function(b){return b.getAttribute('data-mtab')===String(saved)}))saved='0';
+show(saved);
+window.addEventListener('error',function(){try{if(window.NexaUI)NexaUI.toast('حدث خطأ غير متوقع، وبقية التطبيق يعمل')}catch(e){}});
+})();`;
+  return '<!--NEXA_MA_V1--><!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>'+maEsc(name)+'</title><style>'+css+'</style></head><body>\n'
+    +maHelperScript(dataKey)+'\n<header class="m-appbar"><span class="m-brand"><i></i>'+maEsc(name)+'</span><nav class="m-tabs" role="tablist">'+tabs+'</nav></header>\n'
+    +'<main class="m-main">'+views+'<p class="m-foot">'+maEsc(name)+' · بُني بواسطة فريق وكلاء NEXA</p></main>\n'
+    +'<div id="mToast" class="m-toast" role="status" aria-live="polite"></div>\n'
+    +'<script>'+shell+'</script>\n</body></html>';
+}
+function maCountSections(h){
+  const a=(String(h||'').match(/<div\b[^>]*class="[^"]*\bm-sec\b[^"]*"/g)||[]).length;
+  const b=(String(h||'').match(/class="m-view\b/g)||[]).length;
+  return Math.max(a,b);
+}
+async function multiAgentBuild(text, body, nameHint){
+  const t0=Date.now();
+  const BUDGET=240000;
+  const remain=()=>Math.max(0,BUDGET-(Date.now()-t0));
+  const status=h=>{ try{ if(body) body.innerHTML='<div class="bstemp"><span class="spin-dot"></span> '+esc(h)+'</div>'; }catch(e){} };
+  let name=String(nameHint||String(text||'').slice(0,40)||'تطبيقي').replace(/[\r\n:：]+/g,' ').replace(/\s+/g,' ').trim().slice(0,48);
+  const report={v:2,stages:[],fallbacks:0,repaired:0,ms:0,domain:'',sections:0,errors:[],review:[]};
+  const log=s=>{ try{ report.stages.push(s); }catch(e){} };
+  try{
+    const domains=maDomains(text); const domain=domains[0]; report.domain=domain;
+    /* 1) المخطط: تفكيك الطلب إلى أقسام (JSON صارم + خطة احتياطية) */
+    status('🧭 المخطط: يفكك الطلب إلى أقسام...');
+    let plan=null;
+    try{
+      const out=await rawGen('أنت وكيل التخطيط في فريق بناء تطبيقات ويب. فكك طلب المستخدم إلى 3 إلى 5 أقسام (شاشات/تبويبات) لكل قسم عنوان قصير وجملة تهدف لوصف وظيفته الحقيقية. حدد إن كان يحتاج API خارجي ونوعه. أعد JSON فقط دون أي شرح بهذا الشكل: {"name":"اسم التطبيق","sections":[{"title":"العنوان","goal":"ما يفعله القسم بدقة"}],"needApi":true,"api":"open-meteo|aladhan|alquran|restcountries|er-api|none"}\nالطلب: '+String(text).slice(0,1600), 480, {timeoutMs:Math.min(35000,Math.max(12000,remain())),retries:1,fast:true});
+      plan=maExtractJson(out);
+    }catch(e){ log('plan-failed'); }
+    if(plan && typeof plan.name==='string'){
+      const pn=plan.name.replace(/[\r\n:：]+/g,' ').replace(/\s+/g,' ').trim();
+      if(pn.length>=2 && pn.length<=42 && !/\bTODO\b/i.test(pn)){ name=pn; report.name=pn; }
+    }
+    let sections=[];
+    if(plan && Array.isArray(plan.sections)){
+      sections=plan.sections.slice(0,6).map(x=>{ if(typeof x==='string') return {title:x,goal:x}; x=x||{}; return {title:String(x.title||'').trim(),goal:String(x.goal||x.description||x.title||'').trim()}; })
+        .filter(x=>x.title).map(x=>({title:x.title.slice(0,46),goal:(x.goal||x.title).slice(0,150)}));
+      const seen={}; sections=sections.filter(x=>{ const k=x.title.trim(); if(seen[k]) return false; seen[k]=1; return true; });
+    }
+    const fbPlan=maFallbackPlan(text);
+    if(sections.length<2){ sections=fbPlan.slice(); log('plan-fallback'); }
+    else if(sections.length<3){ sections=sections.concat(fbPlan.filter(f=>!sections.some(s=>s.title===f.title)).slice(0,3-sections.length)); }
+    sections=sections.slice(0,5);
+    const total=sections.length; report.sections=total;
+    /* 2) الباحث: مصادر API الحقيقية */
+    const API_HINTS={
+      'open-meteo':'الطقس (Open-Meteo): استخدم window.NexaAPI.weather(city) أو fetch من https://geocoding-api.open-meteo.com/v1/search?name=CITY&count=1&language=ar ثم https://api.open-meteo.com/v1/forecast?latitude=LAT&longitude=LON&current_weather=true&daily=temperature_2m_max,temperature_2m_min&timezone=auto',
+      'aladhan':'مواقيت الصلاة (Aladhan): استخدم window.NexaAPI.prayer(city,country) أو fetch من https://api.aladhan.com/v1/timingsByCity?city=CITY&country=COUNTRY&method=4',
+      'alquran':'القرآن الكريم (Al Quran Cloud): استخدم window.NexaAPI.quran(n) أو fetch من https://api.alquran.cloud/v1/surah/N',
+      'restcountries':'الدول (REST Countries): استخدم window.NexaAPI.countries(q) أو fetch من https://restcountries.com/v3.1/name/NAME?fields=name,capital,population,flags,currencies,region',
+      'er-api':'أسعار العملات: استخدم window.NexaAPI.rates(base) أو fetch من https://open.er-api.com/v6/latest/USD'
+    };
+    const detApis=[];
+    if(domains.indexOf('weather')>=0) detApis.push('open-meteo');
+    if(domains.indexOf('prayer')>=0) detApis.push('aladhan');
+    if(domains.indexOf('quran')>=0) detApis.push('alquran');
+    if(domains.indexOf('countries')>=0) detApis.push('restcountries');
+    if(domains.indexOf('currency')>=0) detApis.push('er-api');
+    let apiKind=String((plan&&plan.api)||'').toLowerCase();
+    const apiKinds=[]; if(apiKind&&apiKind!=='none'&&API_HINTS[apiKind]) apiKinds.push(apiKind);
+    detApis.forEach(k=>{ if(apiKinds.indexOf(k)<0) apiKinds.push(k); });
+    const apiCtx=apiKinds.slice(0,3).map(k=>API_HINTS[k]).filter(Boolean).join('\n');
+    if(apiCtx){ status('🔎 الباحث: يجهّز مصادر البيانات الحقيقية...'); log('research:'+apiKinds.join(',')); }
+    /* 3) مولد التصميمات (حتمي) */
+    const pal=maPickPalette(text, domain);
+    /* 4) البنّاؤون: حتى 3 بنّائين بالتوازي، قسم واحد لكل مهمة لضمان التطابق التام */
+    status('👷 3 بنّائين يكتبون أقسام التطبيق بالتوازي...');
+    const frags=new Array(total).fill('');
+    const ctx={domain:domain,domains:domains,request:text,name:name,apiCtx:apiCtx,usedKinds:{}};
+    const others=i=>sections.filter((_,j)=>j!==i).map(s=>'«'+s.title+'»').join('، ');
+    const promptFor=(sec,i)=>'أنت بنّاء واجهات أمامية محترف في فريق يبني تطبيق ويب كامل داخل صفحة HTML واحدة. اكتب الآن قسم «'+sec.title+'» فقط (القسم '+(i+1)+' من '+total+') من تطبيق: '+String(text).slice(0,900)+'\n'
+      +'هدف هذا القسم: '+(sec.goal||sec.title)+'\n'
+      +(others(i)?('الأقسام الأخرى في التطبيق (لا تكرر محتواها): '+others(i)+'\n'):'')
+      +'اسم التطبيق: '+name+'\n'
+      +'الهوية البصرية متاحة كمتغيرات CSS: --m-bg '+pal.bg+' · --m-card '+pal.card+' · --m-text '+pal.text+' · --m-muted '+pal.muted+' · --m-accent '+pal.accent+' · --m-accent2 '+pal.accent2+' — استخدم var(--m-...) بدل الألوان الثابتة.\n'
+      +'دوال عالمية جاهزة يمكنك استخدامها مباشرة: NexaUI.toast(msg) و NexaUI.esc(s)؛ NexaStore.get(key,default) و NexaStore.set(key,val)؛ و NexaAPI: '
+      +'NexaAPI.weather(city)→{place,country,current:{temperature,windspeed},daily:[{date,max,min}],humidity} · NexaAPI.prayer(city,country)→{timings:{Fajr,Sunrise,Dhuhr,Asr,Maghrib,Isha},hijri,gregorian} · NexaAPI.quran(n)→{name,numberOfAyahs,ayahs:[{numberInSurah,text}]} · NexaAPI.rates(base)→{rates:{USD:..}} · NexaAPI.countries(q)→[{name:{common},capital,population,flags:{svg}}] · NexaAPI.json(url).\n'
+      +(apiCtx?('مصادر البيانات الحقيقية المطلوبة:\n'+apiCtx+'\n'):'')
+      +'قواعد إلزامية:\n'
+      +'1) أعد فقط مقتطف HTML واحد يبدأ بـ <div class="m-sec" data-msec="'+i+'"> وينتهي بـ </div> — بدون شرح ولا علامات ``` ولا <html> أو <body>.\n'
+      +'2) ضع أي <style> خاص بك داخل المقتطف، وسمِّ كلاساتك ببادئة ms'+i+'- لتجنب التعارض.\n'
+      +'3) ضع JavaScript داخل <script> في نهاية المقتطف داخل (function(){ ... })(); واستخدم addEventListener وليس onclick. اجعل كل معرفات العناصر تبدأ بـ s'+i+'_ (مثال id="s'+i+'_input").\n'
+      +'4) كل زر وحقل ونموذج يجب أن يعمل فعلياً: إضافة وحذف وتعديل وبحث/تصفية وحساب وحفظ في localStorage عبر try/catch ورسائل حالة. ممنوع أزرار شكلية.\n'
+      +'5) إن احتاج القسم بيانات خارجية استخدم NexaAPI أو fetch مع try/catch وحالة تحميل ورسالة خطأ واضحة. لا بيانات وهمية ثابتة إن وُجد API حقيقي.\n'
+      +'6) استخدم كلاسات الهيكل المتاحة: .m-card للبطاقة و .m-btn (أو .m-btn.ghost) للأزرار و .m-row للصفوف و .m-grid للشبكة و .m-badge للشارات و .m-muted للنص الثانوي. تصميم عصري RTL بمسافات مريحة وحواف 12-16px.\n'
+      +'7) ممنوع TODO أو placeholder أو lorem ipsum أو "قريباً" أو قسم فارغ. المحتوى عربي واضح وذي قيمة.\n'
+      +'8) الكود يجب أن يكون صالح الصياغة 100% (JavaScript ووسوم HTML متوازنة) لأنه سيعمل فوراً دون مراجعة بشرية.';
+    const runPool=async(items,limit,fn)=>{
+      let next=0;
+      const workers=[]; const n=Math.min(limit,items.length);
+      for(let w=0;w<n;w++) workers.push((async()=>{ while(true){ const cur=next++; if(cur>=items.length) return; await fn(items[cur]); } })());
+      await Promise.all(workers);
+    };
+    let doneN=0;
+    await runPool(sections.map((s,i)=>({sec:s,i:i})),3,async it=>{
+      const sec=it.sec, i=it.i;
+      let raw='';
+      const bt=Math.min(75000,Math.max(20000,remain()-90000));
+      try{ raw=await rawGen(promptFor(sec,i),2000,{timeoutMs:bt,retries:1,fast:true}); }catch(e){ raw=''; }
+      let c=maCleanFrag(raw,i);
+      if(!c.html && raw && String(raw).trim().length>80 && remain()>65000){
+        try{
+          status('🔧 مُصلح الأقسام: يعيد كتابة قسم «'+sec.title+'»...');
+          const rt=Math.min(50000,Math.max(15000,remain()-40000));
+          const rep=await rawGen(maFixFragPrompt(raw,sec,i,c.reason,ctx),2000,{timeoutMs:rt,retries:1,fast:true});
+          const c2=maCleanFrag(rep,i);
+          if(c2.html){ report.repaired++; log('repaired:'+i+':'+c.reason); c=c2; }
+        }catch(e){}
+      }
+      if(c.html){ frags[i]=c.html; log('built:'+i); }
+      else{
+        frags[i]=maFallbackSection(i,sec,ctx);
+        report.fallbacks++; log('fallback:'+i+':'+(c.reason||'failed'));
+      }
+      doneN++;
+      status('👷 البنّاؤون: اكتمل '+doneN+' من '+total+' أقسام...');
+    });
+    /* 5) المدمج (حتمي) */
+    status('🧩 المدمج: يوحّد الأقسام في تطبيق واحد...');
+    let html=maIntegrate(name,sections,frags,pal);
+    /* 6) المختبر */
+    status('🧪 المختبر: يشغّل التطبيق ويجمع الأخطاء...');
+    let v={errors:[],text:''};
+    try{ if(typeof validateAppCode==='function') v=await validateAppCode(html); }catch(e){}
+    let errors=(v&&v.errors)||[]; let vtext=(v&&v.text)||'';
+    report.errors=errors.slice();
+    const liveUsage=/NexaAPI\.(weather|prayer|quran|rates|countries)\s*\(|NexaAPI\.json\s*\(\s*['"]|fetch\s*\(\s*['"]https?:/i;
+    const hasLive=()=>liveUsage.test(html);
+    /* 7) المصلح: إصلاح أخطاء التشغيل */
+    const tryModelFix=async(probs,label,maxTokens)=>{
+      if(remain()<50000) return false;
+      try{
+        const prompt='أنت المصلح في فريق بناء تطبيقات. هذا كود تطبيق كامل يعمل داخل iframe:\n```html\n'+html.slice(0,110000)+'\n```\nالمشاكل المطلوب إصلاحها: '+probs.slice(0,8).join(' | ')+'\n'
+          +'أعد ملف HTML كاملاً واحداً بعد الإصلاح، حافظ على وسم <!--NEXA_MA_V1--> في بداية الملف وعلى الأقسام والتبويبات وكل ما يعمل، وأكمل النواقص فعلياً. أعد الكود فقط داخل كتلة ```html ...```.';
+        const tms=Math.min(70000,Math.max(15000,remain()-20000));
+        const raw=await rawGen(prompt,maxTokens||7000,{timeoutMs:tms,retries:1,fast:true});
+        let nh='';
+        const rawClean=String(raw||'').replace(/<think>[\s\S]*?<\/think>/gi,'');
+        try{ if(typeof extractAppCode==='function') nh=extractAppCode(rawClean)||''; }catch(e){}
+        if(!nh && /<html/i.test(rawClean)) nh=rawClean;
+        if(!nh || nh.length<1500) return false;
+        if(typeof postProcessApp==='function') nh=postProcessApp(nh);
+        if(!/NEXA_MA_V1/.test(nh)) nh='<!--NEXA_MA_V1-->'+nh;
+        const v2=await validateAppCode(nh);
+        const e2=(v2&&v2.errors)||[];
+        const secCount=maCountSections(nh);
+        const txt2=String((v2&&v2.text)||'').replace(/\s+/g,' ').trim();
+        if(e2.length<=errors.length && secCount>=Math.max(1,total-1) && txt2.length>=40){
+          html=nh; errors=e2; vtext=(v2&&v2.text)||vtext; log(label); return true;
+        }
+      }catch(e){ log(label+'-failed'); }
+      return false;
+    };
+    if(errors.length){
+      status('🛠️ المصلح: يصلح '+errors.length+' خطأ تشغيل...');
+      await tryModelFix(errors.map(e=>'خطأ تشغيل: '+e),'fixed-runtime',7000);
+    }
+    /* 8) المراجع: فحص المطابقة والجودة */
+    status('🔍 المراجع: يتحقق من المطابقة وجودة الأقسام...');
+    const reviewProbs=[];
+    try{
+      const staticText=html.replace(/<script[\s\S]*?<\/script>/gi,'').replace(/<style[\s\S]*?<\/style>/gi,'').replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim();
+      const secCount=maCountSections(html);
+      if(staticText.length<170) reviewProbs.push('الواجهة شبه فارغة (نص قليل جداً)');
+      if(secCount<total) reviewProbs.push('بعض الأقسام المخططة مفقودة');
+      if(!/<script/i.test(html)) reviewProbs.push('لا يوجد منطق تفاعلي');
+      if(/(?:\/\/|\/\*|<!--)\s*TODO\b|\bTODO\s*[:：]|lorem ipsum|placeholder here|placeholder text/i.test(html)) reviewProbs.push('توجد نصوص placeholder أو TODO');
+      const liveDomains=domains.filter(d=>['weather','prayer','quran','currency','countries'].indexOf(d)>=0);
+      if((liveDomains.length||apiCtx) && !hasLive()) reviewProbs.push('التطبيق لا يستخدم أي API حقيقي لجلب البيانات المطلوبة');
+      const wantLogic=domains.filter(d=>['tasks','notes','finance','shop','calc','quiz','booking','game'].indexOf(d)>=0);
+      if(wantLogic.length && !/(addEventListener|onclick\s*=|onsubmit\s*=)/i.test(html)) reviewProbs.push('لا يوجد ربط أحداث للميزات الأساسية');
+      if(typeof missingFeatures==='function'){
+        const mf=missingFeatures(html,text)||[];
+        mf.slice(0,4).forEach(m=>{ if(!/localStorage|indexedDB/i.test(m)||!/localStorage/.test(html)) reviewProbs.push('ميزة ناقصة: '+m); });
+      }
+      const txtNow=String(vtext||'').replace(/\s+/g,' ').trim();
+      if(txtNow.length<28 && errors.length===0) reviewProbs.push('المعاينة فارغة أو شبه فارغة');
+    }catch(e){}
+    if(reviewProbs.length && remain()>55000){
+      status('🛠️ المراجع: يكمل النواقص ('+reviewProbs.length+')...');
+      await tryModelFix(reviewProbs,'review-fixed',7000);
+    }
+    /* 9) ضمان البيانات الحية: ودجت حتمية إن لم يستخدمها التطبيق */
+    try{
+      const liveDomains=domains.filter(d=>['weather','prayer','quran'].indexOf(d)>=0);
+      const stillMissing=(liveDomains.length||apiCtx) && !hasLive();
+      if(stillMissing && liveDomains.length){
+        const before=html;
+        html=injectLiveWidget(html,text);
+        if(html!==before){ report.review.push('live-widget-injected'); log('live-widget'); }
       }
     }catch(e){}
-  }
-  /* 3) مولد التصميمات (حتمي) */
-  status('مولد التصميم: يختار الهوية البصرية...');
-  const palettes=[
-    {bg:'#0b1120',card:'#121a2b',text:'#e8edf7',muted:'#8b96b2',accent:'#4f7cff',accent2:'#22d3ee'},
-    {bg:'#f7f8fc',card:'#ffffff',text:'#111827',muted:'#6b7280',accent:'#0f766e',accent2:'#d97706'},
-    {bg:'#140f1e',card:'#1d1630',text:'#f1eaff',muted:'#a99cc4',accent:'#a855f7',accent2:'#f472b6'}
-  ];
-  const pal=palettes[Math.abs(String(text).length)%palettes.length];
-  /* 4) المهندس (حتمي) */
-  status('المهندس: يحدد هيكل التطبيق...');
-  const tabs=sections.map((x,i)=>'<button class="m-tab'+(i===0?' on':'')+'" data-mtab="'+i+'">'+esc(x.title)+'</button>').join('');
-  /* 5) ٣ بنائين بالتوازي */
-  status('٣ بنّائين يكتبون الأقسام بالتوازي...');
-  const groups=[[],[],[]];
-  sections.forEach((sec,i)=>groups[i%3].push(sec));
-  const brief=g=>g.map((x,i)=>(i+1)+') '+x.title+': '+(x.goal||x.title)).join('\n');
-  const cssVars='--m-bg:'+pal.bg+';--m-card:'+pal.card+';--m-text:'+pal.text+';--m-muted:'+pal.muted+';--m-accent:'+pal.accent+';--m-accent2:'+pal.accent2+';';
-  const buildPrompt=g=>'أنت بنّاء واجهات في فريق. اكتب محتوى HTML لقسم/أقسام التطبيق التالي داخل التطبيق: '+text+'\n'
-    +'الأقسام المطلوبة منك:\n'+brief(g)+'\n'
-    +(apiCtx?('مصادر API حقيقية يجب استخدامها عبر fetch:\n'+apiCtx+'\n'):'')
-    +'قواعد:\n- أعد فقط مقتطفاً يبدأ بـ <div class="m-sec"> وينتهي بـ </div> مع <style> و<script> خاصة بك داخله إن لزم.\n- استخدم المتغيرات CSS: '+cssVars+'\n- كل زر يعمل، معالجة أخطاء، بيانات حقيقية أو محلية عبر localStorage.\n- التصميم عصري: بطاقات، حواف 14px، مسافات 14px، خطوط system-ui، RTL.\n- ممنوع placeholder أو TODO أو بيانات وهمية ثابتة.';
-  const settled=await Promise.allSettled(groups.filter(g=>g.length).map(g=>rawGen(buildPrompt(g),1600)));
-  const frags=settled.map(r=>r.status==='fulfilled'?String(r.value||''):'').filter(x=>x.trim());
-  const cleanFrag=f=>{
-    const t=String(f||'');
-    const d=t.match(/<div class="m-sec"[\s\S]*<\/div>\s*(?=<style|<script|$)/i);
-    if(d) return d[0];
-    const b=t.match(/<body[^>]*>([\s\S]*)<\/body>/i);
-    if(b) return b[1];
-    return t;
-  };
-  const parts=frags.map(cleanFrag);
-  /* 6) المدمج (حتمي) */
-  status('المدمج: يوحد الأقسام في تطبيق واحد...');
-  const viewSections=parts.map((frag,i)=>'<section class="m-view'+(i===0?' on':'')+'" data-mview="'+i+'">'+frag+'</section>').join('\n');
-  let html='<!--NEXA_MA_V1--><!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>'+esc(name)+'</title><style>\n'
-    +':root{'+cssVars+'}\n*{box-sizing:border-box}\nbody{margin:0;background:var(--m-bg);color:var(--m-text);font-family:system-ui,Tahoma,sans-serif;line-height:1.8}\n'
-    +'.m-appbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:10px;padding:12px 16px;background:color-mix(in srgb,var(--m-card) 88%,transparent);backdrop-filter:blur(12px);border-bottom:1px solid color-mix(in srgb,var(--m-text) 10%,transparent)}\n'
-    +'.m-appbar b{font-size:16px}\n.m-tabs{display:flex;gap:4px;overflow-x:auto;margin-inline-start:auto}\n.m-tab{border:0;background:transparent;color:var(--m-muted);font:inherit;font-size:12px;padding:6px 12px;border-radius:99px;cursor:pointer;white-space:nowrap}\n'
-    +'.m-tab.on{background:color-mix(in srgb,var(--m-accent) 22%,transparent);color:var(--m-text);font-weight:700}\n'
-    +'.m-main{max-width:1080px;margin:auto;padding:16px}\n.m-view{display:none}.m-view.on{display:block}\n'
-    +'.m-sec{margin-bottom:14px}\n.m-sec h2,.m-sec h3{margin:0 0 8px}\n.m-card{background:var(--m-card);border:1px solid color-mix(in srgb,var(--m-text) 10%,transparent);border-radius:14px;padding:14px}\n'
-    +'button,input,select,textarea{font:inherit}\n.m-btn{background:var(--m-accent);color:#fff;border:0;border-radius:10px;padding:9px 16px;cursor:pointer}\n.m-btn.ghost{background:transparent;color:var(--m-text);border:1px solid color-mix(in srgb,var(--m-text) 20%,transparent)}\n'
-    +'input,select,textarea{background:color-mix(in srgb,var(--m-card) 70%,var(--m-bg));border:1px solid color-mix(in srgb,var(--m-text) 14%,transparent);border-radius:10px;padding:8px 10px;color:var(--m-text)}\n'
-    +'@media(max-width:640px){.m-main{padding:12px}.m-appbar{flex-wrap:wrap}.m-tabs{width:100%;margin:0}}\n'
-    +'</style></head><body>\n<header class="m-appbar"><b>'+esc(name)+'</b><nav class="m-tabs">'+tabs+'</nav></header>\n<main class="m-main">'+viewSections+'</main>\n'
-    +'<script>(function(){var tabs=document.querySelectorAll("[data-mtab]"),views=document.querySelectorAll("[data-mview]");tabs.forEach(function(b){b.addEventListener("click",function(){tabs.forEach(function(x){x.classList.toggle("on",x===b)});views.forEach(function(v){v.classList.toggle("on",v.getAttribute("data-mview")===b.getAttribute("data-mtab"))})})});})();<\/script>\n</body></html>';
-  /* 7) المختبر */
-  status('المختبر: يشغل التطبيق ويجمع الأخطاء...');
-  let errors=[];
-  try{ const v=await validateAppCode(html); errors=(v&&v.errors)||[]; }catch(e){}
-  /* 8) المصلح */
-  if(errors.length){
-    status('المصلح: يصلح '+errors.length+' خطأ...');
+    report.errors=errors.slice(); report.review=report.review.concat(reviewProbs.slice(0,6));
+    report.ms=Date.now()-t0; report.bytes=html.length;
+    try{ window.__maReport=report; }catch(e){}
+    return html;
+  }catch(e){
+    report.ms=Date.now()-t0; report.errors.push('fatal:'+String((e&&e.message)||e));
+    try{ window.__maReport=report; }catch(x){}
     try{
-      const fixed=await aiGenerateApp('', 'landing', html, 'أصلح أخطاء التشغيل التالية دون حذف ميزة: '+errors.slice(0,5).join(' | '));
-      const nh=(typeof normalizeResult==='function')?normalizeResult(fixed):null;
-      if(nh) html=nh;
-    }catch(e){}
+      const secs=maFallbackPlan(text); const dom=maDomains(text)[0];
+      const c2={domain:dom,usedKinds:{}};
+      return maIntegrate(name,secs,secs.map((s,i)=>maFallbackSection(i,s,c2)),maPickPalette(text,dom));
+    }catch(e2){ return ''; }
   }
-  /* 9) المراجع */
-  status('المراجع: يتأكد من المطابقة...');
-  try{
-    const low=String(text).toLowerCase();
-    if(/طقس|weather/.test(low) && !/open-meteo|weather|طقس|حرارة/.test(html.toLowerCase())) html=injectLiveWidget(html,text);
-    if(/إسلام|اسلام|صلاة|قرآن|قران/.test(low) && !/aladhan|alquran|صلاة|قرآن|قران/.test(html)) html=injectLiveWidget(html,text);
-  }catch(e){}
-  return html;
 }
+
   function appCard(bubble, html, desc, ts, files){
     bubble.innerHTML='';
     const card=document.createElement('div'); card.className='chat-app-card';
@@ -9843,7 +10577,7 @@ async function multiAgentBuild(text, body, nameHint){
     const rkey='nexa2_app_rating_'+hash32(html);
     let rating=0; try{ rating=+(localStorage.getItem(rkey)||0); }catch(e){}
     card.innerHTML='<div class="cac-top"><span class="cac-icon">⚡</span><div class="cac-titles"><b></b><small>Not published · '+when+'</small></div><button class="cac-publish">نشر</button></div>'
-      +'<div class="cac-prev"><iframe class="cac-frame" sandbox="allow-scripts allow-same-origin" title="معاينة التطبيق"></iframe></div>'
+      +'<div class="cac-prev"><iframe class="cac-frame" sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-downloads allow-popups" title="معاينة التطبيق"></iframe></div>'
       +'<div class="cac-foot"><span class="cac-stars">'+[1,2,3,4,5].map(i=>'<span data-star="'+i+'" class="'+(i<=rating?'on':'')+'">★</span>').join('')+'</span>'
       +'<span class="cac-promo">✨ معاينة فورية داخل NEXA</span>'
       +'<span class="cac-icons"><button data-act="copy" title="نسخ الكود">⧉</button><button data-act="open" title="فتح في تبويب">↗</button></span></div>'
@@ -9904,6 +10638,7 @@ async function multiAgentBuild(text, body, nameHint){
   };
 
   function normalizeResult(raw){
+    const wasMA=/<!--NEXA_MA_V1-->/.test(String(raw||''));
     let html=null;
     try{
       if(typeof extractProjectFiles==='function'){
@@ -9916,6 +10651,7 @@ async function multiAgentBuild(text, body, nameHint){
     if(html){
       html=html.replace(/\/\*[^*]*?(?:your css|your code|add your|todo)[\s\S]*?\*\//gi,'').replace(/<!--[\s\S]*?(?:your css|your code|add your|todo)[\s\S]*?-->/gi,'').replace(/\/\/[^\n]*(?:your code|add your|todo)[^\n]*\n/gi,'');
     }
+    if(html && wasMA && !/NEXA_MA_V1/.test(html)) html='<!--NEXA_MA_V1-->'+html;
     return html;
   }
   function pushUser(chat, text){
@@ -9932,13 +10668,15 @@ async function multiAgentBuild(text, body, nameHint){
     pushUser(chat, text); afterUser();
     const body=appendAiBody();
     body.innerHTML='<div class="bstemp"><span class="spin-dot"></span> أخطط التطبيق وأكتب الكود... قد يستغرق دقيقة</div>';
-    let html=null;
+    let html=null, rawOut=null;
     try{
-      const desc=text.replace(/^(?:ابن|ابني|ابنِ|أنشئ|انشئ|اصنع|صمم|اعمل|طور|حسّن|حسن)\s*(?:لي|لنا)?\s*/,'').trim()||text;
+      const desc=text.replace(/^(?:ابن|ابني|ابنِ|أنشئ|انشئ|اصنع|صمم|اعمل|طور|حسّن|حسن|سوي|سو|أريد|اريد|ابغى|أبغى)\s*(?:لي|لنا)?\s*/,'').trim()||text;
       const tpl=(typeof pickTpl==='function')?pickTpl(desc):'landing';
+      const __useMA=(localStorage.getItem('nexa2_multiagent')!=='0' && typeof multiAgentBuild==='function');
       const __sections=String(text).split(/\n|،|\.|؛/).map(x=>x.trim()).filter(x=>x.length>12);
-      const __baseAsk=__sections.length>6 ? (desc.slice(0,900)+' | المطلوب الآن: الأساس فقط (هيكل التطبيق والتبويبات الرئيسية مع أول ميزتين تعملان)، بلا تفاصيل إضافية.') : desc;
-      const raw=(localStorage.getItem('nexa2_multiagent')!=='0' && typeof multiAgentBuild==='function') ? await multiAgentBuild(__baseAsk, body, (typeof appName==='function'?appName(text):text.slice(0,40))) : await aiGenerateApp(__baseAsk,tpl);
+      const __baseAsk=(!__useMA && __sections.length>6) ? (desc.slice(0,900)+' | المطلوب الآن: الأساس فقط (هيكل التطبيق والتبويبات الرئيسية مع أول ميزتين تعملان)، بلا تفاصيل إضافية.') : desc;
+      const raw=__useMA ? await multiAgentBuild(__baseAsk, body, appName(text)) : await aiGenerateApp(__baseAsk,tpl);
+      rawOut=raw;
       html=normalizeResult(raw);
     }catch(e){}
     try{
@@ -10042,9 +10780,10 @@ async function multiAgentBuild(text, body, nameHint){
     }catch(e){}
     let __files=[];
     try{
-      __files=(typeof extractProjectFiles==='function')?extractProjectFiles(raw):[];
+      const __isMA=/<!--NEXA_MA_V1-->/.test(String(rawOut||''));
+      __files=__isMA?[{name:'index.html',lang:'html',content:html}]:(typeof extractProjectFiles==='function'?extractProjectFiles(rawOut||''):[]);
       const want=(typeof wantedFileCount==='function')?wantedFileCount():10;
-      if(__files.length && __files.length<want && typeof scaffoldNames==='function'){
+      if(!__isMA && __files.length && __files.length<want && typeof scaffoldNames==='function'){
         const kind=(typeof projectFiles==='function')?projectFiles(text).kind:'web';
         scaffoldNames(kind, want-__files.length, __files.map(f=>f.name)).forEach(nm=>__files.push({name:nm,lang:(typeof fileLang==='function'?fileLang(nm):'text'),content:(typeof scaffoldContent==='function'?scaffoldContent(nm,text):'')}));
       }
@@ -10066,11 +10805,25 @@ async function multiAgentBuild(text, body, nameHint){
     const body=appendAiBody();
     body.innerHTML='<div class="bstemp"><span class="spin-dot"></span> أعدّل التطبيق...</div>';
     let html=null;
+    const wasMA=/NEXA_MA_V1/.test(prev.app||'');
+    const keepMA=h=>{ h=String(h||''); return (wasMA&&h&&!/NEXA_MA_V1/.test(h))?('<!--NEXA_MA_V1-->'+h):h; };
     try{
       const raw=await aiGenerateApp('', (typeof currentTpl!=='undefined'?currentTpl:'landing'), prev.app, text);
-      html=normalizeResult(raw);
+      html=keepMA(normalizeResult(raw));
     }catch(e){}
     if(!html){ body.innerHTML='<p class="muted">تعذر التعديل. أعد المحاولة بصياغة أوضح.</p>'; return false; }
+    try{
+      if(typeof validateAppCode==='function'){
+        let v=await validateAppCode(html);
+        if(v&&v.errors&&v.errors.length){
+          body.innerHTML='<div class="bstemp"><span class="spin-dot"></span> أصلح أخطاء التعديل...</div>';
+          const fixed=await aiGenerateApp('', (typeof currentTpl!=='undefined'?currentTpl:'landing'), html, 'أصلح أخطاء التشغيل التالية دون حذف أي ميزة: '+v.errors.slice(0,4).join(' | '));
+          const nh=keepMA(normalizeResult(fixed));
+          if(nh){ html=nh; v=await validateAppCode(html); }
+          if(v&&v.errors&&v.errors.length){ body.innerHTML='<p class="muted">تعذر تعديل التطبيق دون كسر وظائفه. جرّب طلباً أوضح.</p>'; return false; }
+        }
+      }
+    }catch(e){}
     const msg={role:'ai',text:(prev.text?prev.text+' · ':'')+text.slice(0,60),app:html,ts:Date.now()};
     chat.messages.push(msg);
     try{save()}catch(e){}
@@ -10287,89 +11040,326 @@ async function multiAgentBuild(text, body, nameHint){
       if(a) extra+='\n- حساب المستخدم الآن: الخطة '+String(a.plan||'free')+(a.owner?' (مالك المنصة)':'')+' · الرصيد المتبقي: '+(a.credits==null?'غير محدود':a.credits)+' من '+(a.limit==null?'غير محدود':a.limit)+' طلب اليوم.';
       extra+='\n- ميزات المنصة الحديثة: البناء متعدد الوكلاء (مخطط/باحث/مصمم/مهندس/٣ بنّائين/مدمج/مختبر/مصلح/مراجع) داخل المحادثة؛ مكالمة صوتية في /?call=1 بأصوات سحابية؛ البحث الاحترافي بفلترة زمنية ومصادر متعددة وإجابات موثقة؛ اختيار نماذج NVIDIA متعددة (Nemotron/GLM/Kimi/MiniMax/Step/Qwen/Gemma)؛ مفضلة الردود ومؤشر الجودة؛ تنزيل مشروع ZIP وحزمة أندرويد؛ نشر Netlify.';
     }catch(e){}
-    extra+=' · متصفح NEXA داخل المنصة متاح: استخدم أوامر المنصة do=browser مع url، وbrowser_read، وbrowser_click مع selector، وbrowser_type مع selector وtext. عند طلب «افتح المتصفح» استخدمها. يتحكم بصفحات المنصة فقط لأسباب أمنية.';
+    extra+='\n\n## متصفح NEXA داخل المنصة (أفعال حقيقية إلزامية)\nالصفحات الخارجية تُفتح عبر خادم NEXA داخل المنصة فقط، ويمكنك التحكم بها فعلياً بإصدار إجراء JSON داخل [[NEXA:...]]:\n'
+      +'- فتح صفحة: [[NEXA: {"do":"browser","url":"https://example.com"}]] (أضف "reader":true إذا كانت الصفحة تعتمد على جافاسكربت أو لم يظهر نصها).\n'
+      +'- قراءة الصفحة المفتوحة: [[NEXA: {"do":"browser_read"}]]\n'
+      +'- النقر على رابط/زر داخل الصفحة: [[NEXA: {"do":"browser_click","selector":"text=نص الزر أو الرابط"}]] (أو محدد CSS).\n'
+      +'- الكتابة في حقل: [[NEXA: {"do":"browser_type","selector":"input[name=q]","text":"النص"}]]\n'
+      +'قاعدة إلزامية: عندما يطلب المستخدم قراءة الصفحة المفتوحة أو البحث/النقر داخلها أو فتح موقع وقراءته، أصدر الإجراء المناسب فوراً في ردك بصيغة [[NEXA: {...}]] ثم بعد ظهور نتيجة الإجراء اكتب الإجابة. لا تكتفِ بالقول «سأفعل» أو «سأقوم بقراءة» بدون إصدار الإجراء.';
     return base+extra;
   };
 })();
 
-/* NEXA_BROWSER_V1 */
-(function(){
-  const ov=document.getElementById('nexaBrowser'); if(!ov) return;
-  const frame=ov.querySelector('#nbFrame'), url=ov.querySelector('#nbUrl'), status=ov.querySelector('#nbStatus');
-  const hist=[]; let hi=-1;
-  function setStatus(t){ if(status) status.textContent=t||''; }
-  function open(u){
-    try{
-      const abs=new URL(String(u||'').trim()||'/', location.href).href;
-      if(hi<hist.length-1) hist.splice(hi+1);
-      hist.push(abs); hi=hist.length-1;
-      frame.src=abs; url.value=abs;
-      setStatus('جارٍ الفتح: '+abs);
-    }catch(e){ setStatus('رابط غير صالح'); }
-  }
-  frame.addEventListener('load',()=>{
-    try{
-      const d=frame.contentDocument;
-      setStatus('تم التحميل'+(d&&d.title?': '+d.title:'')+' — '+(d?('نص: '+((d.body&&d.body.innerText||'').length)+' حرف'):''));
-    }catch(e){ setStatus('محتوى خارجي — القراءة والتحكم محدودان أمنياً'); }
-  });
-  ov.querySelector('#nbGo').onclick=()=>open(url.value);
-  url.addEventListener('keydown',e=>{ if(e.key==='Enter') open(url.value); });
-  ov.querySelector('#nbBack').onclick=()=>{ if(hi>0){ hi--; frame.src=hist[hi]; url.value=hist[hi]; } };
-  ov.querySelector('#nbFwd').onclick=()=>{ if(hi<hist.length-1){ hi++; frame.src=hist[hi]; url.value=hist[hi]; } };
-  ov.querySelector('#nbReload').onclick=()=>{ try{ frame.contentWindow.location.reload(); }catch(e){ frame.src=hist[hi]||'about:blank'; } };
-  ov.querySelector('#nbClose').onclick=()=>{ ov.hidden=true; };
-  window.NexaBrowser={
-    open:u=>{ ov.hidden=false; open(u); },
-    close:()=>{ ov.hidden=true; },
-    back:()=>{ ov.querySelector('#nbBack').click(); },
-    forward:()=>{ ov.querySelector('#nbFwd').click(); },
-    url:()=>hist[hi]||'',
-    read:()=>{ try{ const d=frame.contentDocument; return d&&d.body?String(d.body.innerText).slice(0,5000):''; }catch(e){ return ''; } },
-    click:sel=>{ try{ const el=frame.contentDocument.querySelector(sel); if(el){ el.click(); return true; } }catch(e){} return false; },
-    type:(sel,txt)=>{ try{ const el=frame.contentDocument.querySelector(sel); if(el){ el.focus(); el.value=txt; el.dispatchEvent(new Event('input',{bubbles:true})); return true; } }catch(e){} return false; }
-  };
-  const origSend=send;
-  send=async function(preset){
-    const t=(preset!==undefined?preset:((document.getElementById('input')||{}).value||'')).trim();
-    const m=t.match(/^(?:متصفح|browser)\s*[:\-]?\s*(\S+)/i);
-    if(m && !busy){ window.NexaBrowser.open(m[1]); return; }
-    if(/متصفح/.test(t) && /افتح|شغل|شغّل/.test(t) && t.length<40 && !busy){ window.NexaBrowser.open('/'); return; }
-    return origSend.apply(this,arguments);
-  };
-})();
-
-/* NEXA_BROWSER_SECTION_V1 */
+/* NEXA_BROWSER_V2 — premium in-platform browser (proxied external pages + AI bridge control) */
 (function(){
   try{ if(typeof VIEW_IDS!=='undefined' && !VIEW_IDS.includes('browser')) VIEW_IDS.push('browser'); }catch(e){}
-  const nav=document.getElementById('browserNav');
-  if(nav) nav.onclick=()=>{ try{ showView('browser'); }catch(e){} try{ closeMobile(); }catch(e){} };
-  const frame=document.getElementById('bvFrame'), url=document.getElementById('bvUrl'), status=document.getElementById('bvStatus');
-  const hist=[]; let hi=-1;
-  const setSt=t=>{ if(status) status.textContent=t||''; };
-  function open(u){
-    if(!frame) return;
+  const g=id=>document.getElementById(id);
+  const view=g('browserView'), frame=g('bvFrame'), startEl=g('bvStart'), urlIn=g('bvUrl'), statusEl=g('bvStatus'),
+        metaEl=g('bvMeta'), dotEl=g('bvDot'), progEl=g('bvProgress'), tabTitle=g('bvTabTitle'), lockEl=g('bvLock'),
+        backBtn=g('bvBack'), fwdBtn=g('bvFwd'), readerBtn=g('bvReader');
+  if(!view||!frame||!urlIn) return;
+  const S={hist:[], hi:-1, reader:false, loading:false, title:'', url:'', src:'', external:false, lastText:'', lastLen:0, ready:false, navTok:''};
+  let loadTimer=null, slowTimer=null;
+  const normUrl=u=>{ try{ const x=new URL(String(u||'')); return (x.origin+x.pathname.replace(/\/+$/,'')+'/'+x.search).toLowerCase(); }catch(e){ return String(u||'').toLowerCase(); } };
+  const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+  function setStatus(t){ if(statusEl) statusEl.textContent=String(t||''); }
+  function setDot(cls){ if(dotEl) dotEl.className='bx-dot'+(cls?' '+cls:''); }
+  function setMeta(t){ if(metaEl) metaEl.textContent=String(t||''); }
+  function setTabTitle(t){ if(tabTitle) tabTitle.textContent=String(t||'متصفح NEXA').slice(0,60); }
+  function setLoading(on){
+    S.loading=!!on;
+    if(progEl) progEl.hidden=!on;
+    if(on) setDot('loading');
+    clearTimeout(loadTimer); clearTimeout(slowTimer);
+    if(on){ slowTimer=setTimeout(()=>{ if(S.loading) setStatus('ما زال التحميل جارياً… بعض المواقع بطيئة أو تحجب الخدمة'); }, 9000); }
+  }
+  function finishLoading(){ if(!S.loading) return; setLoading(false); updateNav(); }
+  function updateNav(){
+    if(backBtn) backBtn.disabled=!(S.hi>0);
+    if(fwdBtn) fwdBtn.disabled=!(S.hi>=0 && S.hi<S.hist.length-1);
+    if(readerBtn) readerBtn.classList.toggle('on', !!S.reader);
+  }
+  function updateLock(){
+    if(!lockEl) return;
+    const ext=S.external; lockEl.classList.toggle('local',!ext);
+    const sec=/^https:\/\//i.test(S.url||'');
+    lockEl.title = ext ? (sec?'اتصال مشفّر عبر خادم NEXA':'اتصال غير مشفّر') : 'صفحة داخل المنصة';
+    lockEl.innerHTML = ext && !sec
+      ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 3l7 4v5c0 4.2-2.8 7.6-7 9-4.2-1.4-7-4.8-7-9V7z"/></svg>'
+      : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
+  }
+  function resolveInput(v){
+    v=String(v||'').trim(); if(!v) return '/';
+    if(v.startsWith('/')) return v;
+    if(/^https?:\/\//i.test(v)) return v;
+    if(/^(localhost|127\.0\.0\.1|\d{1,3}(\.\d{1,3}){3})(:\d+)?(\/.*)?$/i.test(v)) return 'http://'+v;
+    if(/^[^\s/]+\.[A-Za-z]{2,}(?::\d+)?([\/?#]\S*)?$/.test(v)) return 'https://'+v;
+    return 'https://html.duckduckgo.com/html/?q='+encodeURIComponent(v);
+  }
+  function frameFor(u, reader){
     try{
-      const abs=new URL(String(u||'').trim()||'/', location.href).href;
-      if(hi<hist.length-1) hist.splice(hi+1);
-      hist.push(abs); hi=hist.length-1;
-      frame.src=abs; if(url) url.value=abs;
-      setSt('جارٍ الفتح: '+abs);
-    }catch(e){ setSt('رابط غير صالح'); }
+      const abs=new URL(u, location.origin);
+      if(abs.origin===location.origin){
+        const p=abs.pathname+abs.search+abs.hash;
+        return {src:p, external:false, url:p, title:''};
+      }
+      if(/^https?:$/.test(abs.protocol)){
+        return {src:'/api/webpage?url='+encodeURIComponent(abs.href)+(reader?'&mode=reader':''), external:true, url:abs.href, title:''};
+      }
+      return {src:abs.href, external:true, url:abs.href, title:''};
+    }catch(e){ return {src:'about:blank', external:false, url:'', title:''}; }
   }
-  document.getElementById('bvGo') && (document.getElementById('bvGo').onclick=()=>open(url&&url.value));
-  url && url.addEventListener('keydown',e=>{ if(e.key==='Enter') open(url.value); });
-  document.getElementById('bvBack') && (document.getElementById('bvBack').onclick=()=>{ if(hi>0){ hi--; frame.src=hist[hi]; if(url) url.value=hist[hi]; } });
-  document.getElementById('bvReload') && (document.getElementById('bvReload').onclick=()=>{ try{ frame.contentWindow.location.reload(); }catch(e){ frame.src=hist[hi]||'about:blank'; } });
-  frame && frame.addEventListener('load',()=>{ try{ setSt('تم التحميل: '+(frame.contentDocument&&frame.contentDocument.title||'')); }catch(e){ setSt('محتوى خارجي — تحكم محدود'); } });
-
-  const api=window.NexaBrowser;
-  if(api){
-    const active=()=>{ const ov=document.getElementById('nexaBrowser'); return (ov&&!ov.hidden)?document.getElementById('nbFrame'):(frame||document.getElementById('nbFrame')); };
-    api.open=u=>{ try{ showView('browser'); }catch(e){} open(u); };
-    api.read=()=>{ try{ const f=active(); const d=f&&f.contentDocument; return d&&d.body?String(d.body.innerText).slice(0,5000):''; }catch(e){ return ''; } };
-    api.click=sel=>{ try{ const f=active(); const el=f.contentDocument.querySelector(sel); if(el){ el.click(); return true; } }catch(e){} return false; };
-    api.type=(sel,txt)=>{ try{ const f=active(); const el=f.contentDocument.querySelector(sel); if(el){ el.focus(); el.value=txt; el.dispatchEvent(new Event('input',{bubbles:true})); return true; } }catch(e){} return false; };
+  function showStart(){
+    S.hist=[]; S.hi=-1; S.reader=false; S.title=''; S.url=''; S.src=''; S.external=false; S.lastText=''; S.ready=false;
+    setLoading(false);
+    frame.hidden=true; try{ frame.src='about:blank'; }catch(e){}
+    if(startEl) startEl.hidden=false;
+    urlIn.value=''; setTabTitle('متصفح NEXA'); setStatus('جاهز — اكتب رابطاً أو ابحث في الويب'); setMeta(''); setDot(''); updateNav(); updateLock();
   }
-  open('/');
+  function open(input, opts){
+    opts=opts||{};
+    const target=resolveInput(input);
+    const entry=frameFor(target, opts.reader===true);
+    if(!entry.url){ setStatus('رابط غير صالح'); return; }
+    if(S.hi<S.hist.length-1) S.hist.splice(S.hi+1);
+    S.hist.push(entry); S.hi=S.hist.length-1;
+    navigate(entry, true);
+  }
+  function navigate(entry, pushUrl){
+    if(!entry) return;
+    S.src=entry.src; S.url=entry.url; S.external=!!entry.external; S.reader=!!entry.reader; S.ready=false;
+    S.navTok='t'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+    if(startEl) startEl.hidden=true;
+    frame.hidden=false;
+    updateNav(); updateLock(); setMeta('');
+    setStatus('جارٍ الفتح… '+(entry.url||''));
+    setLoading(true);
+    try{
+      let fsrc=entry.src;
+      if(entry.external) fsrc += (fsrc.includes('?')?'&':'?')+'_nxnav='+encodeURIComponent(S.navTok);
+      frame.src=fsrc;
+    }catch(e){ setStatus('تعذّر فتح الرابط'); setLoading(false); setDot('err'); return; }
+    if(pushUrl!==false) urlIn.value=entry.url||'';
+    loadTimer=setTimeout(()=>{ if(S.loading){ setLoading(false); setDot('ok'); setStatus('انتهت مهلة الانتظار — جرّب «وضع القارئ» أو التحديث إن لم تظهر الصفحة'); } },26000);
+  }
+  function home(){ showStart(); }
+  function back(){ if(S.hi>0){ S.hi--; navigate(S.hist[S.hi], true); } }
+  function fwd(){ if(S.hi<S.hist.length-1){ S.hi++; navigate(S.hist[S.hi], true); } }
+  function reload(){ if(S.hi<0) return; const e=S.hist[S.hi]; e.src=frameFor(e.url, !!e.reader).src; navigate(e, false); }
+  function toggleReader(){
+    if(S.hi<0){ toast('افتح صفحة خارجية أولاً'); return; }
+    if(!S.external){ toast('وضع القارئ متاح للصفحات الخارجية'); return; }
+    const e=S.hist[S.hi]; e.reader=!e.reader; e.src=frameFor(e.url, e.reader).src;
+    navigate(e, false);
+  }
+  function waitReady(ms){
+    return new Promise(resolve=>{
+      if(!S.loading){ resolve({ok:true, url:S.url, title:S.title}); return; }
+      const t0=Date.now();
+      const iv=setInterval(()=>{
+        if(!S.loading || Date.now()-t0>(ms||12000)){ clearInterval(iv); resolve({ok:!S.loading, url:S.url, title:S.title}); }
+      }, 200);
+    });
+  }
+  function onPageLoaded(info){
+    info=info||{};
+    if(info.url && /^https?:/i.test(String(info.url))){
+      const iu=String(info.url);
+      /* a link clicked inside a proxied page arrives without our navigation token -> new history entry */
+      if(S.external && S.hi>=0 && info.tok!==S.navTok && normUrl(iu)!==normUrl(S.url)){
+        if(S.hi<S.hist.length-1) S.hist.splice(S.hi+1);
+        S.hist.push({src:'/api/webpage?url='+encodeURIComponent(iu)+(S.reader?'&mode=reader':''), external:true, url:iu, title:String(info.title||'').slice(0,160), reader:!!S.reader});
+        S.hi=S.hist.length-1; updateNav();
+      }
+      S.url=iu; if(S.hi>=0 && S.hist[S.hi]) S.hist[S.hi].url=S.url;
+    }
+    if(info.title){ S.title=String(info.title).slice(0,160); if(S.hi>=0 && S.hist[S.hi]) S.hist[S.hi].title=S.title; }
+    if(S.url) urlIn.value=S.url;
+    setTabTitle(S.title || (S.external ? S.url : 'متصفح NEXA'));
+    updateLock(); finishLoading(); setDot('ok');
+    setStatus('تم التحميل'+(S.title?' — '+S.title:'')+(S.external?'':' (داخل المنصة)'));
+    if(info.len!=null) setMeta(info.len ? Number(info.len).toLocaleString('ar-EG')+' حرف' : '');
+    else if(S.external) setTimeout(refreshMeta, 800);
+    else refreshMeta();
+  }
+  frame.addEventListener('load', ()=>{
+    if(frame.hidden || !S.src) return;
+    if(!S.external){
+      let title='', textLen=0;
+      try{ const d=frame.contentDocument; title=(d&&d.title)||''; textLen=((d&&d.body&&d.body.innerText)||'').length; }catch(e){}
+      onPageLoaded({title, url:S.src, len:textLen});
+    } else {
+      /* proxied pages are sandboxed (opaque origin): the injected bridge reports title/url via postMessage */
+      setTimeout(()=>{ if(S.loading){ finishLoading(); setDot('ok'); if(!S.title) setStatus('تم التحميل'); refreshMeta(); } }, 2200);
+    }
+  });
+  /* ---------- bridge between the platform and proxied pages ---------- */
+  const pending={};
+  window.addEventListener('message', ev=>{
+    const d=ev.data;
+    if(!d || typeof d!=='object' || ev.source!==frame.contentWindow) return;
+    if(d.__nx===1){
+      if(d.ev==='ready'){ S.ready=true; S.lastText=''; if(typeof d.len==='number') S.lastLen=d.len; onPageLoaded({title:String(d.title||''), url:String(d.url||S.url), len:(typeof d.len==='number'?d.len:null), tok:String(d.tok||'')}); return; }
+      if(d.ev==='nav'){ const nu=String(d.url||''); if(/^https?:\/\//i.test(nu)) open(nu); return; }
+      if(d.id && pending[d.id]){ const p=pending[d.id]; delete pending[d.id]; clearTimeout(p.timer); p.resolve(d); return; }
+    }
+  });
+  function cmd(c, data, timeoutMs){
+    return new Promise(resolve=>{
+      let w=null; try{ w=frame.contentWindow; }catch(e){}
+      if(!w) return resolve({ok:false, error:'no-frame'});
+      const id='bx'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+      const timer=setTimeout(()=>{ delete pending[id]; resolve({ok:false, error:'timeout'}); }, timeoutMs||5000);
+      pending[id]={resolve, timer};
+      try{ w.postMessage(Object.assign({__nx:'cmd', id, cmd:c}, data||{}), '*'); }
+      catch(e){ clearTimeout(timer); delete pending[id]; resolve({ok:false, error:String(e&&e.message||e)}); }
+    });
+  }
+  async function readPage(){
+    if(frame.hidden || S.hi<0) return '';
+    if(S.external){
+      if(S.loading) await waitReady(9000);
+      const r=await cmd('read', null, 3500);
+      if(r && r.ok && typeof r.text==='string' && r.text){ S.lastText=r.text; return r.text; }
+      if(S.lastText) return S.lastText;
+      /* fallback: server-side readable extraction (works even if the sandboxed bridge is unavailable) */
+      try{
+        const sep=S.src.includes('?')?'&':'?';
+        const rr=await fetch(S.src+sep+'format=json',{credentials:'same-origin'});
+        if(rr.ok){ const j=await rr.json().catch(()=>null); if(j&&j.text){ S.lastText=String(j.text); return S.lastText; } }
+      }catch(e){}
+      return '';
+    }
+    try{ const d=frame.contentDocument; const t=d&&d.body?String(d.body.innerText||'').slice(0,24000):''; if(t) S.lastText=t; return t; }catch(e){ return S.lastText||''; }
+  }
+  async function refreshMeta(){ try{ const t=await readPage(); if(t) setMeta(t.length.toLocaleString('ar-EG')+' حرف'); }catch(e){} }
+  async function clickPage(sel){
+    sel=String(sel||'').trim(); if(!sel) return false;
+    if(S.external){
+      if(S.loading) await waitReady(9000);
+      const r=await cmd('click',{sel},6000);
+      if(r && r.ok){
+        if(r.text) S.lastText=String(r.text);
+        S.ready=false; await sleep(900);
+        if(S.loading) await waitReady(9000);
+        return true;
+      }
+      return false;
+    }
+    try{ const d=frame.contentDocument; const el=d&&d.querySelector(sel); if(el){ try{el.scrollIntoView({block:'center'})}catch(e){}; el.click(); return true; } }catch(e){}
+    return false;
+  }
+  async function typePage(sel, txt){
+    sel=String(sel||'').trim(); if(!sel) return false;
+    const val=String(txt==null?'':txt);
+    if(S.external){
+      if(S.loading) await waitReady(9000);
+      const r=await cmd('type',{sel, text:val},6000);
+      return !!(r && r.ok);
+    }
+    try{ const d=frame.contentDocument; const el=d&&d.querySelector(sel); if(el){ el.focus(); try{el.value=val}catch(e){} try{el.dispatchEvent(new Event('input',{bubbles:true})); el.dispatchEvent(new Event('change',{bubbles:true}));}catch(e){} return true; } }catch(e){}
+    return false;
+  }
+  /* ---------- toolbar ---------- */
+  const form=g('bvForm');
+  if(form) form.addEventListener('submit', e=>{ e.preventDefault(); open(urlIn.value); });
+  const sf=g('bvSearchForm'), si=g('bvSearchInput');
+  if(sf) sf.addEventListener('submit', e=>{ e.preventDefault(); const v=(si&&si.value||'').trim(); if(v){ open(v); if(si) si.value=''; } });
+  const homeBtn=g('bvHome'); if(homeBtn) homeBtn.onclick=()=>home();
+  const homeTab=g('bvHomeTab'); if(homeTab) homeTab.onclick=()=>home();
+  if(backBtn) backBtn.onclick=()=>back();
+  if(fwdBtn) fwdBtn.onclick=()=>fwd();
+  const rl=g('bvReload'); if(rl) rl.onclick=()=>reload();
+  if(readerBtn) readerBtn.onclick=()=>toggleReader();
+  const links=g('bvLinks');
+  if(links) links.addEventListener('click', e=>{ const b=e.target.closest&&e.target.closest('[data-bx-url]'); if(b) open(b.getAttribute('data-bx-url')); });
+  const aiBtn=g('bvAi');
+  if(aiBtn) aiBtn.onclick=async()=>{
+    const t=await readPage();
+    if(!t){ toast('لا يوجد محتوى مقروء في الصفحة الحالية'); return; }
+    try{
+      showView('chat'); closeMobile();
+      const q='اقرأ محتوى هذه الصفحة'+(S.title?' («'+S.title+'»)' : '')+(S.url?' — '+S.url:'')+' ثم لخّصها في نقاط واضحة وأبرز أهم المعلومات:\n\n'+t.slice(0,7000);
+      input.value=q; input.dispatchEvent(new Event('input',{bubbles:true})); try{autoResize()}catch(e){} input.focus();
+      toast('أضفت محتوى الصفحة إلى المحادثة — عدّل الطلب ثم أرسل');
+    }catch(e){}
+  };
+  const nav=g('browserNav');
+  if(nav) nav.onclick=()=>{ try{ showView('browser'); }catch(e){} try{ if(typeof closeMobile==='function') closeMobile(); }catch(e){} if(S.hi<0) setStatus('جاهز — اكتب رابطاً أو ابحث في الويب'); };
+  document.addEventListener('keydown', e=>{
+    if((e.ctrlKey||e.metaKey) && String(e.key||'').toLowerCase()==='l'){
+      const v=g('browserView'); if(v && v.classList.contains('active')){ e.preventDefault(); urlIn.focus(); urlIn.select(); }
+    }
+  });
+  window.NexaBrowser={
+    open(u, opts){
+      try{ showView('browser'); }catch(e){}
+      try{ if(typeof closeMobile==='function') closeMobile(); }catch(e){}
+      const v=String(u==null?'':u).trim();
+      if(!v || v==='/' || v==='home' || v==='about:blank'){ home(); return Promise.resolve({ok:true, url:'', title:''}); }
+      open(v, opts||{});
+      return waitReady(12000);
+    },
+    close(){ try{ showView('chat'); }catch(e){} },
+    home, back, forward: fwd, reload,
+    reader(on){ const want=on===undefined?true:!!on; if(!!S.reader!==want) toggleReader(); },
+    url(){ return S.url||''; },
+    title(){ return S.title||''; },
+    read: readPage,
+    click: clickPage,
+    type: typePage,
+    state(){ return {url:S.url, title:S.title, external:S.external, reader:S.reader, loading:S.loading, textLen:(S.lastText||'').length || S.lastLen || 0, history:S.hist.length, index:S.hi}; }
+  };
+  try{
+    const origSend=send;
+    const readVerb=t=>/(?:اقرأ|اقرء|قراءة|لخّص|لخص|تلخيص|ملخص|حلل|حلّل|اشرح|ترجم|استخرج|عن\s+ماذا|يتحدث)/.test(t);
+    const pageIntent=t=>/(?:اقرأ|اقرء|قراءة|لخّص|لخص|تلخيص|ملخص|محتوى|ماذا|ما\s+هو|ما\s+هي|حلل|حلّل|اشرح|ترجم|استخرج|عن\s+ماذا|يتحدث|موضوع)/.test(t)
+      && /(?:الصفحة|الصفحه|صفحة|الموقع|المتصفح|المفتوحة|الحالية|الرابط|هذه|هذا\s+الموقع)/.test(t);
+    async function pageCtx(note){
+      try{
+        if(!window.NexaBrowser) return '';
+        const st=window.NexaBrowser.state();
+        if(!st || !st.url) return '';
+        let txt=''; try{ txt=await window.NexaBrowser.read(); }catch(e){}
+        if(!txt || String(txt).trim().length<20) return '';
+        return '\n\n[محتوى الصفحة المفتوحة حالياً في متصفح NEXA — '+(st.title||'')+' — '+st.url+']\n'+String(txt).slice(0,14000)+'\n[نهاية محتوى الصفحة]\n'+(note||'')+'\n';
+      }catch(e){ return ''; }
+    }
+    async function withPageCtx(note, args){
+      const ctx=await pageCtx(note);
+      if(!ctx) return origSend.apply(this,args);
+      const prevCtx=window.__pendingWebCtx||'';
+      window.__pendingWebCtx=(prevCtx?prevCtx+'\n':'')+ctx;
+      try{ return await origSend.apply(this,args); }
+      finally{ window.__pendingWebCtx=prevCtx; }
+    }
+    send=async function(preset){
+      const t=String(preset!==undefined?preset:((g('input')||{}).value||'')).trim();
+      const m=t.match(/^(?:متصفح|browser)\s*[:\-]?\s*(\S+)/i);
+      if(m && !busy){ window.NexaBrowser.open(m[1]); return; }
+      /* «افتح موقع example.com» / «شغّل example.com في المتصفح» → open directly and fast */
+      const oc=t.match(/^(?:افتح|شغّل|شغل|زر|اذهب\s+إلى|اذهب\s+الى|open)\s+(?:لي\s+)?(?:(?:موقع|الموقع|صفحة|رابط)\s+)?((?:https?:\/\/)?(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?(?:\/[^\s]*)?)\s*(.*)$/i);
+      if(oc && !busy){
+        const u=oc[1], rest=String(oc[2]||'').trim();
+        const viewOnly=/^(?:في\s+المتصفح|بالمتصفح|داخل\s+المتصفح|في\s+nexa|في\s+المنصة)?[\s.!؟]*$/i.test(rest);
+        if(viewOnly){ window.NexaBrowser.open(u); return; }
+        /* فتح + قراءة/تلخيص في طلب واحد */
+        if(readVerb(rest) && !/(?:ابحث|بحث|اضغط|انقر|سجل|دخول|اكتب)/.test(rest)){
+          try{ await window.NexaBrowser.open(u); }catch(e){}
+          try{ window.NexaBrowser.close(); }catch(e){}
+          return withPageCtx('المستخدم طلب: «'+t+'». صفحة «'+u+'» فُتحت للتو عبر متصفح NEXA ومحتواها الحقيقي مُدرج أعلاه؛ لخّصه أو أجب عن طلبه مباشرةً بالعربية اعتماداً عليه فقط ودون اختلاق معلومات. مهم: لا تُصدر أي إجراء NEXA في هذا الرد (بدون [[NEXA:...]]) لأن الصفحة مفتوحة ومقروءة بالفعل.', arguments);
+        }
+        window.NexaBrowser.open(u); return;
+      }
+      /* «افتح المتصفح» فقط (بدون موقع محدد) → صفحة البداية */
+      if(/^(?:افتح|شغّل|شغل|فتح|open)\s+(?:لي\s+)?(?:ال)?(?:متصفح|browser)(?:\s+nexa)?\s*[.!]?$/i.test(t) && !busy){ window.NexaBrowser.open(''); return; }
+      /* قراءة الصفحة المفتوحة حالياً: احقن نصها الحقيقي في سياق النموذج قبل الإرسال */
+      if(pageIntent(t) && !busy){
+        const cur=(window.NexaBrowser.state&&window.NexaBrowser.state())||{};
+        if(cur.url) return withPageCtx('المستخدم يطلب شيئاً يتعلق بالصفحة المفتوحة حالياً في متصفح NEXA ومحتواها الحقيقي مُدرج أعلاه؛ اعتمد عليه حصراً في الإجابة عن محتوى الصفحة. مهم: لا تُصدر أي إجراء NEXA في هذا الرد (بدون [[NEXA:...]]) لأن المحتوى متوفر أمامك بالفعل.', arguments);
+      }
+      return origSend.apply(this,arguments);
+    };
+  }catch(e){}
+  showStart();
 })();

@@ -221,18 +221,19 @@ async function judgeLastReply() {
 function installRouter() {
   try {
     const orig = apiReply;
-    apiReply = async function (text, attachImgs, history, onToken) {
+    apiReply = async function (text, attachImgs, history, onToken, opts) {
       const plan = routePlan(text, attachImgs);
       window.__n30Route = plan; showRoute(plan);
       const enabled = localStorage.getItem('nexa30_router') !== '0';
       const prov = localStorage.getItem('nexa2_provider') || '';
-      const hist = histMsgs(history);
       if (enabled && plan.fast && !plan.hasImg && (!prov || prov === 'nvidia') && /^https?:$/.test(location.protocol)) {
-        let r = null;
-        try { r = await cloudReply(text, null, hist, sysPrompt(), 'nvidia', onToken, { fast: true }); } catch (e) {}
-        if (r) { plan.used = 'fast'; window.__n30Route = plan; showRoute(plan); return r; }
-        plan.fallback = true; plan.used = 'full'; window.__n30Route = plan; showRoute(plan);
-        try { r = await orig.apply(this, arguments); } catch (e) { r = null; }
+        /* Fast lane is handled inside the base apiReply (opts.fastPlan) so the turn is still a cloud background job. */
+        const pass = Object.assign({}, (opts && typeof opts === 'object') ? opts : {}, { fastPlan: true });
+        let r = null; const t0 = Date.now();
+        try { r = await orig.call(this, text, attachImgs, history, onToken, pass); } catch (e) { r = null; }
+        plan.used = (r && !plan.fallback && Date.now() - t0 < 60000) ? 'fast' : 'full';
+        if (!r) plan.fallback = true;
+        plan.ms = Date.now() - t0; window.__n30Route = plan; showRoute(plan);
         return r;
       }
       let r = null; const t0 = Date.now();
