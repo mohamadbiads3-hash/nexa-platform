@@ -195,6 +195,17 @@ function logCommand(cmd, code, extra){
   try { fs.appendFileSync(path.join(ROOT, 'commands.log'), new Date().toISOString() + '\t' + code + '\t' + cmd.replace(/\s+/g,' ').slice(0,300) + (extra ? '\t' + extra : '') + '\n'); } catch(e) {}
 }
 const NEXA_WORK = path.join(os.homedir(), 'NEXA-Projects');
+const pcPathAllowed = abs => {
+  try {
+    const h = os.homedir(), w = NEXA_WORK, t = os.tmpdir(), x = String(abs);
+    return x === w || x.startsWith(w + path.sep) || x === h || x.startsWith(h + path.sep) || x.startsWith(t);
+  } catch (e) { return false; }
+};
+const pcGuard = (res, abs, body) => {
+  if (pcPathAllowed(abs) || (body && body.confirm === true)) return false;
+  json(res, 428, { ok: false, needsConfirm: true, error: 'المسار خارج النطاق المسموح (' + abs + ') — أرسل confirm:true للموافقة الصريحة' });
+  return true;
+};
 const PC_BRIDGE = path.join(ROOT, 'pc-bridge.ps1');
 const BACKUPS = path.join(os.homedir(), 'NEXA-Backups');
 const NVKEY_FILE = path.join(ROOT, '.nexa', 'nvkey.enc');
@@ -1116,6 +1127,7 @@ async function api(req, res, u){
       }
       if (op === 'write') {
         const abs = pcPath(body.path);
+        if (pcGuard(res, abs, body)) return;
         const buf = body.encoding === 'base64' ? Buffer.from(String(body.content || ''), 'base64') : Buffer.from(String(body.content == null ? '' : body.content), 'utf8');
         fs.mkdirSync(path.dirname(abs), { recursive: true });
         const bk = body.append ? null : backupFile(abs);
@@ -1125,6 +1137,7 @@ async function api(req, res, u){
       }
       if (op === 'edit') {
         const abs = pcPath(body.path);
+        if (pcGuard(res, abs, body)) return;
         if (!fs.existsSync(abs)) return json(res, 404, { ok: false, error: 'الملف غير موجود: ' + abs });
         const find = String(body.find == null ? '' : body.find);
         if (!find) return json(res, 400, { ok: false, error: 'find مطلوب (النص المراد استبداله)' });
@@ -1141,9 +1154,11 @@ async function api(req, res, u){
       }
       if (op === 'zip') {
         const src = pcPath(body.path);
+        if (pcGuard(res, src, body)) return;
         if (!fs.existsSync(src)) return json(res, 404, { ok: false, error: 'المسار غير موجود: ' + src });
         if (!fs.statSync(src).isDirectory()) return json(res, 400, { ok: false, error: 'تصدير ZIP يدعم المجلدات فقط' });
         const out = body.out ? pcPath(body.out) : src.replace(/[\\/]+$/, '') + '.zip';
+        if (pcGuard(res, out, body)) return;
         fs.mkdirSync(path.dirname(out), { recursive: true });
         const b64 = v => Buffer.from(String(v), 'utf8').toString('base64');
         const cmd = "Add-Type -AssemblyName System.IO.Compression.FileSystem; [IO.Compression.ZipFile]::CreateFromDirectory([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('" + b64(src) + "')), [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('" + b64(out) + "')))";
@@ -1173,6 +1188,7 @@ async function api(req, res, u){
       }
       if (op === 'restore') {
         const abs = pcPath(body.path);
+        if (pcGuard(res, abs, body)) return;
         const rel = abs.replace(/^([A-Za-z]):/, '$1').split(/[\\/]+/).filter(Boolean).join(path.sep);
         const dir = path.join(BACKUPS, rel);
         if (!fs.existsSync(dir)) return json(res, 404, { ok: false, error: 'لا توجد نسخ احتياطية لهذا المسار' });

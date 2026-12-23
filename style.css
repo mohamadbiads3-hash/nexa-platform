@@ -2263,3 +2263,27 @@ body{overscroll-behavior:none}
 .mission-actions{display:flex;gap:8px;flex-wrap:wrap;padding:8px 14px 12px;border-top:1px solid var(--border)}
 .ma-btn{font:inherit;font-size:12.5px;padding:6px 12px;border-radius:10px;border:1px solid var(--border);background:var(--bg);color:var(--text);cursor:pointer}
 .ma-btn:hover{background:var(--hover)}
+
+/* ===== Mission power pack ===== */
+.mstep-undo{margin-top:6px;font:inherit;font-size:11.5px;padding:3px 9px;border-radius:99px;border:1px solid var(--border);background:var(--bg);color:var(--muted);cursor:pointer}
+.mstep-undo:hover{color:var(--text);background:var(--hover)}
+.mstep-shots{display:flex;gap:8px;margin-top:6px;font-size:11.5px}
+.mstep-shots a{color:var(--muted);text-decoration:underline}
+.mission-session{margin:0 14px 10px;border:1px solid var(--border);border-radius:12px;overflow:hidden}
+.mission-session summary{cursor:pointer;padding:7px 12px;font-size:12.5px;color:var(--muted);background:var(--side)}
+.ms-timeline{max-height:260px;overflow:auto;padding:8px 12px;display:flex;flex-direction:column;gap:10px}
+.ms-round{border-inline-start:2px solid var(--border);padding-inline-start:10px}
+.ms-round-h{font-size:12px;font-weight:700;color:var(--text)}
+.ms-round-t{font-size:12px;color:var(--muted);line-height:1.7;margin-top:3px}
+.ms-shots{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
+.ms-shots img{width:74px;height:46px;object-fit:cover;border-radius:8px;border:1px solid var(--border)}
+.mission-gitout{margin:0 14px 10px;border:1px solid var(--border);border-radius:12px;overflow:hidden}
+.mission-gitout summary{cursor:pointer;padding:7px 12px;font-size:12.5px;color:var(--muted);background:var(--side)}
+.mission-gitpre{margin:0;padding:10px 12px;max-height:240px;overflow:auto;font-size:11.5px;white-space:pre-wrap;direction:ltr;text-align:left}
+
+/* ===== App card extras: versions + palettes ===== */
+.cac-pals{display:inline-flex;gap:5px;align-items:center;margin-inline-start:8px}
+.cac-pals button{width:15px;height:15px;border-radius:50%;border:1px solid #00000022;padding:0;cursor:pointer}
+.cac-vers{display:flex;flex-direction:column;gap:6px;padding:8px 12px;border-top:1px solid var(--border);max-height:160px;overflow:auto}
+.cv-row{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;color:var(--muted)}
+.cv-row button{font:inherit;font-size:11.5px;padding:3px 10px;border-radius:99px;border:1px solid var(--border);background:var(--bg);color:var(--text);cursor:pointer}

@@ -6982,8 +6982,11 @@ function missionStepHtml(s){
   const cls=s.ok===true?'ok':s.ok===false?'fail':'run';
   const out=s.out?'<details class="mstep-det"'+(s.ok===false?' open':'')+'><summary>عرض التفاصيل</summary><pre class="mstep-out" dir="auto">'+esc(s.out)+'</pre></details>':'';
   const shot=s.shot?'<a class="mstep-shot-link" href="'+esc(s.shot)+'" target="_blank" rel="noopener" title="فتح اللقطة بالحجم الكامل"><img class="mstep-shot" src="'+esc(s.shot)+'" alt="لقطة الشاشة" loading="lazy"></a>':'';
-  return '<div class="mstep '+cls+'"><span class="mstep-ico">'+ico+'</span><div class="mstep-main"><div class="mstep-lbl">'+esc(s.label||s.tool||'')+(s.ms?' <span class="mstep-ms">'+esc(fmtMs(s.ms))+'</span>':'')+'</div>'+(s.input?'<div class="mstep-in" dir="auto">'+esc(s.input)+'</div>':'')+out+shot+'</div></div>';
+  const shots=((s.shotBefore||s.shotAfter)?'<div class="mstep-shots">'+(s.shotBefore?'<a href="'+esc(s.shotBefore)+'" target="_blank" rel="noopener">قبل</a>':'')+(s.shotAfter?'<a href="'+esc(s.shotAfter)+'" target="_blank" rel="noopener">بعد</a>':'')+'</div>':'');
+  const undo=(s.ok===true&&s.path&&(s.tool==='write'||s.tool==='edit'))?'<button type="button" class="mstep-undo" data-mundo1="'+esc(s.path)+'">↩️ تراجع عن هذه الخطوة</button>':'';
+  return '<div class="mstep '+cls+'"><span class="mstep-ico">'+ico+'</span><div class="mstep-main"><div class="mstep-lbl">'+esc(s.label||s.tool||'')+(s.ms?' <span class="mstep-ms">'+esc(fmtMs(s.ms))+'</span>':'')+'</div>'+(s.input?'<div class="mstep-in" dir="auto">'+esc(s.input)+'</div>':'')+out+shot+shots+undo+'</div></div>';
 }
+
 function missionCardEl(mission){const d=document.createElement('div');d.className='mission-card';renderMissionCard(d,mission);return d}
 function renderMissionCard(card,mission){
   const st=mission.status||'run';
@@ -7001,16 +7004,21 @@ function renderMissionCard(card,mission){
   const plan=(mission.plan||[]).filter(x=>x&&x.text);
   const planDone=plan.filter(x=>x.done).length;
   const planHtml=plan.length?'<details class="mission-plan" open><summary>📋 الخطة ('+planDone+'/'+plan.length+')</summary><div class="mp-list">'+plan.map(x=>'<div class="mp-item'+(x.done?' done':'')+'"><span class="mp-mark">'+(x.done?'✔':'○')+'</span><span class="mp-text">'+esc(x.text)+'</span></div>').join('')+'</div></details>':'';
-  const confirmHtml=(mission._live&&st==='blocked')?'<div class="mission-confirm"><span class="mc-txt">🔒 هذا الإجراء خطير ويتطلب موافقتك الصريحة</span><button class="mc-yes" data-mconfirm="yes">أؤكد التنفيذ</button><button class="mc-no" data-mconfirm="no">إلغاء</button></div>':'';
+  const confirmTxt=mission._gateStep?'🐢 خطوة بخطوة: هل أنفّذ هذه الخطوة الآن؟':'🔒 هذا الإجراء خطير ويتطلب موافقتك الصريحة';
+  const confirmHtml=(mission._live&&st==='blocked')?'<div class="mission-confirm"><span class="mc-txt">'+confirmTxt+'</span><button class="mc-yes" data-mconfirm="yes">'+(mission._gateStep?'نفّذ':'أؤكد التنفيذ')+'</button><button class="mc-no" data-mconfirm="no">'+(mission._gateStep?'تخطَّ':'إلغاء')+'</button></div>':'';
   const progHtml=st==='run'?'<div class="mission-prog"><div class="mp-bar"><i style="width:'+Math.min(100,Math.round(((+mission.round||0)/MISSION_MAX_ROUNDS)*100))+'%"></i></div><span class="mp-elapsed" data-mission-elapsed>'+fmtMs(mission.ms||0)+'</span></div>':'';
   const acts=[];
+  if(st==='run') acts.push('<button type="button" class="ma-btn" data-mstepmode="1">🐢 خطوة بخطوة: '+(localStorage.getItem('nexa2_mission_stepmode')==='1'?'مفعّل':'متوقف')+'</button>');
   if(st!=='run'&&st!=='blocked'){
     if((mission.touched||[]).length)acts.push('<button type="button" class="ma-btn" data-mundo="1">↩️ تراجع عن تغييرات المهمة ('+mission.touched.length+' ملف)</button>');
     if(st==='error'||st==='max'||st==='stopped')acts.push('<button type="button" class="ma-btn" data-mresume="1">▶️ استئناف المهمة</button>');
+    if(mission.gitStart&&mission.gitEnd)acts.push('<button type="button" class="ma-btn" data-mgit="1">🧾 تغييرات Git ('+esc(mission.gitStart)+' → '+esc(mission.gitEnd)+')</button>');
   }
   const actHtml=acts.length?'<div class="mission-actions">'+acts.join('')+'</div>':'';
+  const sess=(mission.session||[]);
+  const sessHtml=sess.length?'<details class="mission-session"><summary>🎬 جلسة المهمة ('+sess.length+' جولة)</summary><div class="ms-timeline">'+sess.map(r=>'<div class="ms-round"><div class="ms-round-h">الجولة '+esc(String(r.round||''))+' · '+esc((r.tools||[]).join(' · '))+'</div>'+(r.text?'<div class="ms-round-t">'+esc(String(r.text).slice(0,280))+'</div>':'')+((r.shots||[]).length?'<div class="ms-shots">'+r.shots.map(x=>(x.a?'<a href="'+esc(x.a)+'" target="_blank" rel="noopener"><img src="'+esc(x.a)+'" alt="" loading="lazy"></a>':(x.b?'<a href="'+esc(x.b)+'" target="_blank" rel="noopener"><img src="'+esc(x.b)+'" alt="" loading="lazy"></a>':''))).join('')+'</div>':'')+'</div>').join('')+'</div></details>':'';
   card.innerHTML='<div class="mission-head"><span class="mission-ico">⚡</span><div class="mission-hd-txt"><div class="mission-title">مهمة NEXA — وكيل التحكم بالكمبيوتر</div><div class="mission-sub">'+esc(meta.join(' · ')||'وكيل حي: يخطط، ينفّذ، يرى، يتحقق')+'</div></div><span class="mission-badge '+badge[0]+'">'+badge[1]+'</span></div>'
-    +planHtml+progHtml+confirmHtml+actHtml
+    +planHtml+progHtml+confirmHtml+actHtml+sessHtml
     +(steps.length?'<details class="mission-steps"'+(opened?' open':'')+'><summary>خطوات التنفيذ ('+steps.length+')</summary><div class="mission-log">'+steps.map(missionStepHtml).join('')+'</div></details>':'');
 }
 function missionConfirmChoice(card,mission){
@@ -7041,6 +7049,15 @@ async function execMissionTool(a,ctx){
   const tool=a.tool;
   const num=v=>{const x=+v;return Number.isFinite(x)?x:0};
   try{
+    if(tool==='secret'){
+      const val=await nexaSecretPrompt(String(a.label||a.name||'السر المطلوب').slice(0,80));
+      if(val==null) return {ok:false,out:'ألغى المستخدم إدخال السر',brief:'أُلغي'};
+      try{ await pcFetch('/api/pc',{method:'POST',body:JSON.stringify({op:'clipboard',action:'set',text:String(val)})}); }
+      catch(e){ return {ok:false,out:'تعذّر نسخ السر إلى الحافظة',brief:'فشل'}; }
+      let dt=null;
+      try{ dt=await pcFetch('/api/pc',{method:'POST',body:JSON.stringify({op:'ui',steps:[{action:'key',keys:'CTRL+V'},{action:'sleep',ms:200}]})}); }catch(e){}
+      return {ok:!!(dt&&dt.ok),out:dt&&dt.ok?'أُدخل السر في الحقل النشط (لم يُرسل للنموذج ولم يُحفظ)':'فشل لصق السر',brief:'إدخال سر آمن'};
+    }
     if(tool==='build'){
       const desc=String(a.desc||a.text||a.prompt||a.request||'').trim();
       if(!desc) return {ok:false,out:'وصف التطبيق مطلوب (desc)',brief:'وصف فارغ'};
@@ -7218,6 +7235,12 @@ async function execCloudMissionTool(a,ctx){
   let tool=a.tool;
   if(tool==='web'){ a={...a,tool:'browser'}; tool='browser'; }
   try{
+    if(tool==='secret'){
+      const val=await nexaSecretPrompt(String(a.label||a.name||'السر المطلوب').slice(0,80));
+      if(val==null) return {ok:false,out:'ألغى المستخدم إدخال السر',brief:'أُلغي'};
+      try{ const ok=await NexaBrowser.type(String(a.selector||''),val); return {ok:!!ok,out:ok?'أُدخل السر في الحقل (دون عرضه)':'لم يُعثر على الحقل',brief:'إدخال سر'}; }
+      catch(e){ return {ok:false,out:'فشل إدخال السر',brief:'فشل'}; }
+    }
     if(tool==='build'||tool==='wait') return await execMissionTool(a,ctx);
     if(tool==='browser'){
       if(!window.NexaBrowser) return {ok:false,out:'متصفح المنصة غير متاح الآن',brief:'غير متاح'};
@@ -7259,6 +7282,7 @@ function missionSysPrompt(env){
     +(env?('- مجلد المستخدم: '+env.home+'\n- سطح المكتب: '+env.desktop+'\n- مساحة العمل للمشاريع: '+env.workspace+' (أي مسار نسبي تمرره يُحفظ هنا تلقائياً)\n- النظام: '+env.platform+' | '+env.host+' | '+env.date):'- (تعذّر قراءة البيئة)')+'\n'
     +'- منصة NEXA نفسها خادم محلي على http://localhost:8000 يخدم مجلد مشروع المنصة. معاينة أي تطبيق أنشأته: http://localhost:8000/preview/<المسار النسبي داخل مساحة العمل>/index.html (استخدمها بدل file:// لتطبيقات الويب). استخدم screen لمعرفة دقة الشاشة وموضع المؤشر والنافذة النشطة في أي وقت.\n\n'
     +'## أدواتك — وسوم JSON في سطر مستقل خارج أي كتلة كود (حتى '+MISSION_MAX_ACTS+' وسوم في الرد الواحد، ولديك حتى '+MISSION_MAX_ROUNDS+' جولة)\n'
+    +'- secret: إدخال كلمة مرور/مفتاح في الحقل النشط بأمان دون رؤيته: [[DO:{"tool":"secret","label":"كلمة مرور الموقع"}]].\n'
     +'- build: ابنِ تطبيقاً كاملاً داخل المنصة عندما يطلب المستخدم تطبيقاً/موقعاً/لعبة (بدل كتابة عشرات الملفات يدوياً): [[DO:{"tool":"build","desc":"وصف دقيق للمطلوب","name":"اسم التطبيق"}]]. التطبيق يظهر كبطاقة قابلة للمعاينة بعد المهمة.\n'
     +'- run: [[DO:{"tool":"run","cmd":"أمر PowerShell"}]] — خيار timeout بالمللي ثانية (افتراضي 90000). للبناء، الاختبار، العمليات، أي شيء.\n'
     +'- write: إنشاء/كتابة ملف كامل. **الطريقة المفضلة والأكثر أماناً للكود الطويل (HTML/CSS/JS/Python...) هي كتلة ملف**:\n'
@@ -7458,6 +7482,13 @@ async function finishMission(chat,finalText,mission,tStart,card){
   delete mission.round;
   delete mission.sys;
   mission._live=false;
+  if(mission.workspace&&mission.gitStart){
+    try{
+      const ws=mission.workspace;
+      const gr=await pcFetch('/api/pc',{method:'POST',body:JSON.stringify({op:'run',cmd:'cd "'+ws+'"; git add -A 2>$null; git -c user.email=nexa@local -c user.name=NEXA commit -m "NEXA mission end" --allow-empty | Out-Null; git rev-parse --short HEAD',timeout:20000})});
+      if(gr&&gr.ok) mission.gitEnd=String(gr.out||'').trim().split(/\s+/).pop();
+    }catch(e){}
+  }
   if(mission.status==='done'){ try{ localStorage.removeItem('nexa2_mission_ckpt'); }catch(e){} }
   mission.steps=(mission.steps||[]).filter(s=>!s.think).map(s=>({tool:s.tool,label:s.label,input:s.input,note:s.note,ok:s.ok,ms:s.ms,out:String(s.out||'').slice(0,2200),brief:s.brief,shot:s.shot}));
   const body=appendAiBody();
@@ -7504,6 +7535,19 @@ async function runMission(chat,text,askText,tStart,attachImgs){
   try{ env=await pcFetch('/api/pc',{method:'POST',body:JSON.stringify({op:'env'})}); }catch(e){ env=null; }
   const cloudMode=!env||!env.ok||isPhoneDevice();
   const sys=cloudMode?missionCloudSysPrompt():missionSysPrompt(env);
+  if(!cloudMode&&env&&env.workspace){
+    try{
+      const ws=String(env.workspace);
+      const gitRun=(c,to)=>pcFetch('/api/pc',{method:'POST',body:JSON.stringify({op:'run',cmd:'cd "'+ws+'"; '+c,timeout:to||30000})});
+      const gv=await gitRun('git --version',8000);
+      if(gv&&gv.ok){
+        const stamp=new Date().toISOString().replace(/[:.]/g,'-');
+        await gitRun('if (!(Test-Path .git)) { git init | Out-Null }; git add -A 2>$null; git -c user.email=nexa@local -c user.name=NEXA commit -m "NEXA mission start '+stamp+'" --allow-empty | Out-Null; git rev-parse --short HEAD');
+        const h1=await gitRun('git rev-parse --short HEAD',8000);
+        if(h1&&h1.ok){ mission.gitStart=String(h1.out||'').trim().split(/\s+/).pop(); mission.workspace=ws; mission.steps.push({note:'🧾 بداية مهمة موثقة في Git: '+mission.gitStart}); }
+      }
+    }catch(e){}
+  }
   const prevMission=missionResumeBlock(chat,text);
   const firstUser={role:'user',content:(prevMission?prevMission+'\n\n---\n':'')+'المهمة المطلوبة من المستخدم (نفّذها على جهازي الآن حتى النهاية):\n'+String(askText||text)};
   let convo=[firstUser];
@@ -7523,7 +7567,33 @@ async function runMission(chat,text,askText,tStart,attachImgs){
   const savedRound=()=>{ try{ localStorage.setItem(CKPT_KEY,JSON.stringify({chatId:chat.id,round,plan:mission.plan||[],touched:mission.touched||[],tail:convo.slice(-8).map(m=>({role:m.role,content:String(m.content||'').slice(0,3500)})),ts:Date.now()})); }catch(e){} };
   let finalText='',pendingAttach=(attachImgs&&attachImgs.length)?attachImgs:null,blocked=null,lastSig='',repeatN=0,lastHadFail=false,narrN=0,badN=0,parseFail=false;
   let builtFiles=0,verified=false,gateN=0;
+  let shotHashes=[];
   card.addEventListener('click', async (e)=>{
+    const u1=e.target.closest('[data-mundo1]');
+    if(u1){
+      const p=u1.dataset.mundo1;
+      if(!p||u1.disabled)return;
+      if(!confirm('استرجاع الملف '+p+' من النسخة الاحتياطية؟'))return;
+      u1.disabled=true;
+      try{ const r=await pcFetch('/api/pc',{method:'POST',body:JSON.stringify({op:'restore',path:p})}); mission.steps.push({note:(r&&r.ok?'↩️ استُعيد: ':'✗ تعذّر استرجاع: ')+p}); }
+      catch(err){ mission.steps.push({note:'✗ تعذّر استرجاع: '+p}); }
+      renderMissionCard(card,mission);
+      return;
+    }
+    const sm=e.target.closest('[data-mstepmode]');
+    if(sm){ const on=localStorage.getItem('nexa2_mission_stepmode')==='1'; try{ localStorage.setItem('nexa2_mission_stepmode',on?'0':'1'); }catch(err){} renderMissionCard(card,mission); return; }
+    const gd=e.target.closest('[data-mgit]');
+    if(gd){
+      if(!mission.gitStart||!mission.gitEnd||!mission.workspace)return;
+      let box=card.querySelector('.mission-gitout');
+      if(!box){ box=document.createElement('details'); box.className='mission-gitout'; box.open=true; box.innerHTML='<summary>🧾 تغييرات Git</summary><pre class="mission-gitpre">…</pre>'; card.appendChild(box); }
+      const pre=box.querySelector('.mission-gitpre'); pre.textContent='أحضر الفرق…';
+      try{
+        const r=await pcFetch('/api/pc',{method:'POST',body:JSON.stringify({op:'run',cmd:'cd "'+mission.workspace+'"; git --no-pager diff '+mission.gitStart+'..'+mission.gitEnd+' --stat; git --no-pager diff '+mission.gitStart+'..'+mission.gitEnd,timeout:30000})});
+        pre.textContent=String((r&&(r.out||r.err))||'لا تغييرات').slice(0,12000);
+      }catch(err){ pre.textContent='تعذّر جلب الفرق'; }
+      return;
+    }
     const un=e.target.closest('[data-mundo]');
     if(un){
       if(!(mission.touched||[]).length||un.disabled)return;
@@ -7624,9 +7694,27 @@ async function runMission(chat,text,askText,tStart,attachImgs){
       if(stopFlag)break;
       const step={tool:a.tool,label:missionToolLabel(a),input:missionToolInput(a),ok:null,ms:0};
       mission.steps.push(step);renderMissionCard(card,mission);scrollDown();
+      if(!cloudMode && ['ui','open'].includes(String(a.tool))){
+        try{ const b=await pcFetch('/api/pc',{method:'POST',body:JSON.stringify({op:'screenshot',grid:false})}); if(b&&b.url)step.shotBefore=b.url; }catch(e){}
+      }
       const t0=performance.now();
       const _exec=cloudMode?execCloudMissionTool:execMissionTool;
+      if(localStorage.getItem('nexa2_mission_stepmode')==='1'){
+        mission.status='blocked'; mission._live=true; mission._gateStep=true; renderMissionCard(card,mission); scrollDown();
+        const ch=await missionConfirmChoice(card,mission);
+        mission._live=false; mission._gateStep=false; mission.status='run';
+        if(ch==='no'){ step.ok=false; step.out='تخطّيت الخطوة بناءً على طلبك'; mission.steps.push({note:'⏭️ تخطّي الخطوة: '+String(step.label||'')}); renderMissionCard(card,mission); continue; }
+        if(ch!=='yes'){ stopFlag=true; break; }
+      }
       let r=await lockMissionTool(()=>_exec(a,{userConfirmed:confirmAll,mission,sys,chat}));
+      if(r&&!r.ok&&!r.blocked&&['ui','open','focus','web','waitwindow'].includes(String(a.tool))){
+        mission.steps.push({note:'🔁 إعادة محاولة تلقائية: '+String(a.tool)});
+        renderMissionCard(card,mission);
+        try{ if(!cloudMode) await pcFetch('/api/pc',{method:'POST',body:JSON.stringify({op:'screen'})}); }catch(e){}
+        await new Promise(x=>setTimeout(x,450));
+        const r2=await lockMissionTool(()=>_exec(a,{userConfirmed:confirmAll,mission,sys,chat}));
+        if(r2&&r2.ok) r=r2; else r={...r,retried:true};
+      }
       if(r&&r.blocked){
         mission.status='blocked';mission._live=true;renderMissionCard(card,mission);scrollDown();
         const choice=await missionConfirmChoice(card,mission);
@@ -7636,6 +7724,10 @@ async function runMission(chat,text,askText,tStart,attachImgs){
       }
       step.ms=Math.max(1,Math.round(performance.now()-t0));
       step.ok=!!r.ok;
+      if(r.ok&&(a.tool==='write'||a.tool==='edit'))step.path=String(a.path||'');
+      if(r.ok&&!cloudMode&&['ui','open'].includes(String(a.tool))){
+        try{ const af=await pcFetch('/api/pc',{method:'POST',body:JSON.stringify({op:'screenshot',grid:false})}); if(af&&af.url)step.shotAfter=af.url; }catch(e){}
+      }
       step.out=String(r.out||'').slice(0,6000);
       if(r.brief)step.brief=r.brief;
       if(r.shot)step.shot=r.shot;
@@ -7643,7 +7735,19 @@ async function runMission(chat,text,askText,tStart,attachImgs){
         if(a.tool==='write'&&/\.(html?|css|js|mjs|jsx|ts|tsx|py)$/i.test(String(a.path||''))){ builtFiles++; if(builtFiles===1)bumpStat('apps'); }
         if(a.tool==='web'&&/^(test|appaudit|audit)$/i.test(String(a.action||'')))verified=true;
       }
-      if(r.shotData)pendingAttach=[{dataUrl:r.shotData}];
+      if(r.shotData){
+        pendingAttach=[{dataUrl:r.shotData}];
+        try{
+          const sd=String(r.shotData); let hh=2166136261;
+          for(let k=0;k<sd.length;k+=97){ hh^=sd.charCodeAt(k); hh=Math.imul(hh,16777619); }
+          shotHashes.push(hh>>>0);
+          const tail=shotHashes.slice(-3);
+          if(tail.length===3&&tail.every(x=>x===tail[2])){
+            mission.steps.push({note:'🔁 كاشف الحلقات: نفس الشاشة تكررت 3 مرات — غيّر الاستراتيجية كلياً أو توقف واشرح'});
+            results.push('⚠️ كاشف الحلقات: نفس الشاشة تكررت 3 مرات. لا تكرر نفس الخطوات: غيّر الأسلوب جذرياً أو توقف واشرح ما تحتاجه.');
+          }
+        }catch(e){}
+      }
       if(r.ok&&(a.tool==='write'||a.tool==='edit')){
         const _p=String(a.path||'').trim();
         if(_p){ mission.touched=mission.touched||[]; if(!mission.touched.includes(_p))mission.touched.push(_p); }
@@ -7663,8 +7767,25 @@ async function runMission(chat,text,askText,tStart,attachImgs){
       const resForModel={ok:!!r.ok,summary:r.brief||'',out:String(r.out||'').slice(0,7000)};
       results.push('نتيجة الأداة ['+a.tool+(a.action?('/'+a.action):'')+']: '+JSON.stringify(resForModel).slice(0,8000));
     }
+    if(!cloudMode&&!mission._npmTested&&builtFiles>0&&env&&env.workspace){
+      mission._npmTested=true;
+      try{
+        const pj=await pcFetch('/api/pc',{method:'POST',body:JSON.stringify({op:'read',path:String(env.workspace)+'\\package.json'})});
+        if(pj&&/"test"\s*:/.test(String(pj.text||''))){
+          mission.steps.push({note:'🧪 تحقق المشروع: تشغيل npm test مرة واحدة…'});
+          renderMissionCard(card,mission); scrollDown();
+          const tr=await pcFetch('/api/pc',{method:'POST',body:JSON.stringify({op:'run',cmd:'cd "'+String(env.workspace)+'"; npm test --silent',timeout:120000})});
+          results.push('🧪 نتيجة npm test في مساحة العمل: '+String((tr&&(tr.out||tr.err))||'').slice(0,1500));
+        }
+      }catch(e){}
+    }
     if(visionFailed)results.unshift('ملاحظة نظام: تعذّر إرفاق صورة اللقطة لأن خدمة الرؤية لمزوّد النموذج غير متاحة مؤقتاً — أنت لم ترَ الصورة. لا تدّعِ رؤيتها؛ استخدم أداة web (dom/read/eval) وscreen/windows/run لفحص الشاشة والتطبيق وتابع المهمة حتى النهاية.');
     if(badTags.length)results.push('⚠️ '+badTags.length+' من الوسوم في ردك كانت غير صالحة ولم تُنفَّذ. للملفات استخدم [[FILE:المسار]] ... [[/FILE]]، وللأوامر [[DO:...]] بـ JSON صالح.');
+    try{
+      mission.session=mission.session||[];
+      const roundShots=mission.steps.filter(x=>x.shotBefore||x.shotAfter).slice(-6).map(x=>({b:x.shotBefore||'',a:x.shotAfter||x.shot||''}));
+      mission.session.push({round, tools:acts.map(x=>String(x.tool||'')), text:String(textPart||'').slice(0,900), shots:roundShots});
+    }catch(e){}
     lastHadFail=roundFail;
     if(blocked){ mission.status='blocked'; break; }
     if(stopFlag)break;
@@ -10608,7 +10729,9 @@ async function multiAgentBuild(text, body, nameHint){
       +'5) إن احتاج القسم بيانات خارجية استخدم NexaAPI أو fetch مع try/catch وحالة تحميل ورسالة خطأ واضحة. لا بيانات وهمية ثابتة إن وُجد API حقيقي.\n'
       +'6) استخدم كلاسات الهيكل المتاحة: .m-card للبطاقة و .m-btn (أو .m-btn.ghost) للأزرار و .m-row للصفوف و .m-grid للشبكة و .m-badge للشارات و .m-muted للنص الثانوي. تصميم عصري RTL بمسافات مريحة وحواف 12-16px.\n'
       +'7) ممنوع TODO أو placeholder أو lorem ipsum أو "قريباً" أو قسم فارغ. المحتوى عربي واضح وذي قيمة.\n'
-      +'8) الكود يجب أن يكون صالح الصياغة 100% (JavaScript ووسوم HTML متوازنة) لأنه سيعمل فوراً دون مراجعة بشرية.';
+      +'8) الكود يجب أن يكون صالح الصياغة 100% (JavaScript ووسوم HTML متوازنة) لأنه سيعمل فوراً دون مراجعة بشرية.\n'
+      +'9) التصميم متجاوب: أضف @media لعرض الهاتف (≤640px) واضبط الشبكات والخطوط والمساحات.\n'
+      +'10) بيانات تجريبية واقعية ومتناسقة بدل قيم عشوائية، مع حالات فارغة واضحة.';
     const runPool=async(items,limit,fn)=>{
       let next=0;
       const workers=[]; const n=Math.min(limit,items.length);
@@ -10699,6 +10822,30 @@ async function multiAgentBuild(text, body, nameHint){
       }
       const txtNow=String(vtext||'').replace(/\s+/g,' ').trim();
       if(txtNow.length<28 && errors.length===0) reviewProbs.push('المعاينة فارغة أو شبه فارغة');
+      /* واجهة مكررة/معرّفات مكررة */
+      const ids=[...html.matchAll(/\sid="([^"]+)"/g)].map(x=>x[1]);
+      const dupIds=[...new Set(ids.filter((x,i)=>ids.indexOf(x)!==i))];
+      if(dupIds.length) reviewProbs.push('معرّفات HTML مكررة: '+dupIds.slice(0,4).join(', '));
+      const heads=[...html.matchAll(/<h[23][^>]*>([^<]{2,60})<\/h[23]>/g)].map(x=>x[1].trim());
+      const dupH=[...new Set(heads.filter((x,i)=>heads.indexOf(x)!==i))];
+      if(dupH.length) reviewProbs.push('أقسام مكررة (نفس العنوان): '+dupH.slice(0,3).join(' | '));
+      /* أزرار غير موصولة */
+      const btnN=(html.match(/<button\b/gi)||[]).length;
+      const wiredN=(html.match(/(?:addEventListener\(\s*['"]click|onclick\s*=|data-[a-z-]+=|type=["']submit)/gi)||[]).length;
+      if(btnN>2 && wiredN<btnN*0.7) reviewProbs.push('أزرار كثيرة غير موصولة بأحداث ('+wiredN+'/'+btnN+')');
+      /* بنود الطلب الصريحة */
+      const reqItems=String(text).split(/[\n،,؛;]+/).map(x=>x.trim()).filter(x=>x.length>10).slice(0,8);
+      const missReq=reqItems.filter(it=>{ const ws=it.replace(/[^\p{L}\p{N}\s]/gu,' ').split(/\s+/).filter(w=>w.length>3).slice(0,3); return ws.length && !ws.some(w=>html.includes(w)); });
+      if(missReq.length) reviewProbs.push('بنود من الطلب لم تظهر: '+missReq.slice(0,3).map(x=>x.slice(0,40)).join(' | '));
+      /* تجاوب + وصولية */
+      if(!/@media/i.test(html)) reviewProbs.push('لا توجد استعلامات وسائط (@media) للتصميم المتجاوب');
+      if(!/name=["']viewport["']/i.test(html)) reviewProbs.push('وسم viewport مفقود');
+      const imgs=(html.match(/<img\b[^>]*>/gi)||[]);
+      const noAlt=imgs.filter(x=>!/\balt=/.test(x)).length;
+      if(noAlt) reviewProbs.push(noAlt+' صورة بدون alt');
+      const inputs=(html.match(/<input\b[^>]*>/gi)||[]).filter(x=>!/type=["'](?:hidden|submit|button|checkbox|radio)["']/i.test(x));
+      const noLbl=inputs.filter(x=>!/aria-label|\bid=/.test(x)).length;
+      if(noLbl) reviewProbs.push(noLbl+' حقل إدخال بدون تسمية');
     }catch(e){}
     if(reviewProbs.length && remain()>55000){
       status('🛠️ المراجع: يكمل النواقص ('+reviewProbs.length+')...');
@@ -10747,6 +10894,24 @@ async function multiAgentBuild(text, body, nameHint){
     const fr=card.querySelector('iframe'); fr.srcdoc=html;
     const code=card.querySelector('.cac-code'); code.textContent=html;
     const openTab=()=>{ const w=window.open('about:blank','_blank'); if(w){ w.document.open(); w.document.write(html); w.document.close(); } else toast('المتصفح منع فتح التبويب'); };
+    try{
+      const pals=[['أزرق','#3b82f6','#22d3ee'],['بنفسجي','#8b5cf6','#ec4899'],['أخضر','#10b981','#84cc16'],['برتقالي','#f59e0b','#ef4444']];
+      const pw=document.createElement('span'); pw.className='cac-pals';
+      pals.forEach(([pn,ca,cb])=>{
+        const pb=document.createElement('button'); pb.type='button'; pb.title='نمط '+pn;
+        pb.style.background='linear-gradient(135deg,'+ca+','+cb+')';
+        pb.onclick=()=>{
+          try{
+            const doc=fr.contentDocument; if(!doc)return;
+            let sty=doc.getElementById('nexa-theme'); if(!sty){ sty=doc.createElement('style'); sty.id='nexa-theme'; (doc.head||doc.documentElement).appendChild(sty); }
+            sty.textContent=':root{--m-accent:'+ca+'!important;--m-accent2:'+cb+'!important;--accent:'+ca+'!important;--primary:'+ca+'!important;--brand:'+ca+'!important}.m-btn,button{background:linear-gradient(135deg,'+ca+','+cb+')!important}';
+            toast('تم تطبيق نمط '+pn);
+          }catch(e){ toast('تعذّر تغيير النمط'); }
+        };
+        pw.appendChild(pb);
+      });
+      const foot=card.querySelector('.cac-foot'); if(foot) foot.appendChild(pw);
+    }catch(e){}
     card.querySelector('.cac-prev').onclick=()=>openAppView(html, appName(desc));
     card.querySelector('.cac-publish').onclick=()=>publishApp(html, appName(desc));
     card.querySelector('[data-act="open"]').onclick=openTab;
@@ -10773,6 +10938,23 @@ async function multiAgentBuild(text, body, nameHint){
       }catch(e){ toast('تعذر إنشاء الحزمة'); }
     };
     card.querySelector('[data-act="edit"]').onclick=()=>{ const inp=document.getElementById('input'); if(inp){ inp.value='عدّل التطبيق: '; inp.focus(); } };
+    try{
+      const vkey='nexa2_appver_'+hash32(appName(desc));
+      let vers=[]; try{ vers=JSON.parse(localStorage.getItem(vkey)||'[]'); }catch(e){ vers=[]; }
+      const vh=hash32(String(html).slice(0,400000));
+      if(!vers.length||vers[0].h!==vh){ vers.unshift({t:Date.now(),h:vh,html:String(html).slice(0,400000)}); vers=vers.slice(0,8); try{ localStorage.setItem(vkey,JSON.stringify(vers)); }catch(e){} }
+      if(vers.length>1){
+        const vb=document.createElement('button'); vb.type='button'; vb.textContent='الإصدارات ('+vers.length+')';
+        const toolsRow=card.querySelector('.cac-tools'); if(toolsRow) toolsRow.appendChild(vb);
+        vb.onclick=()=>{
+          const old=card.querySelector('.cac-vers'); if(old){ old.remove(); return; }
+          const box=document.createElement('div'); box.className='cac-vers';
+          box.innerHTML=vers.map((v,i)=>'<div class="cv-row"><span>'+new Date(v.t).toLocaleString('ar-u-nu-latn',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})+'</span><button type="button" data-vr="'+i+'">استعادة</button></div>').join('');
+          card.appendChild(box);
+          box.querySelectorAll('[data-vr]').forEach(x=>x.onclick=()=>{ const v=vers[+x.dataset.vr]; if(!v)return; fr.srcdoc=v.html; code.textContent=v.html; toast('استُعيد الإصدار'); });
+        };
+      }
+    }catch(e){}
     card.querySelector('.cac-stars').onclick=e=>{
       const st=e.target.closest('[data-star]'); if(!st) return;
       rating=+st.dataset.star;
@@ -10846,7 +11028,7 @@ async function multiAgentBuild(text, body, nameHint){
           rounds++;
           body.innerHTML='<div class="bstemp"><span class="spin-dot"></span> أفحص التطبيق وأصلح الأخطاء ('+rounds+')...</div>';
           const __tpl=(typeof pickTpl==='function')?pickTpl(text):'landing';
-          const fixed=await aiGenerateApp('', __tpl, html, 'أصلح أخطاء التشغيل التالية دون حذف أي ميزة: '+v.errors.slice(0,5).join(' | '));
+          const fixed=await aiGenerateApp('', __tpl, html, 'أصلح أخطاء التشغيل التالية دون حذف أي ميزة: '+v.errors.slice(0,5).join(' | ')+(v.text?('\nما تعرضه المعاينة حالياً: '+String(v.text).slice(0,500)):''));
           const nh=normalizeResult(fixed);
           if(!nh) break;
           html=nh;
@@ -10940,7 +11122,8 @@ async function multiAgentBuild(text, body, nameHint){
     let __files=[];
     try{
       const __isMA=/<!--NEXA_MA_V1-->/.test(String(rawOut||''));
-      __files=__isMA?[{name:'index.html',lang:'html',content:html}]:(typeof extractProjectFiles==='function'?extractProjectFiles(rawOut||''):[]);
+      const __split=__isMA?(typeof splitProjectFiles==='function'?splitProjectFiles(html):null):null;
+      __files=__isMA?[{name:'index.html',lang:'html',content:html}].concat(__split?__split.slice(1):[]):(typeof extractProjectFiles==='function'?extractProjectFiles(rawOut||''):[]);
       const want=(typeof wantedFileCount==='function')?wantedFileCount():10;
       if(!__isMA && __files.length && __files.length<want && typeof scaffoldNames==='function'){
         const kind=(typeof projectFiles==='function')?projectFiles(text).kind:'web';
@@ -11476,6 +11659,23 @@ async function multiAgentBuild(text, body, nameHint){
   if(bridgeBtn) bridgeBtn.onclick=()=>{ try{ openBridgeDialog(); }catch(e){} };
 })();
 
+function nexaSecretPrompt(label){
+  return new Promise(res=>{
+    const old=document.getElementById('secretDlg'); if(old) old.remove();
+    const d=document.createElement('div'); d.id='secretDlg'; d.className='bridge-ov';
+    d.innerHTML='<div class="bridge-box"><div class="bridge-head"><b>'+esc(String(label||'السر المطلوب'))+'</b><button type="button" class="bridge-x" aria-label="إغلاق">✕</button></div>'
+      +'<p class="bridge-note">يُكتب مباشرة في الحقل النشط عبر الحافظة، ولا يُرسل إلى النموذج ولا يُحفظ في السجل.</p>'
+      +'<input type="password" class="bridge-in" id="secretVal" dir="ltr" autocomplete="off">'
+      +'<div class="bridge-row"><button type="button" class="btn-dark" id="secretOk">إدخال</button><button type="button" class="oa-mini" id="secretNo">إلغاء</button></div></div>';
+    document.body.appendChild(d);
+    const fin=v=>{ try{ d.remove(); }catch(e){} res(v); };
+    d.querySelector('.bridge-x').onclick=()=>fin(null);
+    d.querySelector('#secretNo').onclick=()=>fin(null);
+    d.querySelector('#secretOk').onclick=()=>fin(d.querySelector('#secretVal').value||null);
+    d.querySelector('#secretVal').addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); fin(d.querySelector('#secretVal').value||null); } });
+    setTimeout(()=>{ try{ d.querySelector('#secretVal').focus(); }catch(e){} },50);
+  });
+}
 /* ================= NEXA_BRIDGE_GATE_V1 ================= */
 let __pcPing=null, __pcPingAt=0;
 async function pcBridgeReady(force){
@@ -11524,4 +11724,24 @@ function openBridgeDialog(){
     }
   };
   setTimeout(()=>{ try{ d.querySelector('#bridgeKey').focus(); }catch(e){} },60);
+}
+
+/* project file splitter (global) */
+function splitProjectFiles(html){
+  try{
+    const h=String(html||'');
+    if(!h||!/<\/html>/i.test(h)) return null;
+    const styles=[...h.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)].map(m=>m[1]).join('\n\n');
+    const scripts=[...h.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)].map(m=>m[1]).join('\n\n');
+    if(!styles&&!scripts) return null;
+    let idx=h;
+    if(styles) idx=idx.replace(/<style[^>]*>[\s\S]*?<\/style>/gi,'');
+    if(scripts) idx=idx.replace(/<script(?![^>]*\bsrc=)[^>]*>[\s\S]*?<\/script>/gi,'');
+    idx=idx.replace('</head>',(styles?'<link rel="stylesheet" href="style.css">\n':'')+'</head>');
+    idx=idx.replace('</body>',(scripts?'<script src="app.js"></script>\n':'')+'</body>');
+    const out=[{name:'index.html',lang:'html',content:idx}];
+    if(styles) out.push({name:'style.css',lang:'css',content:styles});
+    if(scripts) out.push({name:'app.js',lang:'js',content:scripts});
+    return out.length>1?out:null;
+  }catch(e){ return null; }
 }
