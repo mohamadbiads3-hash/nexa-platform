@@ -2249,3 +2249,8 @@ body{overscroll-behavior:none}
 .dl-btn:hover{opacity:.86}
 .dl-main small{color:var(--faint);font-size:11.5px;line-height:1.7}
 .dl-note{font-size:12.5px;color:var(--muted);border:1px dashed var(--border);border-radius:14px;padding:10px 14px}
+
+/* app icons inside the install cards */
+.dl-ic{position:relative;padding:0;background:transparent;border:0}
+.dl-ic img{width:46px;height:46px;border-radius:14px;display:block;box-shadow:0 4px 14px rgba(0,0,0,.12)}
+.dl-ic-badge{position:absolute;bottom:-5px;inset-inline-end:-5px;width:22px;height:22px;border-radius:50%;background:var(--bg);border:1px solid var(--border);display:grid;place-items:center;font-size:11px;line-height:1}
