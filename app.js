@@ -379,7 +379,7 @@ function splitThinkTags(txt){
   let t=String(txt||''), reasoning='';
   t=t.replace(/<\s*(think|thinking)\s*>([\s\S]*?)<\s*\/\s*(think|thinking)\s*>/gi,(m,o,inner)=>{ reasoning+=inner+'\n'; return ''; });
   const m2=t.match(/<\s*(think|thinking)\s*>([\s\S]*)$/i);
-  if(m2){ reasoning+=m2[2]; t=t.slice(0,m2.index); }
+  if(m2 && t.slice(0,m2.index).trim()){ reasoning+=m2[2]; t=t.slice(0,m2.index); }
   return {out:t.trim(), reasoning:reasoning.trim()};
 }
 async function streamSSE(r,onToken){
@@ -414,6 +414,11 @@ async function streamSSE(r,onToken){
       }
     }
   };
+  const finish=()=>{
+    if(hold){ if(thinkOpen&&!out.trim())emit(hold); else if(thinkOpen)sink(hold); else emit(hold); hold=''; }
+    if(!out.trim()&&lastReasoning.trim()){ const rr=lastReasoning.trim(); out=rr; onToken(rr); }
+    return out;
+  };
   while(true){
     const {done,value}=await reader.read();
     if(done)break;
@@ -423,7 +428,7 @@ async function streamSSE(r,onToken){
       const line=buf.slice(0,idx).trim();buf=buf.slice(idx+1);
       if(!line.startsWith('data:'))continue;
       const data=line.slice(5).trim();
-      if(data==='[DONE]'){ if(hold){ if(thinkOpen)sink(hold); else emit(hold); hold=''; } return out; }
+      if(data==='[DONE]')return finish();
       try{
         const j=JSON.parse(data);
         const delta=j.choices?.[0]?.delta||{};
@@ -434,8 +439,7 @@ async function streamSSE(r,onToken){
       }catch(e){}
     }
   }
-  if(hold){ if(thinkOpen)sink(hold); else emit(hold); }
-  return out;
+  return finish();
 }
 /* NEXA_BG_RESUME_V2 — cloud-continued replies that survive leaving the app */
 function nexaJobId(chatId, salt){ return 'bg_' + String(chatId||'c').replace(/[^a-zA-Z0-9_-]/g,'').slice(0,24) + '_' + String(salt||Date.now()); }
@@ -1515,7 +1519,9 @@ async function produceAssistant(chat,text,attachImgs,modelText){
     activeChatSummary=chat.summary||'';
 
     try{
-      reply=await apiReply(askText+searchCtx+styleCtx+pageCtx,attachImgs,hist,tok=>{liveText+=tok;body.textContent=stripLiveTags(liveText);scrollDown()},{chatId:chat.id,userText:text,title:chat.title});
+      const thinkHint=thinkOn?'\n\n## طريقة التفكير المطلوبة\nقبل الإجابة النهائية، اكتب تفكيرك وتحليلك باختصار (سطران إلى ستة أسطر) داخل الوسم  ثم أغلق الوسم بـ  واكتب الإجابة النهائية بعده مباشرة. لا تضع الإجابة داخل الوسمين، ولا تكرر التفكير في الإجابة.':'';
+      const onTok=tok=>{liveText+=tok;body.textContent=stripLiveTags(liveText);scrollDown();if(thinkData&&thinkData.el.isConnected){const _bd=thinkData.el.querySelector('.think-body');if(_bd&&!_bd.textContent.trim()){thinkData.el.remove();thinkData=null;}}};
+      reply=await apiReply(askText+searchCtx+styleCtx+pageCtx,attachImgs,hist,onTok,thinkHint?{chatId:chat.id,userText:text,title:chat.title,sys:sysPrompt()+thinkHint}:{chatId:chat.id,userText:text,title:chat.title});
     }catch(e){reply=null}
     window.__reasoningSink=null;
   }
