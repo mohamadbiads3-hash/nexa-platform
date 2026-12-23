@@ -368,7 +368,6 @@ function sysPrompt(){
     +(activeChatSummary?'\nخلاصة عن المحادثة السابقة: '+activeChatSummary:'')
     +(mode==='code'?' اكتب الكود كاملاً قابلاً للتشغيل مع شرح موجز.':'')
     +'\n\n## بطاقة اختبار تفاعلية (QUIZ)\nإذا طلب المستخدم «اختبرني» أو «اسألني أسئلة» أو «أعطني اختباراً»، أو أردت تثبيت فهمه، أضف بعد شرحك (خارج أي كتلة كود) سؤالاً أو أكثر بهذا الشكل تماماً، سؤال واحد في كل سطر:\n[[QUIZ: نص السؤال | الخيار الأول | الخيار الثاني | الخيار الثالث | رقم الإجابة الصحيحة]]\nحيث «رقم الإجابة الصحيحة» هو رقم الخيار الصحيح بدءاً من 0 (1 يعني الخيار الثاني). اجعل الخيارات قصيرة ومختلفة، ولا تشرح هذه العلامة ولا تضعها داخل كود.'
-    +'\n\nبعد كل إجابة (ما لم تكن الإجابة قصيرة جداً أو مجرد تنفيذ إجراء)، أضف في نهاية ردك سطراً واحداً بهذا الشكل تماماً يحتوي 3 أسئلة متابعة قصيرة ومفيدة يقترحها النموذج على المستخدم: [[FOLLOW: السؤال الأول|السؤال الثاني|السؤال الثالث]] — لا تشرح هذه العلامة ولا تضعها داخل كود.'
     +'\n\n## الذاكرة الدائمة\nعندما يكشف المستخدم معلومة دائمة عنه (اسمه، تفضيلاته، لغته، مشاريعه، قيوده)، احفظها بصمت بإضافة وسم [[MEM: معلومة قصيرة بصيغة الغائب]] (واحدة أو اثنتان كحد أقصى في الرد) في نهاية إجابتك. لا تشرح الوسم، ولا تحفظ معلومات مؤقتة أو حساسة (كلمات مرور، أرقام بطاقات).'
     +(activeSkill()?('\n\n## المهارة النشطة ('+activeSkill().name+')\n'+activeSkill().prompt):'')
     +platformCtx();
@@ -1202,7 +1201,6 @@ function speakText(s){
 function actionsRow(msg,idx){
   const d=document.createElement('div');d.className='msg-actions';
   d.innerHTML='<button data-act="copy" data-i="'+idx+'" title="نسخ">'+IC.copy+'</button><button data-act="speak" data-i="'+idx+'" title="استماع">'+IC.speak+'</button><button data-act="like" title="رد مفيد">'+IC.like+'</button><button data-act="regen" title="إعادة توليد">'+IC.regen+'</button>'
-    +'<button data-act="suggest" data-i="'+idx+'" title="اقتراحات متابعة ذكية لهذا الرد"><span style="font-size:14px;line-height:1">💡</span></button>'
     +'<button data-act="quote" data-i="'+idx+'" title="الرد مع اقتباس هذه الرسالة"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 6 6v4"/></svg></button>'
     +'<button data-act="branch" data-i="'+idx+'" title="تفريع المحادثة من هنا إلى محادثة جديدة"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 7v10M6 12c0-2.6 2-4.5 5-4.5h5"/></svg></button>'
     +'<button data-act="del" data-i="'+idx+'" title="حذف هذه الرسالة">'+IC.trash+'</button>';
@@ -1289,9 +1287,8 @@ function renderChat(chat){
     else if(m.type==='image')appendImageMsg(m);
     else{const b=appendAiBody();if(m.think){const td=thinkDetailsEl(m.think);if(i===chat.messages.length-1)td.open=true;b.parentElement.prepend(td);}if(m.mission)b.parentElement.insertBefore(missionCardEl(m.mission),b);b.innerHTML=md(m.text);enhanceCodeBlocks(b);collapseLong(b);if(m.quizzes&&m.quizzes.length)b.parentElement.appendChild(quizzesEl(m.quizzes));b.parentElement.appendChild(actionsRow(m,i));
       if(m.ts){const tm=document.createElement('div');tm.className='msg-time';tm.textContent=timeStr(m.ts);b.parentElement.appendChild(tm)}
-      if(m.stats)b.parentElement.appendChild(statsEl(m.stats));
       if(m.actions&&m.actions.length)b.parentElement.appendChild(agentResultsEl(m.actions));
-      if(i===chat.messages.length-1)b.parentElement.appendChild(followChipsEl(m.followups))}
+    }
   });
   try{updateCtxMeter()}catch(e){}
 }
@@ -1623,10 +1620,7 @@ async function produceAssistant(chat,text,attachImgs,modelText){
   }
   body.parentElement.appendChild(actionsRow(msg,idx));
   const tm=document.createElement('div');tm.className='msg-time';tm.textContent=timeStr(msg.ts);body.parentElement.appendChild(tm);
-  if(msg.stats)body.parentElement.appendChild(statsEl(msg.stats));
   if(actResults.length)body.parentElement.appendChild(agentResultsEl(actResults));
-  thread.querySelectorAll('.follow-chips').forEach(el=>el.remove());
-  body.parentElement.appendChild(followChipsEl(followUps));
   save();scrollDown();busy=false;setBusyUI(false);
   if(localStorage.getItem('nexa2_autospeak')==='1'&&finalText.trim())speakText(finalText);
   try{notifyDone()}catch(e){}
@@ -1765,7 +1759,6 @@ thread.addEventListener('click',e=>{
   const chat=chats.find(c=>c.id===currentId); const m=chat?.messages[+b.dataset.i]; if(!m)return;
   if(b.dataset.act==='copy'){navigator.clipboard.writeText(m.text||'');toast('تم نسخ الرد')}
   if(b.dataset.act==='speak')speakText(m.text||'')
-  if(b.dataset.act==='suggest'){smartFollowupsFor(m,b.closest('.msg'));return}
   if(b.dataset.act==='like'){b.classList.toggle('liked');toast(b.classList.contains('liked')?'شكراً لملاحظتك':'')}
   if(b.dataset.act==='regen'){
     if(busy)return;
@@ -2407,7 +2400,6 @@ function paletteItems(q){
     {label:'✅ مهامي الذكية (قائمة مهام)',icon:IC.chat,fn:openTodos},
     {label:'📝 استخرج المهام من آخر رد',icon:IC.chat,fn:extractTodosFromLast},
     {label:'🗒️ لخّص المحادثة بالذكاء الاصطناعي',icon:IC.chat,fn:summarizeChatNow},
-    {label:'💡 اقتراحات متابعة لآخر رد',icon:IC.chat,fn:suggestForLastReply},
     {label:'⚡ مساعد المهمة (أوامر المهمة المتقدمة)',icon:IC.chat,fn:()=>{showView('chat');setMode('mission');setTimeout(()=>{try{send('مساعد المهمة');}catch(e){}},150)}},
     {label:'🗂️ سجل المهام',icon:IC.chat,fn:()=>{showView('chat');setMode('mission');setTimeout(()=>{try{send('سجل المهام');}catch(e){}},150)}},
     {label:'🛡️ نطاق المهمة (قراءة فقط / بدون أوامر)',icon:IC.chat,fn:()=>{showView('chat');setMode('mission');setTimeout(()=>{try{send('نطاق المهمة');}catch(e){}},150)}},
@@ -7399,7 +7391,6 @@ async function finishMission(chat,finalText,mission,tStart,card){
   }
   body.parentElement.appendChild(actionsRow(msg,idx));
   const tm=document.createElement('div');tm.className='msg-time';tm.textContent=timeStr(msg.ts);body.parentElement.appendChild(tm);
-  body.parentElement.appendChild(statsEl(msg.stats));
   save();scrollDown();
   try{notifyDone()}catch(e){}
 }
@@ -8177,24 +8168,6 @@ if(isPhoneDevice()){
     if(e.key==='ArrowUp'){ e.preventDefault();idx=Math.min(l.length-1,idx+1);input.value=l[idx];autoResize();input.setSelectionRange(input.value.length,input.value.length); }
     else if(idx>=0){ e.preventDefault();idx--;input.value=idx<0?'':l[idx];autoResize(); }
   },true);
-})();
-
-/* 3) أزرار «أكمل» و«تحقق» تحت ردود المساعد */
-(function(){
-  const add=(ai)=>{
-    if(!ai||ai.querySelector('.ai-extra'))return;
-    const body=ai.querySelector('.body');if(!body)return;
-    const d=document.createElement('div');d.className='ai-extra';
-    d.innerHTML='<button data-x="more">أكمل ↴</button><button data-x="check">تحقق من الإجابة ✓</button>';
-    body.insertAdjacentElement('afterend',d);
-    d.addEventListener('click',e=>{
-      const b=e.target.closest('[data-x]');if(!b||busy)return;
-      send(b.dataset.x==='more'?'أكمل ردك السابق من حيث توقفت دون إعادة المقدمة.':'راجع إجابتك السابقة بصرامة: صحّح أي خطأ أو تناقض واذكر ما تغيّر. إن كانت صحيحة فقل: الإجابة صحيحة.');
-    });
-  };
-  const th=document.querySelector('#thread')||document.body;
-  const mo=new MutationObserver(muts=>{ for(const m of muts) for(const n of m.addedNodes){ if(n.nodeType!==1)continue; if(n.classList&&n.classList.contains('msg')&&n.classList.contains('ai'))add(n); else if(n.querySelectorAll){ n.querySelectorAll('.msg.ai').forEach(add); if(n.classList&&n.classList.contains('ai'))add(n); } } });
-  mo.observe(th,{childList:true,subtree:true});
 })();
 
 /* 4) أرفق لقطة شاشتك: اجعل NEXA «يرى» ما تراه أنت */
@@ -10909,78 +10882,6 @@ async function multiAgentBuild(text, body, nameHint){
 
 /* NEXA_WEB_TOOL_V2 */
 (function(){
-  const wantsWeb=t=>{
-    const s=String(t||'').trim();
-    if(!s) return false;
-    if(/^\//.test(s)) return false;
-    if(/^(?:ابن|ابني|أنشئ|انشئ|اصنع|صمم|اعمل|طور)/.test(s)) return false;
-    if(/[\x60]{3}/.test(s) || s.length>420) return false;
-    if(/(ابحث|بحث|ويب|الإنترنت|انترنت|أخبار|اخبار|طقس|درجة الحرارة|سعر|رابط)/.test(s)) return true;
-    if(/(آخر|اخر|اليوم|الآن|الان|حالي|جديد|2026)/.test(s)) return true;
-    const isQ=/[؟?]\s*$/.test(s) || /^(?:ما|ماذا|من|كيف|لماذا|هل|متى|أين|اين|كم|وش|ليش|ايش)\b/.test(s);
-    return isQ;
-  };
-  const origSys=sysPrompt;
-  sysPrompt=function(){
-    const base=origSys.apply(this,arguments);
-    const ctx=window.__pendingWebCtx;
-    const compound='\nإذا طلب المستخدم عدة مهام في رسالة واحدة، نفّذها كلها بالترتيب داخل رد واحد منظم.';
-    return ctx?(base+compound+'\n\nنتائج بحث ويب حقيقية جُلبت الآن (استخدمها كمرجع موثوق واذكر روابط المصادر في نهاية ردك):\n'+ctx):(base+compound);
-  };
-  async function gather(q){
-    let ctx='';
-    try{
-      if(/طقس|حرارة|مطر|رياح|رطوبة/.test(q)){
-        const city=q.replace(/حالة|الطقس|طقس|الجو|اليوم|الآن|درجة|الحرارة|في|عن|كيف|ما/g,' ').replace(/\s+/g,' ').trim()||'الرياض';
-        try{ const w=await apiFetch('/api/weather?q='+encodeURIComponent(city)); ctx+='الطقس ('+city+'): '+w.temp+'°، '+(w.desc||'')+'، محسوسة '+w.feels+'°، رطوبة '+w.humidity+'%، رياح '+w.wind+' كم/س\n'; }catch(e){}
-      }
-      try{
-        const j=await apiFetch('/api/omnisearch?q='+encodeURIComponent(q));
-        (j.results||[]).slice(0,5).forEach((r,i)=>{ ctx+='['+(i+1)+'] '+r.title+' - '+r.url+(r.extract?' :: '+String(r.extract).slice(0,200):'')+'\n'; });
-      }catch(e){}
-    }catch(e){}
-    return ctx.slice(0,2500);
-  }
-  function addSourcesToLast(ctx){
-    try{
-      const lines=String(ctx||'').split('\n').filter(l=>/^\[\d+\]/.test(l)).slice(0,5);
-      if(!lines.length) return;
-      const bodies=[...document.querySelectorAll('#thread .msg.ai .body')];
-      const last=bodies[bodies.length-1];
-      if(!last || last.querySelector('.web-sources')) return;
-      const box=document.createElement('div'); box.className='web-sources';
-      box.innerHTML='<b>مصادر البحث:</b> '+lines.map(l=>{
-        const m=l.match(/^\[(\d+)\]\s*(.*?)\s+-\s+(\S+)/);
-        if(!m) return esc(l.slice(0,60));
-        return '<a href="'+esc(m[3])+'" target="_blank" rel="noopener">['+m[1]+'] '+esc(m[2].slice(0,42))+'</a>';
-      }).join(' · ');
-      last.appendChild(box);
-    }catch(e){}
-  }
-  const prevSend=send;
-  send=async function(preset){
-    const text=(preset!==undefined?preset:((document.getElementById('input')||{}).value||'')).trim();
-    if(busy || !text || !wantsWeb(text)) return prevSend.apply(this,arguments);
-    const body=appendAiBody();
-    const bubble=body.parentElement;
-    bubble.classList.add('web-steps');
-    body.innerHTML='<div class="web-step"><span class="spin-dot"></span> 🔎 أبحث في الويب عن «'+esc(text.slice(0,60))+'»...</div>';
-    let ctx='';
-    try{ ctx=await gather(text); }catch(e){ ctx=''; }
-    const srcCount=(ctx.match(/^\[/gm)||[]).length;
-    body.innerHTML='<div class="web-step done">✓ بحث الويب: '+srcCount+' مصادر</div>';
-    window.__pendingWebCtx=ctx;
-    try{ return await prevSend.apply(this,arguments); }
-    finally{
-      window.__pendingWebCtx='';
-      addSourcesToLast(ctx);
-      try{ bubble.remove(); }catch(e){}
-    }
-  };
-})();
-
-/* NEXA_REPLY_QUALITY_V1 */
-(function(){
   const lsGet=(k,d)=>{try{return JSON.parse(localStorage.getItem(k)||JSON.stringify(d))}catch(e){return d}};
   const lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
   function lastAiBody(){
@@ -11005,42 +10906,6 @@ async function multiAgentBuild(text, body, nameHint){
     if(t.length<40) sc-=20;
     return Math.max(0,Math.min(100,sc));
   }
-  function addBadge(){
-    const body=lastAiBody(); if(!body) return;
-    if(body.querySelector('.q-badge-row')) return;
-    const text=body.innerText||'';
-    if(!text.trim()) return;
-    const q=qualityOf(text);
-    const row=document.createElement('div'); row.className='q-badge-row';
-    row.innerHTML='<span class="q-badge" title="تقدير مبني على الطول واللغة والمصادر">جودة '+q+'/100</span><button class="q-fav" title="حفظ في المفضلة">☆</button><button class="q-cmp" title="قارن ردّين لهذا السؤال">⇄</button>';
-    body.appendChild(row);
-    const fav=row.querySelector('.q-fav');
-    const favs=lsGet('nexa2_favs',[]);
-    if(favs.some(x=>x.text===text.slice(0,4000))){ fav.textContent='★'; fav.classList.add('on'); }
-    row.querySelector('.q-cmp').onclick=async()=>{
-      const msg=body.parentElement;
-      let prev=msg.previousElementSibling, qtxt='';
-      while(prev&&!prev.classList.contains('user')) prev=prev.previousElementSibling;
-      if(prev){ const bub=prev.querySelector('.bubble'); qtxt=(bub?bub.innerText:prev.innerText).replace(/\s+/g,' ').trim().slice(0,400); }
-      if(!qtxt){ toast('لم أجد سؤالاً سابقاً للمقارنة'); return; }
-      const old=document.getElementById('cmpOv'); if(old) old.remove();
-      const ov=document.createElement('div'); ov.className='cmp-ov'; ov.id='cmpOv';
-      ov.innerHTML='<div class="cmp-box"><div class="cmp-head"><b>مقارنة ردّين</b><span class="muted small">'+esc(qtxt.slice(0,80))+'</span><button class="cmp-x" id="cmpClose">✕</button></div><div class="cmp-grid"><div class="cmp-col"><h4>موجز</h4><div class="cmp-out" id="cmpA"><span class="spin-dot"></span> يكتب...</div><button class="btn-ghost small" data-cmpcopy="cmpA">نسخ</button></div><div class="cmp-col"><h4>مفصّل</h4><div class="cmp-out" id="cmpB"><span class="spin-dot"></span> يكتب...</div><button class="btn-ghost small" data-cmpcopy="cmpB">نسخ</button></div></div></div>';
-      document.body.appendChild(ov);
-      ov.querySelector('#cmpClose').onclick=()=>ov.remove();
-      ov.querySelectorAll('[data-cmpcopy]').forEach(b=>b.onclick=()=>{ const el=document.getElementById(b.dataset.cmpcopy); if(el){ navigator.clipboard.writeText(el.innerText); toast('تم النسخ'); } });
-      try{ const A=await rawGen(qtxt,450); const el=document.getElementById('cmpA'); if(el) el.innerHTML=md(A||'تعذر'); }catch(e){ const el=document.getElementById('cmpA'); if(el) el.textContent='تعذر'; }
-      try{ const B=await rawGen('أجب بالتفصيل مع مثال عملي وخلاصة في النهاية:\n'+qtxt,700); const el=document.getElementById('cmpB'); if(el) el.innerHTML=md(B||'تعذر'); }catch(e){ const el=document.getElementById('cmpB'); if(el) el.textContent='تعذر'; }
-    };
-    fav.onclick=()=>{
-      const list=lsGet('nexa2_favs',[]);
-      const idx=list.findIndex(x=>x.text===text.slice(0,4000));
-      if(idx>=0){ list.splice(idx,1); fav.textContent='☆'; fav.classList.remove('on'); toast('أُزيلت من المفضلة'); }
-      else { list.unshift({t:Date.now(),text:text.slice(0,4000)}); fav.textContent='★'; fav.classList.add('on'); toast('حُفظت في المفضلة'); }
-      lsSet('nexa2_favs',list.slice(0,100));
-      renderFavs();
-    };
-  }
   function renderFavs(){
     const box=document.getElementById('favList'); if(!box) return;
     const list=lsGet('nexa2_favs',[]);
@@ -11050,12 +10915,6 @@ async function multiAgentBuild(text, body, nameHint){
   }
   document.getElementById('favShow')&&(document.getElementById('favShow').onclick=()=>{ const box=document.getElementById('favList'); if(!box) return; box.hidden=!box.hidden; if(!box.hidden) renderFavs(); });
   document.getElementById('favClear')&&(document.getElementById('favClear').onclick=()=>{ if(!confirm('مسح كل المفضلة؟')) return; lsSet('nexa2_favs',[]); renderFavs(); toast('تم المسح'); });
-  const prevSend=send;
-  send=async function(){
-    const r=await prevSend.apply(this,arguments);
-    setTimeout(addBadge,600);
-    return r;
-  };
   renderFavs();
 })();
 

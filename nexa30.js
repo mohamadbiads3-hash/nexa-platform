@@ -200,12 +200,7 @@ function ensureRouteChip() {
   return c;
 }
 function showRoute(plan) {
-  const c = ensureRouteChip(); if (!c || !plan) return;
-  c.hidden = false;
-  c.dataset.mode = plan.fast ? 'fast' : 'full';
-  const fb = plan.fallback ? ' <span class="n30-route-fb">↩️ تحوّل تلقائياً للنموذج الكامل</span>' : '';
-  c.innerHTML = '<span class="n30-route-txt" title="' + esc(plan.reason) + '">🧭 <b>' + esc(plan.label) + '</b> · ' + esc(plan.reason) + fb + '</span><button type="button" class="n30-route-btn" id="n30JudgeBtn" title="قيّم جودة آخر رد (رصيد واحد)">⚖️ قيّم الرد</button><span class="n30-route-j" id="n30JudgeOut"></span>';
-  const b = c.querySelector('#n30JudgeBtn'); if (b) b.onclick = judgeLastReply;
+  try { window.__n30LastPlan = plan; } catch (e) {}
 }
 async function judgeLastReply() {
   const t = typeof lastAiText === 'function' ? lastAiText() : '';

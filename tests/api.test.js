@@ -170,7 +170,7 @@ test('كود المحادثة ووكيل الموقع ومعاينة الأكو�
   for (const fn of ['NEXA_PLATFORM_GUIDE', 'function platformCtx', 'function extractFollowups', 'function extractActions', 'function runSiteActions', 'function runSiteAction', 'function composeSnippets', 'function injectIntoHtml', 'function withBridge', 'function cdLog', 'function runChatFind', 'function setQuote', 'function branchFrom', 'function armDelete', 'function updateDraftHint', 'function updateCtxMeter', 'function statsEl', 'function notifyDone', 'function stripLiveTags']) {
     assert.ok(js.includes(fn), 'missing ' + fn);
   }
-  assert.ok(js.includes('FOLLOW:') && js.includes('[[NEXA:'), 'prompt protocols missing');
+  assert.ok(js.includes('[[NEXA:'), 'prompt protocols missing');
   // syntax check of the served chat script
   const vm = require('node:vm');
   new vm.Script(js, { filename: 'app.js' });
