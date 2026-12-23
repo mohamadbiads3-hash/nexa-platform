@@ -10764,6 +10764,32 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--m-accent);padding
 .m-toast{position:fixed;bottom:18px;left:50%;transform:translate(-50%,20px);background:var(--m-text);color:var(--m-bg);padding:9px 18px;border-radius:99px;font-size:13px;font-weight:700;opacity:0;pointer-events:none;transition:all .25s;z-index:99;max-width:90vw}
 .m-toast.on{opacity:1;transform:translate(-50%,0)}
 .m-foot{text-align:center;color:var(--m-muted);font-size:12px;padding:8px 0 0}
+/* ---- premium surface & component system ---- */
+h1,h2,h3,h4{margin-top:0;letter-spacing:-.2px;line-height:1.4}
+.m-sec h2{font-size:clamp(19px,2.6vw,24px);display:flex;align-items:center;gap:8px}
+.m-sec p{color:var(--m-muted);font-size:14px}
+.m-card{border-radius:20px;padding:18px;background:linear-gradient(180deg,color-mix(in srgb,var(--m-card) 94%,#fff 6%),var(--m-card));box-shadow:0 1px 2px #0000001a,0 12px 32px color-mix(in srgb,var(--m-bg) 38%,transparent)}
+.m-card:hover{transform:translateY(-2px);box-shadow:0 18px 44px color-mix(in srgb,var(--m-bg) 45%,transparent)}
+.m-btn{border-radius:14px;padding:11px 18px;box-shadow:0 6px 18px color-mix(in srgb,var(--m-accent) 22%,transparent)}
+.m-stat{display:flex;flex-direction:column;gap:2px;padding:14px 16px;border-radius:16px;border:1px solid color-mix(in srgb,var(--m-text) 10%,transparent);background:linear-gradient(160deg,color-mix(in srgb,var(--m-accent) 10%,var(--m-card)),var(--m-card))}
+.m-stat b{font-size:22px;font-weight:900}
+.m-stat small{color:var(--m-muted);font-size:11.5px}
+.m-list{display:flex;flex-direction:column;gap:8px}
+.m-list-item{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:14px;background:color-mix(in srgb,var(--m-text) 4%,transparent);border:1px solid color-mix(in srgb,var(--m-text) 8%,transparent);transition:background .2s,border-color .2s}
+.m-list-item:hover{background:color-mix(in srgb,var(--m-accent) 9%,transparent);border-color:color-mix(in srgb,var(--m-accent) 25%,transparent)}
+.m-avatar{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(135deg,var(--m-accent),var(--m-accent2));color:#fff;font-weight:800;flex:none}
+.m-seg{display:inline-flex;padding:4px;border-radius:99px;background:color-mix(in srgb,var(--m-text) 8%,transparent);border:1px solid color-mix(in srgb,var(--m-text) 8%,transparent)}
+.m-seg button{border:0;background:transparent;color:var(--m-muted);font:inherit;font-size:12.5px;font-weight:700;padding:6px 14px;border-radius:99px;cursor:pointer;transition:.2s}
+.m-seg button.on{background:linear-gradient(135deg,var(--m-accent),var(--m-accent2));color:#fff}
+.m-tag{display:inline-flex;align-items:center;gap:4px;padding:2px 10px;border-radius:99px;font-size:11.5px;font-weight:700;background:color-mix(in srgb,var(--m-accent) 14%,transparent)}
+.m-tag.ok{background:color-mix(in srgb,#16a34a 18%,transparent);color:#16a34a}
+.m-tag.warn{background:color-mix(in srgb,#d97706 18%,transparent);color:#d97706}
+.m-ring{width:74px;height:74px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:14px;background:conic-gradient(var(--m-accent) calc(var(--p,60)*1%), color-mix(in srgb,var(--m-text) 10%,transparent) 0);position:relative}
+.m-ring::after{content:'';position:absolute;inset:9px;border-radius:50%;background:var(--m-card)}
+.m-ring span{position:relative;z-index:1}
+.m-accordion details{border:1px solid color-mix(in srgb,var(--m-text) 10%,transparent);border-radius:14px;padding:10px 14px;background:color-mix(in srgb,var(--m-text) 3%,transparent)}
+.m-accordion summary{cursor:pointer;font-weight:700}
+.m-kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
 @keyframes mFadeUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 @keyframes mPop{0%{transform:scale(.92);opacity:0}100%{transform:scale(1);opacity:1}}
 @keyframes mShimmer{0%{background-position:-300px 0}100%{background-position:300px 0}}
@@ -10961,6 +10987,7 @@ async function multiAgentBuild(text, body, nameHint){
       +'4) كل زر وحقل ونموذج يجب أن يعمل فعلياً: إضافة وحذف وتعديل وبحث/تصفية وحساب وحفظ في localStorage عبر try/catch ورسائل حالة. ممنوع أزرار شكلية.\n'
       +'5) إن احتاج القسم بيانات خارجية استخدم NexaAPI أو fetch مع try/catch وحالة تحميل ورسالة خطأ واضحة. لا بيانات وهمية ثابتة إن وُجد API حقيقي.\n'
       +'6) استخدم كلاسات الهيكل المتاحة: .m-card للبطاقة و .m-btn (أو .m-btn.ghost) للأزرار و .m-row للصفوف و .m-grid للشبكة و .m-badge للشارات و .m-muted للنص الثانوي. تصميم عصري RTL بمسافات مريحة وحواف 12-16px.\n'
+      +'6.1) مكوّنات جاهزة إضافية استخدمها بدل اختراع أنماط: .m-stat (بطاقة رقم)، .m-list-item (صف قائمة)، .m-avatar (دائرة أيقونة)، .m-seg (شريط تبديل)، .m-tag/.m-tag.ok/.m-tag.warn (شارات حالة)، .m-ring (حلقة تقدم مع --p)، .m-accordion (تفاصيل قابلة للطي)، .m-kpi-grid (شبكة مؤشرات)، .m-progress (شريط تقدم)، .m-empty (حالة فارغة)، .m-spin (محمّل)، .m-skel (هيكل تحميل)، .m-chip (شريحة قابلة للاختيار).\n'
       +'7) ممنوع TODO أو placeholder أو lorem ipsum أو "قريباً" أو قسم فارغ. المحتوى عربي واضح وذي قيمة.\n'
       +'8) الكود يجب أن يكون صالح الصياغة 100% (JavaScript ووسوم HTML متوازنة) لأنه سيعمل فوراً دون مراجعة بشرية.\n'
       +'9) التصميم متجاوب: أضف @media لعرض الهاتف (≤640px) واضبط الشبكات والخطوط والمساحات.\n'
