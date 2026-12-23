@@ -36,6 +36,7 @@
       <button id="studioNav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg> استوديو التطبيقات</button>
       <button id="browserNav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 4 5.6 4 9s-1.5 6.4-4 9c-2.5-2.6-4-5.6-4-9s1.5-6.4 4-9z"/></svg> متصفح NEXA</button>
       <button id="ownerNav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="7" width="16" height="12" rx="3"/><path d="M12 3v4M8 13h.01M16 13h.01M9 16h6"/></svg> وكيل NEXA <span class="own-tag">المالك</span></button>
+      <button id="downloadsNav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="13" height="10" rx="1.5"/><path d="M7 18h5"/><rect x="15" y="10" width="6" height="10" rx="1.5"/><path d="M18 13v3"/></svg> تطبيقات NEXA</button>
       <button id="learnNav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 7l10-4 10 4-10 4L2 7z"/><path d="M6 9.5V15c0 1.7 2.7 3 6 3s6-1.3 6-3V9.5M22 7v6"/></svg> التعليم والاختبارات</button>
       <button id="helpNav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 4 2c-.9.6-1.5 1.1-1.5 2.2M12 17h.01"/></svg> أحتاج مساعدة</button>
     </nav>
@@ -582,6 +583,12 @@
             <button type="button" class="oa-mini" data-oago="learn">فتح التعليم</button>
           </div>
           <div class="oa-card">
+            <div class="oa-card-ic">📲</div>
+            <b>تطبيقات NEXA</b>
+            <p>ثبّت المنصة على جهازك: نسخة Android ونسخة سطح المكتب بنفس التصميم وكل الميزات.</p>
+            <button type="button" class="oa-mini" data-oago="downloads">فتح صفحة التثبيت</button>
+          </div>
+          <div class="oa-card">
             <div class="oa-card-ic">🖥️</div>
             <b>ربط الحاسوب (جسر المهمة)</b>
             <p>وضع «مهمة» يتحكم بجهازك، لذلك يتطلب جسراً محلياً متصلاً. اربط حاسوبك هنا أولاً.</p>
@@ -594,6 +601,42 @@
             <button type="button" class="oa-mini" data-oago="settings">فتح الإعدادات</button>
           </div>
         </div>
+      </div></div>
+    </section>
+
+    <!-- Apps / install view -->
+    <section class="view" id="downloadsView">
+      <div class="scroll"><div class="oa-wrap">
+        <div class="oa-head">
+          <div class="oa-head-main">
+            <h1>تطبيقات NEXA <span class="oa-owner-badge">تثبيت</span></h1>
+            <p class="lib-sub">نفس المنصة بنفس التصميم على جهازك: نسخة Android ونسخة سطح المكتب (Windows).</p>
+          </div>
+        </div>
+
+        <div class="dl-grid">
+          <div class="dl-card">
+            <div class="dl-ic">📱</div>
+            <div class="dl-main">
+              <b>NEXA لنظام Android</b>
+              <span class="dl-meta">APK · 651 ك.ب · Android 8+</span>
+              <p>نفس الواجهة وكل الميزات داخل تطبيق Android أصلي مع شاشة بداية وأيقونة NEXA.</p>
+              <a class="dl-btn" href="/downloads/nexa-android.apk" download="NEXA.apk">تثبيت نسخة Android</a>
+              <small>بعد التنزيل افتح الملف واختر «تثبيت» (فعّل السماح بالتثبيت من مصادر غير معروفة إن طُلب).</small>
+            </div>
+          </div>
+          <div class="dl-card">
+            <div class="dl-ic">🖥️</div>
+            <div class="dl-main">
+              <b>NEXA لسطح المكتب (Windows)</b>
+              <span class="dl-meta">حزمة إعداد · 486 ك.ب · تتطلب Node.js</span>
+              <p>تطبيق سطح مكتب حقيقي بنفس التصميم وكل الميزات مع اختصار على سطح المكتب.</p>
+              <a class="dl-btn" href="/downloads/NEXA-Desktop-Setup.zip" download>تثبيت نسخة سطح المكتب</a>
+              <small>فك الضغط ثم شغّل install.bat (يثبّت Electron وينشئ الاختصار تلقائياً).</small>
+            </div>
+          </div>
+        </div>
+        <div class="dl-note">التطبيقان يفتحان نفس منصة NEXA الحالية — أي تحسين تنشره يظهر فيهما تلقائياً.</div>
       </div></div>
     </section>
 

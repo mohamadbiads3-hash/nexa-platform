@@ -1909,7 +1909,7 @@ function newChat(focus=true){
 $('#newChatBtn').onclick=()=>newChat();
 
 /* ---------- Views ---------- */
-const VIEW_IDS=['chat','library','search','studio','learn','lab','tools','admin'];
+const VIEW_IDS=['chat','library','search','studio','learn','lab','tools','admin','downloads'];
 function showView(v){
   if(v!=='studio')document.body.classList.remove('studio-focus');
   VIEW_IDS.forEach(id=>{const el=document.getElementById(id+'View');if(el)el.classList.toggle('active',id===v)});
@@ -2514,7 +2514,7 @@ function renderActivity(){
   box.innerHTML=activity.length?activity.map(a=>'<div class="log-item"><span>'+esc(a.text)+'</span><time>'+new Date(a.t).toLocaleString('ar-u-nu-latn',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})+'</time></div>').join(''):'<p class="muted small">لا نشاط بعد.</p>';
 }
 /* View routing */
-const NEW_VIEWS={searchNav:'search',studioNav:'studio',learnNav:'learn'};
+const NEW_VIEWS={searchNav:'search',studioNav:'studio',learnNav:'learn',downloadsNav:'downloads'};
 Object.entries(NEW_VIEWS).forEach(([btn,v])=>{
   const b=$('#'+btn);
   if(b)b.onclick=()=>{showView(v);closeMobile()};
@@ -6176,7 +6176,7 @@ function currentViewId(){
 }
 
 function platformCtx(){
-  const names={chat:'المحادثة',library:'المكتبة',search:'محرك البحث',studio:'استوديو التطبيقات',learn:'التعليم والاختبارات',browser:'متصفح NEXA',owner:'وكيل NEXA (مركز المالك)'};
+  const names={chat:'المحادثة',library:'المكتبة',search:'محرك البحث',studio:'استوديو التطبيقات',learn:'التعليم والاختبارات',browser:'متصفح NEXA',owner:'وكيل NEXA (مركز المالك)',downloads:'تطبيقات NEXA'};
   const modeNames={chat:'محادثة عادية',code:'كتابة كود',image:'إنشاء صورة',analyze:'تحليل نص',mission:'مهمة (تحكم بالكمبيوتر)'};
   const view=names[currentViewId()]||'المحادثة';
   const theme=document.documentElement.classList.contains('dark')?'داكن':'فاتح';

@@ -1,0 +1,10 @@
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+  <item android:drawable="@color/splash_bg" />
+  <item android:gravity="center" android:width="120dp" android:height="120dp">
+    <shape android:shape="rectangle">
+      <corners android:radius="28dp" />
+      <solid android:color="@color/icon_bg" />
+    </shape>
+  </item>
+  <item android:gravity="center" android:width="72dp" android:height="72dp" android:drawable="@drawable/nexa_star" />
+</layer-list>

@@ -1,0 +1,10 @@
+<resources>
+  <style name="Theme.Nexa" parent="@android:style/Theme.Material.NoActionBar">
+    <item name="android:windowBackground">@drawable/splash</item>
+    <item name="android:statusBarColor">@color/bar_bg</item>
+    <item name="android:navigationBarColor">@color/bar_bg</item>
+    <item name="android:windowLightStatusBar">false</item>
+    <item name="android:windowLightNavigationBar">false</item>
+    <item name="android:colorAccent">#ECECEC</item>
+  </style>
+</resources>

@@ -163,7 +163,8 @@ const SHOTS = path.join(ROOT, '.shots'); fs.mkdirSync(SHOTS, { recursive: true }
 const jobs = new Map();
 const MIME = { '.html':'text/html; charset=utf-8', '.css':'text/css; charset=utf-8', '.js':'text/javascript; charset=utf-8',
   '.md':'text/plain; charset=utf-8', '.json':'application/json; charset=utf-8', '.png':'image/png', '.jpg':'image/jpeg',
-  '.jpeg':'image/jpeg', '.svg':'image/svg+xml', '.ico':'image/x-icon', '.webm':'video/webm', '.webp':'image/webp' };
+  '.jpeg':'image/jpeg', '.svg':'image/svg+xml', '.ico':'image/x-icon', '.webm':'video/webm', '.webp':'image/webp',
+  '.apk':'application/vnd.android.package-archive', '.zip':'application/zip' };
 const json = (res, code, obj) => { res.writeHead(code, {'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'}); res.end(JSON.stringify(obj)); };
 const readBody = req => new Promise(r => { let b=''; req.on('data',c=>b+=c); req.on('end',()=>{ try{ r(b?JSON.parse(b):{}); }catch(e){ r({}); } }); });
 function sh(cmd, timeout=30000){
