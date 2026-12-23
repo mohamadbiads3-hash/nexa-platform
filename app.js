@@ -375,9 +375,45 @@ function sysPrompt(){
 }
 function histMsgs(history){return (history||[]).map(m=>({role:m.role,content:String(m.content||'').slice(0,6000)}))}
 let lastReasoning='';
+function splitThinkTags(txt){
+  let t=String(txt||''), reasoning='';
+  t=t.replace(/<\s*(think|thinking)\s*>([\s\S]*?)<\s*\/\s*(think|thinking)\s*>/gi,(m,o,inner)=>{ reasoning+=inner+'\n'; return ''; });
+  const m2=t.match(/<\s*(think|thinking)\s*>([\s\S]*)$/i);
+  if(m2){ reasoning+=m2[2]; t=t.slice(0,m2.index); }
+  return {out:t.trim(), reasoning:reasoning.trim()};
+}
 async function streamSSE(r,onToken){
   const reader=r.body.getReader(),dec=new TextDecoder();
   let buf='',out='';lastReasoning='';
+  let thinkOpen=false, hold='';
+  const sink=(chunk)=>{ lastReasoning+=chunk; if(typeof window.__reasoningSink==='function')try{ window.__reasoningSink(chunk) }catch(e){} };
+  const emit=(chunk)=>{ if(!chunk)return; out+=chunk; onToken(chunk) };
+  const feed=(tok)=>{
+    hold+=tok;
+    for(;;){
+      if(!thinkOpen){
+        const m=hold.match(/<\s*(think|thinking)\s*>/i);
+        if(!m){
+          const keep=Math.min(hold.length,14);
+          const safe=hold.slice(0,hold.length-keep);
+          if(safe){ emit(safe); hold=hold.slice(hold.length-keep); }
+          break;
+        }
+        const pre=hold.slice(0,m.index); if(pre)emit(pre);
+        hold=hold.slice(m.index+m[0].length); thinkOpen=true;
+      }else{
+        const m=hold.match(/<\s*\/\s*(think|thinking)\s*>/i);
+        if(!m){
+          const keep=Math.min(hold.length,16);
+          const safe=hold.slice(0,hold.length-keep);
+          if(safe){ sink(safe); hold=hold.slice(hold.length-keep); }
+          break;
+        }
+        const pre=hold.slice(0,m.index); if(pre)sink(pre);
+        hold=hold.slice(m.index+m[0].length); thinkOpen=false;
+      }
+    }
+  };
   while(true){
     const {done,value}=await reader.read();
     if(done)break;
@@ -387,17 +423,18 @@ async function streamSSE(r,onToken){
       const line=buf.slice(0,idx).trim();buf=buf.slice(idx+1);
       if(!line.startsWith('data:'))continue;
       const data=line.slice(5).trim();
-      if(data==='[DONE]')return out;
+      if(data==='[DONE]'){ if(hold){ if(thinkOpen)sink(hold); else emit(hold); hold=''; } return out; }
       try{
         const j=JSON.parse(data);
         const delta=j.choices?.[0]?.delta||{};
         const rsn=delta.reasoning_content||delta.reasoning||'';
-        if(rsn){lastReasoning+=rsn;if(typeof window.__reasoningSink==='function')try{window.__reasoningSink(rsn)}catch(e){}}
+        if(rsn)sink(rsn);
         const tok=delta.content||j.candidates?.[0]?.content?.parts?.[0]?.text||'';
-        if(tok){out+=tok;onToken(tok)}
+        if(tok)feed(tok);
       }catch(e){}
     }
   }
+  if(hold){ if(thinkOpen)sink(hold); else emit(hold); }
   return out;
 }
 /* NEXA_BG_RESUME_V2 — cloud-continued replies that survive leaving the app */
@@ -443,7 +480,7 @@ function nexaAppendResumed(chatId, job, pending){
     const msgs=chat.messages||[];
     let lastAi=null; for(let i=msgs.length-1;i>=0;i--){ if(msgs[i].role==='ai'){ lastAi=msgs[i]; break; } }
     if(lastAi && String(lastAi.text||'').trim()===text) return false;
-    const msg={role:'ai', text, ts:Date.now(), resumed:true, stats:{words:(text.match(/[\p{L}\p{N}]+/gu)||[]).length, chars:text.length, ms:(job.finished && job.started) ? Math.max(0, job.finished-job.started) : 0, model:(job.model||'NEXA')}};
+    const msg={role:'ai', text, ts:Date.now(), resumed:true, ...(job.reasoning?{think:String(job.reasoning).slice(0,12000)}:{}), stats:{words:(text.match(/[\p{L}\p{N}]+/gu)||[]).length, chars:text.length, ms:(job.finished && job.started) ? Math.max(0, job.finished-job.started) : 0, model:(job.model||'NEXA')}};
     if(lastAi && lastAi.fallback && !lastAi.resumed){ Object.assign(lastAi, msg); delete lastAi.fallback; }
     else {
       msgs.push(msg);
@@ -510,7 +547,7 @@ async function apiReply(text,attachImgs,history,onToken,opts){
     if(!__bgUse) return null;
     try{
       const j=await nexaWaitJob(jid,{maxMs:opts.jobWaitMs||9*60*1000});
-      if(j && j.status==='done' && j.text){ nexaPendingClear(jid); return j.text; }
+      if(j && j.status==='done' && j.text){ nexaPendingClear(jid); try{ if(j.reasoning) lastReasoning=String(j.reasoning); }catch(e){} return j.text; }
       if(j && (j.status==='error'||j.status==='timeout'||j.status==='missing')) nexaPendingClear(jid);
     }catch(e){}
     return null;
@@ -601,8 +638,10 @@ async function cloudReply(text,attachImgs,hist,sys,prov,onToken,opts){
     }
     if(onToken&&r.ok&&r.body)return await streamSSE(r,onToken);
     const j=await r.json(); const _m=j.choices?.[0]?.message||{};
-    if(_m.reasoning_content||_m.reasoning){ lastReasoning=String(_m.reasoning_content||_m.reasoning||''); if(typeof window.__reasoningSink==='function')try{ window.__reasoningSink(lastReasoning); }catch(e){} }
-    return _m.content||_m.reasoning_content||null;
+    let _c=String(_m.content||''), _r=String(_m.reasoning_content||_m.reasoning||'');
+    if(_c){ const _sp=splitThinkTags(_c); _c=_sp.out; if(_sp.reasoning)_r=(_r?_r+'\n':'')+_sp.reasoning; }
+    if(_r){ lastReasoning=_r; if(typeof window.__reasoningSink==='function')try{ window.__reasoningSink(_r); }catch(e){} }
+    return _c||_r||null;
   }catch(e){return null}
 }
 
