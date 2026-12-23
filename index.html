@@ -36,6 +36,7 @@
       <button id="searchNav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg> محرك البحث</button>
       <button id="studioNav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg> استوديو التطبيقات</button>
       <button id="browserNav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 4 5.6 4 9s-1.5 6.4-4 9c-2.5-2.6-4-5.6-4-9s1.5-6.4 4-9z"/></svg> متصفح NEXA</button>
+      <button id="ownerNav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="7" width="16" height="12" rx="3"/><path d="M12 3v4M8 13h.01M16 13h.01M9 16h6"/></svg> وكيل NEXA <span class="own-tag">المالك</span></button>
       <button id="learnNav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 7l10-4 10 4-10 4L2 7z"/><path d="M6 9.5V15c0 1.7 2.7 3 6 3s6-1.3 6-3V9.5M22 7v6"/></svg> التعليم والاختبارات</button>
       <button id="helpNav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 4 2c-.9.6-1.5 1.1-1.5 2.2M12 17h.01"/></svg> أحتاج مساعدة</button>
     </nav>
@@ -531,6 +532,47 @@
           <span class="bx-badge">🔒 داخل المنصة</span>
         </div>
       </div>
+    </section>
+
+    <!-- Owner agent view -->
+    <section class="view" id="ownerView">
+      <div class="scroll"><div class="oa-wrap">
+        <div class="oa-head">
+          <div class="oa-head-main">
+            <h1>وكيل NEXA <span class="oa-owner-badge">للمالك</span></h1>
+            <p class="lib-sub">مركز واحد لكل أدوات المنصة: ابحث في الويب، ابنِ تطبيقاً كاملاً، افتح موقعاً في المتصفح، أنشئ صورة، حلّل ملفاً، اكتب كوداً أو اسأل أي شيء.</p>
+          </div>
+          <div class="oa-account" id="oaAccount"></div>
+        </div>
+
+        <div class="oa-tools" id="oaTools">
+          <button type="button" data-oa="auto" class="on">✨ تلقائي</button>
+          <button type="button" data-oa="search">🔎 بحث الويب</button>
+          <button type="button" data-oa="build">🛠️ بناء تطبيق</button>
+          <button type="button" data-oa="browser">🌐 المتصفح</button>
+          <button type="button" data-oa="image">🎨 صورة</button>
+          <button type="button" data-oa="file">📄 ملف</button>
+          <button type="button" data-oa="code">💻 كود</button>
+          <button type="button" data-oa="chat">💬 محادثة</button>
+        </div>
+
+        <div class="oa-inputrow">
+          <textarea id="oaInput" rows="2" placeholder="اطلب أي شيء… مثال: ابحث عن آخر أخبار الذكاء الاصطناعي، أو ابنِ تطبيق مهام، أو افتح example.com"></textarea>
+          <button class="btn-dark" id="oaSend">تشغيل</button>
+        </div>
+        <input type="file" id="oaFile" hidden accept=".txt,.md,.json,.csv,.tsv,.js,.mjs,.ts,.jsx,.html,.css,.py,.xml,.yaml,.yml,.log,.sql,.sh,.env.example">
+
+        <div class="oa-go" id="oaGo">
+          <span class="oa-go-lbl">انتقل إلى:</span>
+          <button type="button" data-oago="search">محرك البحث</button>
+          <button type="button" data-oago="studio">استوديو التطبيقات</button>
+          <button type="button" data-oago="browser">المتصفح</button>
+          <button type="button" data-oago="learn">التعليم</button>
+          <button type="button" data-oago="library">المكتبة</button>
+        </div>
+
+        <div class="oa-log" id="oaLog"></div>
+      </div></div>
     </section>
 
   </main>

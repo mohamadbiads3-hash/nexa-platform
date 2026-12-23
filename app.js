@@ -6172,7 +6172,7 @@ function currentViewId(){
 }
 
 function platformCtx(){
-  const names={chat:'المحادثة',library:'المكتبة',search:'محرك البحث',studio:'استوديو التطبيقات',learn:'التعليم والاختبارات'};
+  const names={chat:'المحادثة',library:'المكتبة',search:'محرك البحث',studio:'استوديو التطبيقات',learn:'التعليم والاختبارات',browser:'متصفح NEXA',owner:'وكيل NEXA (مركز المالك)'};
   const modeNames={chat:'محادثة عادية',code:'كتابة كود',image:'إنشاء صورة',analyze:'تحليل نص',mission:'مهمة (تحكم بالكمبيوتر)'};
   const view=names[currentViewId()]||'المحادثة';
   const theme=document.documentElement.classList.contains('dark')?'داكن':'فاتح';
@@ -11280,4 +11280,181 @@ async function multiAgentBuild(text, body, nameHint){
     };
   }catch(e){}
   showStart();
+})();
+/* ================= NEXA_OWNER_AGENT_V1 ================= */
+(function(){
+  try{ if(typeof VIEW_IDS!=='undefined' && !VIEW_IDS.includes('owner')) VIEW_IDS.push('owner'); }catch(e){}
+  const ov=document.getElementById('ownerView'); if(!ov) return;
+  const nav=document.getElementById('ownerNav');
+  const logEl=document.getElementById('oaLog');
+  const inp=document.getElementById('oaInput');
+  const sendBtn=document.getElementById('oaSend');
+  const fileIn=document.getElementById('oaFile');
+  const toolsEl=document.getElementById('oaTools');
+  const acctEl=document.getElementById('oaAccount');
+  const goEl=document.getElementById('oaGo');
+  let mode='auto', busy=false, fileCtx='';
+
+  const isOwner=()=>{ try{ const a=window.__nexaAccount&&window.__nexaAccount(); return !a || a.owner===true; }catch(e){ return true; } };
+  const TOOL_LABEL={auto:'تلقائي',search:'🔎 بحث الويب',build:'🛠️ بناء تطبيق',browser:'🌐 المتصفح',image:'🎨 صورة',file:'📄 تحليل ملف',code:'💻 كود',chat:'💬 محادثة'};
+
+  function renderAccount(){
+    try{
+      const a=window.__nexaAccount&&window.__nexaAccount();
+      if(!a){ acctEl.innerHTML=''; return; }
+      acctEl.innerHTML='<span class="oa-plan">'+esc(String(a.plan||'free'))+(a.owner?' · المالك':'')+'</span>'
+        +(a.credits==null?'<span class="oa-credits">رصيد غير محدود</span>':'<span class="oa-credits">'+esc(String(a.credits))+' رصيد</span>');
+    }catch(e){}
+  }
+  function enter(){
+    if(!isOwner()){ try{ toast('هذا القسم مخصص للمالك'); }catch(e){} return; }
+    try{ showView('owner'); }catch(e){}
+    try{ closeMobile(); }catch(e){}
+    renderAccount();
+    setTimeout(()=>{ try{ inp.focus(); }catch(e){} },80);
+  }
+  if(nav) nav.onclick=enter;
+  setTimeout(()=>{ try{ if(nav&&!isOwner()) nav.style.display='none'; }catch(e){} },2000);
+  renderAccount(); setInterval(renderAccount,15000);
+
+  /* tool chips */
+  if(toolsEl) toolsEl.addEventListener('click',e=>{
+    const b=e.target.closest('[data-oa]'); if(!b) return;
+    const k=b.dataset.oa;
+    if(k==='file'){ try{ fileIn.click(); }catch(err){} return; }
+    mode=k;
+    [...toolsEl.querySelectorAll('[data-oa]')].forEach(x=>x.classList.toggle('on',x===b));
+    const ph={auto:'اطلب أي شيء…',search:'ماذا أبحث عنه؟',build:'صِف التطبيق الذي تريده…',browser:'رابط أو كلمة بحث…',image:'صِف الصورة…',code:'ما الكود المطلوب؟',chat:'اسأل أي شيء…'}[k]||'اكتب طلبك…';
+    inp.placeholder=ph; inp.focus();
+  });
+
+  function routeOf(q, m){
+    if(m&&m!=='auto'&&m!=='file') return m;
+    const t=String(q||'');
+    if(/https?:\/\//i.test(t)) return 'browser';
+    if(/^(?:ابحث|بحث|search)\b|ابحث\s+في\s+الويب|ابحث\s+عن|أخبار|اخبار/i.test(t)) return 'search';
+    if(/^(?:افتح|شغّل|شغل|زر|open)\b[\s\S]*(?:موقع|رابط|متصفح|browser)/i.test(t)) return 'browser';
+    if(/(?:ابن|ابنِ|أنشئ|انشئ|سو|سوِّ|طور|صمم|اعمل|اصنع)\b[\s\S]*(?:تطبيق|موقع|لعبة|صفحة|واجهة|نظام|أداة)/u.test(t) || /^(?:تطبيق|موقع)\s+\S/u.test(t)) return 'build';
+    if(/(?:ارسم|أنشئ|انشئ|ولّد|ولد|صمم)\b[\s\S]*(?:صورة|شعار|بوستر|خلفية)/u.test(t) || /^(?:صورة|شعار)\s+\S/u.test(t)) return 'image';
+    if(/^(?:اكتب|أنشئ|انشئ|اصلح|أصلح|راجع)\b[\s\S]*(?:كود|دالة|سكربت|برنامج)/iu.test(t) || /^```/.test(t)) return 'code';
+    return 'chat';
+  }
+
+  function entry(tool, q){
+    const d=document.createElement('div'); d.className='oa-entry';
+    d.innerHTML='<div class="oa-entry-head"><span class="oa-entry-tool">'+esc(TOOL_LABEL[tool]||tool)+'</span>'
+      +'<span class="oa-entry-q">'+esc(String(q||'').replace(/\s+/g,' ').slice(0,150))+'</span>'
+      +'<span class="oa-entry-t">'+timeStr(Date.now())+'</span></div><div class="oa-entry-body"></div>';
+    logEl.appendChild(d);
+    try{ d.scrollIntoView({block:'nearest',behavior:'smooth'}); }catch(e){}
+    return d.querySelector('.oa-entry-body');
+  }
+
+  async function runSearch(q, body){
+    body.innerHTML='<div class="oa-status"><span class="spin-dot"></span> أبحث في الويب…</div>';
+    let list=[];
+    try{ list=(await webSearch(q))||[]; }catch(e){}
+    if(!list.length){ body.innerHTML='<div class="oa-err">لم أجد نتائج. جرّب صياغة مختلفة.</div>'; return; }
+    body.innerHTML='<div class="oa-src-list">'+list.map((r,i)=>'<div class="oa-src">'
+      +'<a class="oa-src-t" href="'+esc(r.url||'#')+'" target="_blank" rel="noopener">'+(i+1)+'. '+esc(r.title||r.url||'')+'</a>'
+      +'<div class="oa-src-x">'+esc(String(r.extract||'').slice(0,240))+'</div>'
+      +'<div class="oa-src-f"><span class="oa-src-src">'+esc(r.src||'ويب')+'</span>'
+      +'<button type="button" class="oa-mini" data-oa-open="'+esc(r.url||'')+'">فتح في متصفح NEXA</button>'
+      +'<button type="button" class="oa-mini" data-oa-sum="'+i+'">لخّص</button></div></div>').join('')+'</div>';
+    body.querySelectorAll('[data-oa-open]').forEach(b=>b.onclick=()=>{ try{ window.NexaBrowser&&NexaBrowser.open(b.dataset.oaOpen); }catch(e){} });
+    body.querySelectorAll('[data-oa-sum]').forEach(b=>b.onclick=()=>{ const r=list[+b.dataset.oaSum]||{}; inp.value='لخّص لي هذا: '+(r.title||'')+' — '+(r.url||''); inp.focus(); });
+  }
+
+  async function runBuild(q, body){
+    const st=document.createElement('div'); st.className='oa-build-status';
+    st.innerHTML='<div class="oa-status"><span class="spin-dot"></span> أبدأ بناء التطبيق…</div>';
+    body.appendChild(st);
+    let html='';
+    try{ html=await multiAgentBuild(q, st, q.replace(/[^\p{L}\p{N}\s]/gu,' ').slice(0,40)); }catch(e){}
+    if(!html){ st.innerHTML='<div class="oa-err">تعذّر البناء. جرّب طلباً أوضح.</div>'; return; }
+    st.innerHTML='<div class="oa-ok">✅ التطبيق جاهز — '+String(html.length)+' حرف</div>';
+    const fr=document.createElement('iframe');
+    fr.className='oa-preview';
+    fr.setAttribute('sandbox','allow-scripts allow-same-origin allow-forms allow-modals allow-downloads allow-popups');
+    fr.srcdoc=html;
+    body.appendChild(fr);
+    const acts=document.createElement('div'); acts.className='oa-actions';
+    acts.innerHTML='<button type="button" class="oa-mini" data-a="save">حفظ في المكتبة</button><button type="button" class="oa-mini" data-a="dl">تنزيل HTML</button><button type="button" class="oa-mini" data-a="copy">نسخ الكود</button><button type="button" class="oa-mini" data-a="full">فتح كامل</button>';
+    body.appendChild(acts);
+    acts.querySelector('[data-a="save"]').onclick=()=>{ try{ projects.unshift({name:q.replace(/\s+/g,' ').slice(0,40)||'تطبيق NEXA',desc:'أُنشئ عبر وكيل المالك'}); if(typeof save==='function')save(); if(typeof renderLibrary==='function')renderLibrary(); toast('حُفظ في المكتبة'); }catch(e){} };
+    acts.querySelector('[data-a="dl"]').onclick=()=>{ try{ const b=new Blob([html],{type:'text/html'}); const a=document.createElement('a'); a.href=URL.createObjectURL(b); a.download='nexa-app.html'; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),4000); }catch(e){} };
+    acts.querySelector('[data-a="copy"]').onclick=()=>{ try{ navigator.clipboard.writeText(html); toast('تم النسخ'); }catch(e){} };
+    acts.querySelector('[data-a="full"]').onclick=()=>{ try{ const w=window.open('about:blank'); if(w){ w.document.write(html); w.document.close(); } }catch(e){} };
+  }
+
+  function urlFrom(q){
+    const t=String(q||'');
+    const m=t.match(/https?:\/\/[^\s<>"']+/i); if(m) return m[0];
+    const m2=t.match(/(?:^|\s)((?:[a-z0-9-]+\.)+[a-z]{2,}(?:\/[^\s]*)?)/i);
+    if(m2 && !/\s/.test(m2[1])) return 'https://'+m2[1];
+    const qq=t.replace(/^(?:افتح|شغّل|شغل|ابحث(?:\s+عن)?|في|من)\s*/,'').trim();
+    return 'https://html.duckduckgo.com/html/?q='+encodeURIComponent(qq||t);
+  }
+  async function runBrowser(q, body){
+    const u=urlFrom(q);
+    body.innerHTML='<div class="oa-status">أفتح: <a href="'+esc(u)+'" target="_blank" rel="noopener">'+esc(u)+'</a></div>';
+    try{ await NexaBrowser.open(u); }catch(e){}
+    try{ showView('browser'); closeMobile(); }catch(e){}
+  }
+
+  async function runImage(q, body){
+    body.innerHTML='<div class="oa-status"><span class="spin-dot"></span> أرسم الصورة…</div>';
+    let g=null;
+    try{ g=await aiImageUrl(q,768,768); }catch(e){}
+    if(!g){ try{ g=await realImageUrl(q); }catch(e){} }
+    if(!g){ body.innerHTML='<div class="oa-err">تعذّر توليد الصورة الآن (المولّد غير متاح).</div>'; return; }
+    try{ images.unshift({thumb:g.thumb,full:g.full,prompt:q}); save(); renderImages(); }catch(e){}
+    body.innerHTML='<img class="oa-img" src="'+g.full+'" alt=""><div class="oa-actions"><a class="oa-mini" download="nexa-image.jpg" href="'+g.full+'">تنزيل</a><span class="oa-src-src">'+esc(g.source||'')+'</span></div>';
+  }
+
+  async function runChat(q, body){
+    body.innerHTML='<div class="oa-reply"></div>';
+    const out=body.querySelector('.oa-reply');
+    let acc='', r=null;
+    try{
+      r=await apiReply(q,null,[],tok=>{ acc+=tok; out.textContent=stripLiveTags(acc); },{});
+    }catch(e){}
+    if(r==null && !acc){ out.innerHTML='<div class="oa-err">تعذّر الحصول على رد من النموذج. تحقق من الإعدادات أو الرصيد.</div>'; return; }
+    out.innerHTML=md(String(acc||r||''));
+  }
+
+  async function run(){
+    if(busy) return;
+    const q=inp.value.trim(); if(!q && !fileCtx) return;
+    const tool=fileCtx?'file':routeOf(q,mode);
+    inp.value='';
+    busy=true; if(sendBtn){ sendBtn.disabled=true; sendBtn.textContent='يعمل…'; }
+    const body=entry(tool,q||'ملف');
+    const ctx=fileCtx; fileCtx='';
+    try{
+      if(tool==='search') await runSearch(q,body);
+      else if(tool==='build') await runBuild(q,body);
+      else if(tool==='browser') await runBrowser(q,body);
+      else if(tool==='image') await runImage(q,body);
+      else await runChat(ctx?(q+ctx):q, body);
+    }catch(e){ body.innerHTML+='<div class="oa-err">'+esc(String((e&&e.message)||e))+'</div>'; }
+    busy=false; if(sendBtn){ sendBtn.disabled=false; sendBtn.textContent='تشغيل'; }
+    if(tool!=='browser'){ try{ body.scrollIntoView({block:'nearest',behavior:'smooth'}); }catch(e){} }
+  }
+  if(sendBtn) sendBtn.onclick=run;
+  if(inp) inp.addEventListener('keydown',e=>{ if(e.key==='Enter'&&!e.shiftKey){ e.preventDefault(); run(); } });
+  if(fileIn) fileIn.addEventListener('change',async()=>{
+    const f=fileIn.files&&fileIn.files[0]; if(!f) return;
+    fileIn.value='';
+    let txt='';
+    try{ txt=await f.text(); }catch(e){ try{ toast('تعذّر قراءة الملف'); }catch(x){} return; }
+    fileCtx='\n\n[محتوى الملف: '+f.name+' · '+Math.round(f.size/1024)+' ك.ب]\n'+txt.slice(0,14000);
+    if(!inp.value.trim()) inp.value='حلّل هذا الملف ولخّصه: '+f.name;
+    run();
+  });
+  if(goEl) goEl.addEventListener('click',e=>{
+    const b=e.target.closest('[data-oago]'); if(!b) return;
+    const v=b.dataset.oago;
+    try{ showView(v); closeMobile(); }catch(err){}
+  });
 })();

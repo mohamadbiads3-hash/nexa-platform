@@ -2165,3 +2165,49 @@ body{overscroll-behavior:none}
   .bx-link{padding:10px 10px;gap:8px}
   .bx-link-ic{width:32px;height:32px;border-radius:10px;font-size:14px}
 }
+
+/* ===== Owner agent (NEXA_OWNER_AGENT_V1) ===== */
+.own-tag{font-size:9px;font-weight:700;letter-spacing:.4px;padding:1px 6px;border-radius:99px;background:color-mix(in srgb,var(--text) 10%,transparent);color:var(--muted);border:1px solid var(--border)}
+.oa-wrap{max-width:980px;margin:0 auto;padding:28px 22px 90px;display:flex;flex-direction:column;gap:16px}
+.oa-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.oa-head h1{font-size:26px;margin:0 0 6px}
+.oa-owner-badge{font-size:11px;font-weight:700;vertical-align:middle;padding:2px 9px;border-radius:99px;border:1px solid var(--border);color:var(--muted);background:var(--side)}
+.oa-account{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.oa-plan{font-size:12px;font-weight:700;padding:4px 11px;border-radius:99px;border:1px solid var(--border);background:var(--side)}
+.oa-credits{font-size:12px;color:var(--muted)}
+.oa-tools{display:flex;gap:8px;flex-wrap:wrap}
+.oa-tools button{font:inherit;font-size:13px;padding:7px 13px;border-radius:99px;border:1px solid var(--border);background:var(--panel);color:var(--text);cursor:pointer;transition:.15s}
+.oa-tools button:hover{background:var(--hover)}
+.oa-tools button.on{background:var(--text);color:var(--bg);border-color:var(--text)}
+.oa-inputrow{display:flex;gap:10px;align-items:flex-end;border:1px solid var(--border);background:var(--panel);border-radius:18px;padding:10px 12px;box-shadow:0 6px 22px rgba(0,0,0,.05)}
+.oa-inputrow textarea{flex:1;border:0;outline:0;background:transparent;color:var(--text);font:inherit;font-size:15px;line-height:1.7;resize:none;min-height:44px;max-height:180px}
+.oa-inputrow .btn-dark{border-radius:12px;padding:9px 18px;white-space:nowrap}
+.oa-go{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.oa-go-lbl{font-size:12px;color:var(--muted)}
+.oa-go button{font:inherit;font-size:12px;padding:5px 11px;border-radius:99px;border:1px dashed var(--border);background:transparent;color:var(--muted);cursor:pointer}
+.oa-go button:hover{color:var(--text);border-style:solid}
+.oa-log{display:flex;flex-direction:column;gap:14px}
+.oa-entry{border:1px solid var(--border);border-radius:18px;background:var(--panel);overflow:hidden}
+.oa-entry-head{display:flex;gap:10px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--border);background:var(--side);font-size:12.5px}
+.oa-entry-tool{font-weight:700;white-space:nowrap}
+.oa-entry-q{color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}
+.oa-entry-t{color:var(--faint);white-space:nowrap}
+.oa-entry-body{padding:14px}
+.oa-status{display:flex;gap:8px;align-items:center;color:var(--muted);font-size:13.5px}
+.oa-err{color:#c0392b;font-size:13.5px}
+.oa-ok{color:#1f8a4c;font-size:13.5px;font-weight:600}
+.oa-src-list{display:flex;flex-direction:column;gap:12px}
+.oa-src{border:1px solid var(--border);border-radius:14px;padding:11px 13px;background:var(--bg)}
+.oa-src-t{font-weight:700;font-size:14px;color:var(--text);text-decoration:none}
+.oa-src-t:hover{text-decoration:underline}
+.oa-src-x{font-size:13px;color:var(--muted);line-height:1.8;margin-top:4px}
+.oa-src-f{display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap}
+.oa-src-src{font-size:11px;color:var(--faint);border:1px solid var(--border);border-radius:99px;padding:1px 8px}
+.oa-mini{font:inherit;font-size:12px;padding:4px 10px;border-radius:99px;border:1px solid var(--border);background:var(--side);color:var(--text);cursor:pointer;text-decoration:none}
+.oa-mini:hover{background:var(--hover)}
+.oa-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px}
+.oa-preview{width:100%;height:420px;border:1px solid var(--border);border-radius:14px;background:#fff;margin-top:10px}
+.oa-img{max-width:100%;border-radius:14px;border:1px solid var(--border)}
+.oa-reply{font-size:14.5px;line-height:1.9}
+.oa-reply:empty::after{content:'...';color:var(--faint)}
+@media (max-width:640px){ .oa-wrap{padding:18px 12px 80px} .oa-inputrow{flex-direction:column;align-items:stretch} .oa-preview{height:320px} }
