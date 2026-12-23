@@ -3711,6 +3711,9 @@ function validateAppCode(code){
   var fakeStore={getItem:function(k){return Object.prototype.hasOwnProperty.call(mem,k)?mem[k]:null},setItem:function(k,v){mem[String(k)]=String(v)},removeItem:function(k){delete mem[String(k)]},clear:function(){mem={}},key:function(i){return Object.keys(mem)[i]||null},get length(){return Object.keys(mem).length}};
   try{Object.defineProperty(window,'localStorage',{value:fakeStore,configurable:true});}catch(e){window.localStorage=fakeStore}
   try{Object.defineProperty(window,'sessionStorage',{value:{getItem:function(){return null},setItem:function(){},removeItem:function(){},clear:function(){}},configurable:true});}catch(e){}
+  var __raf=0; var __oraf=window.requestAnimationFrame;
+  if(__oraf){ window.requestAnimationFrame=function(cb){ __raf++; return __oraf.call(window,cb); }; }
+  window.__rafCount=function(){ return __raf; };
   window.__errs=[];
   window.onerror=function(m,src,line,col){window.__errs.push(String(m)+(line?(' @'+line+':'+col):''));return true};
   window.addEventListener("unhandledrejection",function(e){window.__errs.push("rejection: "+String(e&&e.reason||e))});
@@ -3729,19 +3732,43 @@ function validateAppCode(code){
       let errors=[],text='';
       try{
         const win=ifr.contentWindow,doc=ifr.contentDocument;
+        const isGame=!!doc.querySelector('canvas')||/لعبة|game|3d/i.test(doc.title||'');
         // interact like a user: press the visible controls and catch runtime errors
         const controls=[...doc.querySelectorAll('button, input[type=button], input[type=submit], [onclick]')].slice(0,24);
-        const firstInput=doc.querySelector('input[type=text], input:not([type]), textarea');
-        if(firstInput){try{firstInput.value='تجربة';firstInput.dispatchEvent(new Event('input',{bubbles:true}))}catch(e){}}
+        if(!isGame){
+          const firstInput=doc.querySelector('input[type=text], input:not([type]), textarea');
+          if(firstInput){try{firstInput.value='تجربة';firstInput.dispatchEvent(new Event('input',{bubbles:true}))}catch(e){}}
+        }
         for(const c of controls){try{c.click()}catch(e){win.__errs.push('click error: '+e.message)}await new Promise(r=>setTimeout(r,40))}
         await new Promise(r=>setTimeout(r,250));
         errors=(win.__errs||[]).slice(0,6);
+        if(isGame){
+          const raf=typeof win.__rafCount==='function'?win.__rafCount():0;
+          if(raf<2) errors.push('اللعبة لا تحتوي حلقة تشغيل حقيقية (requestAnimationFrame)');
+          const txtIn=doc.querySelector('input[type=text], input:not([type]), textarea');
+          if(txtIn) errors.push('شاشة اللعبة تحتوي حقل إدخال نصي لإضافة عناصر — يجب أن تكون لعبة حقيقية');
+        }
         text=(doc.body?.innerText||'').replace(/\s+/g,' ').slice(0,400);
       }catch(e){}
       ifr.remove();
       resolve({errors,text});
     },3400);
   });
+}
+function appRepairAcceptable(oldHtml, oldErrs, newHtml, newErrs, isGame){
+  try{
+    if(!newHtml) return false;
+    if(String(newHtml).length < String(oldHtml||'').length*0.5) return false;
+    const oe=(oldErrs||[]).length, ne=(newErrs||[]).length;
+    if(ne>=oe) return false;
+    const views=h=>(String(h).match(/data-mview=|class="m-view/g)||[]).length;
+    if(views(newHtml)<views(oldHtml)) return false;
+    const hosts=h=>(String(h).match(/https?:\/\/[a-z0-9.-]+\.[a-z]{2,}/gi)||[]).map(x=>x.replace(/^https?:\/\//,'').split('/')[0].toLowerCase());
+    const oh=hosts(oldHtml), nh=hosts(newHtml);
+    for(const x of oh){ if(/api|open-meteo|aladhan|alquran|restcountries|er-api/.test(x) && nh.indexOf(x)<0) return false; }
+    if(isGame && (!/<canvas/i.test(newHtml) || !/requestAnimationFrame/.test(newHtml))) return false;
+    return true;
+  }catch(e){ return false; }
 }
 function appScore(html,desc){
   const au=auditApp(html);
@@ -7060,6 +7087,7 @@ async function execMissionTool(a,ctx){
     }
     if(tool==='build'){
       const desc=String(a.desc||a.text||a.prompt||a.request||'').trim();
+      const gameReq=/لعبة|لعبه|game|3d|ثلاثي|محاكاة|فيزياء/i.test(desc);
       if(!desc) return {ok:false,out:'وصف التطبيق مطلوب (desc)',brief:'وصف فارغ'};
       const maFn=window.multiAgentBuild||(typeof multiAgentBuild==='function'?multiAgentBuild:null);
       if(!maFn) return {ok:false,out:'أداة البناء غير متاحة في هذه البيئة',brief:'غير متاح'};
@@ -7088,9 +7116,9 @@ async function execMissionTool(a,ctx){
             try{
               const fixed=await aiGenerateApp('', 'tools', html, 'أصلح أخطاء التشغيل التالية دون حذف أي ميزة أو قسم: '+v.errors.slice(0,4).join(' | ')+' واحتفظ بكل الأقسام والتصميم كما هو.');
               let nh=String(fixed||''); const fence=nh.match(/```(?:html)?\s*([\s\S]*?)```/i); if(fence)nh=fence[1].trim();
-              if(/<html/i.test(nh) && nh.length>=html.length*0.6){
+              if(/<html/i.test(nh)){
                 const v2=await validateAppCode(nh);
-                if(!(v2&&v2.errors&&v2.errors.length) || (v2.errors||[]).length<=(v.errors||[]).length){ html=nh; v=v2||v; }
+                if(appRepairAcceptable(html,(v&&v.errors)||[],nh,(v2&&v2.errors)||[],gameReq)){ html=nh; v=v2||v; }
               }
             }catch(e){}
           }
@@ -10516,7 +10544,50 @@ function maFallbackSection(idx, sec, ctx){
   if(kind==='currency' && !used.currency){ used.currency=1; return maFbCurrency(idx,title,goal); }
   if(kind==='countries' && !used.countries){ used.countries=1; return maFbCountries(idx,title,goal); }
   if(kind==='calc' && !used.calc){ used.calc=1; return maFbCalc(idx,title,goal); }
+  if((kind==='game'||kind==='3d') && !used.game){ used.game=1; return maFbGame(idx,title,goal); }
+  if(kind==='physics' && !used.physics){ used.physics=1; return maFbPhysics(idx,title,goal); }
   return maFbList(idx, title, goal, ctx);
+}
+function maFbGame(idx, title, goal){
+  return '<div class="m-card" data-msec="'+idx+'"><h2 style="margin:0 0 4px">'+maEsc(title||'شاشة اللعبة')+'</h2><p class="m-muted" style="margin:0 0 10px;font-size:13px">اسحب أو استخدم الأسهم لتحريك المؤشر والتقاط النجوم · 30 ثانية</p>'
+    +'<div style="position:relative;height:64vh;min-height:320px;border-radius:16px;overflow:hidden;border:1px solid color-mix(in srgb,var(--m-text) 12%,transparent)"><canvas id="s'+idx+'_cv" style="width:100%;height:100%;display:block;touch-action:none;cursor:crosshair"></canvas></div>'
+    +'<script>(function(){var cv=document.getElementById("s'+idx+'_cv");if(!cv)return;var ctx=cv.getContext("2d");var W=0,H=0,dpr=Math.min(2,window.devicePixelRatio||1);function size(){W=cv.clientWidth||window.innerWidth;H=cv.clientHeight||420;cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);ctx.setTransform(dpr,0,0,dpr,0,0)}window.addEventListener("resize",size);size();'
+    +'var px=W/2,py=H-80,tx=px,ty=py,score=0,timeLeft=30,stars=[],over=false,last=performance.now(),best=0;try{best=+localStorage.getItem("nexa_game_best_'+idx+'")||0}catch(e){}'
+    +'function spawn(){stars.push({x:26+Math.random()*(W-52),y:-16,r:5+Math.random()*7,v:55+Math.random()*95,a:Math.random()*6})}'
+    +'setInterval(function(){if(!over)spawn()},520);'
+    +'function reset(){score=0;timeLeft=30;stars=[];over=false;px=W/2;py=H-80;tx=px;ty=py}'
+    +'cv.addEventListener("pointermove",function(e){var b=cv.getBoundingClientRect();tx=e.clientX-b.left;ty=e.clientY-b.top});'
+    +'cv.addEventListener("pointerdown",function(e){var b=cv.getBoundingClientRect();tx=e.clientX-b.left;ty=e.clientY-b.top;if(over)reset()});'
+    +'var keys={};window.addEventListener("keydown",function(e){keys[e.key]=1});window.addEventListener("keyup",function(e){keys[e.key]=0});'
+    +'function star(x,y,r,rot){ctx.save();ctx.translate(x,y);ctx.rotate(rot);ctx.beginPath();for(var k=0;k<5;k++){var a1=-Math.PI/2+k*2*Math.PI/5;ctx.lineTo(Math.cos(a1)*r,Math.sin(a1)*r);var a2=a1+Math.PI/5;ctx.lineTo(Math.cos(a2)*r*0.45,Math.sin(a2)*r*0.45)}ctx.closePath();ctx.fill();ctx.restore()}'
+    +'function hud(){ctx.fillStyle="#fff";ctx.font="bold 15px sans-serif";ctx.textAlign="right";ctx.fillText("النقاط: "+score,W-14,26);ctx.textAlign="left";ctx.fillText("الوقت: "+Math.ceil(Math.max(0,timeLeft)),14,26)}'
+    +'function loop(t){var dt=Math.min(0.05,(t-last)/1000);last=t;'
+    +'if(!over){timeLeft-=dt;if(timeLeft<=0){over=true;if(score>best){best=score;try{localStorage.setItem("nexa_game_best_'+idx+'",best)}catch(e){}}}}'
+    +'if(!over){px+=(tx-px)*0.2;py+=(ty-py)*0.2;if(keys.ArrowLeft)tx-=9;if(keys.ArrowRight)tx+=9;if(keys.ArrowUp)ty-=9;if(keys.ArrowDown)ty+=9;tx=Math.max(18,Math.min(W-18,tx));ty=Math.max(50,Math.min(H-18,ty));'
+    +'ctx.clearRect(0,0,W,H);var g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,"#0b0320");g.addColorStop(1,"#1b0b33");ctx.fillStyle=g;ctx.fillRect(0,0,W,H);'
+    +'for(var i=stars.length-1;i>=0;i--){var s=stars[i];s.y+=s.v*dt;s.a+=dt*2;ctx.fillStyle="#ffd166";star(s.x,s.y,s.r,s.a);if(Math.hypot(s.x-px,s.y-py)<s.r+20){stars.splice(i,1);score++;continue}if(s.y>H+24)stars.splice(i,1)}'
+    +'var pg=ctx.createRadialGradient(px,py,4,px,py,28);pg.addColorStop(0,"#22d3ee");pg.addColorStop(1,"rgba(34,211,238,0)");ctx.fillStyle=pg;ctx.beginPath();ctx.arc(px,py,28,0,7);ctx.fill();ctx.fillStyle="#fff";ctx.beginPath();ctx.arc(px,py,10,0,7);ctx.fill();hud();'
+    +'}else{ctx.fillStyle="rgba(5,3,12,.72)";ctx.fillRect(0,0,W,H);ctx.textAlign="center";ctx.fillStyle="#fff";ctx.font="bold 24px sans-serif";ctx.fillText("انتهى الوقت!",W/2,H/2-34);ctx.font="16px sans-serif";ctx.fillText("نتيجتك: "+score+" · الأفضل: "+best,W/2,H/2);ctx.fillText("اضغط لإعادة اللعب",W/2,H/2+34)}'
+    +'requestAnimationFrame(loop)}'
+    +'requestAnimationFrame(loop)})();<\/script></div>';
+}
+function maFbPhysics(idx, title, goal){
+  return '<div class="m-card" data-msec="'+idx+'"><h2 style="margin:0 0 4px">'+maEsc(title||'محاكاة فيزيائية')+'</h2><p class="m-muted" style="margin:0 0 10px;font-size:13px">اضغط لإضافة كرة، اسحبها لرميها · الجاذبية والارتداد</p>'
+    +'<div style="position:relative;height:60vh;min-height:300px;border-radius:16px;overflow:hidden;border:1px solid color-mix(in srgb,var(--m-text) 12%,transparent)"><canvas id="s'+idx+'_pc" style="width:100%;height:100%;display:block;touch-action:none;cursor:pointer"></canvas></div>'
+    +'<script>(function(){var cv=document.getElementById("s'+idx+'_pc");if(!cv)return;var ctx=cv.getContext("2d");var W=0,H=0,dpr=Math.min(2,window.devicePixelRatio||1);function size(){W=cv.clientWidth||window.innerWidth;H=cv.clientHeight||360;cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);ctx.setTransform(dpr,0,0,dpr,0,0)}window.addEventListener("resize",size);size();'
+    +'var balls=[],drag=null,last=performance.now();var cols=["#8b5cf6","#22d3ee","#f59e0b","#ec4899","#10b981"];'
+    +'function add(x,y,vx,vy){balls.push({x:x,y:y,vx:vx||0,vy:vy||0,r:12+Math.random()*10,c:cols[Math.floor(Math.random()*cols.length)]});if(balls.length>60)balls.shift()}'
+    +'for(var i=0;i<7;i++)add(60+Math.random()*(W-120),60+Math.random()*120,0,0);'
+    +'cv.addEventListener("pointerdown",function(e){var b=cv.getBoundingClientRect();drag={x:e.clientX-b.left,y:e.clientY-b.top,t:performance.now()}});'
+    +'cv.addEventListener("pointermove",function(e){if(!drag)return;var b=cv.getBoundingClientRect();drag.mx=e.clientX-b.left;drag.my=e.clientY-b.top});'
+    +'cv.addEventListener("pointerup",function(e){var b=cv.getBoundingClientRect();var x=e.clientX-b.left,y=e.clientY-b.top;var dt=Math.max(16,performance.now()-(drag?drag.t:performance.now()));add(x,y,(x-(drag?drag.x:x))/dt*22,(y-(drag?drag.y:y))/dt*22);drag=null});'
+    +'function loop(t){var dt=Math.min(0.04,(t-last)/1000);last=t;ctx.clearRect(0,0,W,H);var g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,"#12081f");g.addColorStop(1,"#05030c");ctx.fillStyle=g;ctx.fillRect(0,0,W,H);'
+    +'for(var i=0;i<balls.length;i++){var b=balls[i];b.vy+=900*dt;b.x+=b.vx*dt;b.y+=b.vy*dt;if(b.y+b.r>H){b.y=H-b.r;b.vy*=-0.72;b.vx*=0.985}if(b.x-b.r<0){b.x=b.r;b.vx*=-0.8}if(b.x+b.r>W){b.x=W-b.r;b.vx*=-0.8}'
+    +'for(var j=i+1;j<balls.length;j++){var o=balls[j],dx=o.x-b.x,dy=o.y-b.y,d=Math.hypot(dx,dy),min=b.r+o.r;if(d>0&&d<min){var nx=dx/d,ny=dy/d,ov=(min-d)/2;b.x-=nx*ov;b.y-=ny*ov;o.x+=nx*ov;o.y+=ny*ov;var p=(b.vx-o.vx)*nx+(b.vy-o.vy)*ny;if(p>0){b.vx-=p*nx;b.vy-=p*ny;o.vx+=p*nx;o.vy+=p*ny}}}'
+    +'var grd=ctx.createRadialGradient(b.x-b.r/3,b.y-b.r/3,2,b.x,b.y,b.r);grd.addColorStop(0,"#ffffffcc");grd.addColorStop(.35,b.c);grd.addColorStop(1,"#00000088");ctx.fillStyle=grd;ctx.beginPath();ctx.arc(b.x,b.y,b.r,0,7);ctx.fill()}'
+    +'if(drag){ctx.strokeStyle="#22d3ee88";ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(drag.x,drag.y);ctx.lineTo(drag.mx!=null?drag.mx:drag.x,drag.my!=null?drag.my:drag.y);ctx.stroke()}'
+    +'ctx.fillStyle="#fff";ctx.font="bold 14px sans-serif";ctx.textAlign="right";ctx.fillText("الكريات: "+balls.length,W-12,22);'
+    +'requestAnimationFrame(loop)}requestAnimationFrame(loop)})();<\/script></div>';
 }
 function maFragIssues(html){
   const issues=[];
@@ -10584,6 +10655,17 @@ function maFixFragPrompt(raw, sec, idx, issues, ctx){
     +'أعد كتابة المقتطف كاملاً بشكل صحيح: يبدأ بـ <div class="m-sec" data-msec="'+idx+'"> وينتهي بـ </div> ويحتوي كل الوسوم والوسوم البرمجية مغلقة بشكل صحيح. استخدم window.NexaStore وwindow.NexaAPI وwindow.NexaUI المتاحة، وبدون أي مكتبات خارجية. أعد الكود فقط.\n'
     +'المقتطف الأصلي:\n'+String(raw||'').slice(0,9000);
 }
+
+function maFragJsErrors(frag){
+  try{
+    const scripts=[...String(frag||'').matchAll(/<script[^>]*>([\s\S]*?)<\/script>/gi)].map(m=>m[1]);
+    for(const code of scripts){
+      const c=String(code).replace(/<\/script/gi,'<\\/script');
+      try{ new Function(c); }catch(e){ return String(e.message||e).slice(0,120); }
+    }
+  }catch(e){ return 'parse'; }
+  return '';
+}
 function maPalettes(){
   return [
     {bg:'#0b1120',card:'#121a2b',text:'#e8edf7',muted:'#9aa6c2',accent:'#4f7cff',accent2:'#22d3ee'},
@@ -10631,13 +10713,17 @@ window.NexaUI={esc:function(s){return String(s==null?'':s).replace(/[&<>"']/g,fu
 toast:function(m){var t=document.getElementById('mToast');if(!t){t=document.createElement('div');t.id='mToast';t.className='m-toast';document.body.appendChild(t)}t.textContent=String(m);t.classList.add('on');clearTimeout(t._h);t._h=setTimeout(function(){t.classList.remove('on')},2600)}};
 })();</script>`;
 }
-function maIntegrate(name, sections, frags, pal){
+function maIntegrate(name, sections, frags, pal, opts){
+  const game=!!(opts&&opts.game);
   let dhash=0; const dseed=String(name||'app')+'|'+String((sections&&sections[0]&&sections[0].title)||'');
   for(let di=0;di<dseed.length;di++) dhash=(dhash*31+dseed.charCodeAt(di))|0;
   const dataKey='nexa_ma_'+Math.abs(dhash).toString(36);
   const vars='--m-bg:'+pal.bg+';--m-card:'+pal.card+';--m-text:'+pal.text+';--m-muted:'+pal.muted+';--m-accent:'+pal.accent+';--m-accent2:'+pal.accent2+';';
   const tabs=sections.map((x,i)=>'<button type="button" role="tab" aria-selected="'+(i===0?'true':'false')+'" class="m-tab'+(i===0?' on':'')+'" data-mtab="'+i+'">'+maEsc(x.title)+'</button>').join('');
-  const views=frags.map((frag,i)=>'<section class="m-view'+(i===0?' on':'')+'" data-mview="'+i+'" role="tabpanel">'+frag+'</section>').join('\n');
+  const views=game
+    ? frags.map((frag,i)=>'<section class="'+(i===0?'m-view m-game-view on':'m-view m-sheet-view')+'" data-mview="'+i+'" role="tabpanel">'+frag+'</section>').join('\n')
+    : frags.map((frag,i)=>'<section class="m-view'+(i===0?' on':'')+'" data-mview="'+i+'" role="tabpanel">'+frag+'</section>').join('\n');
+  const gamebar=game?'<div class="m-gamebar" role="tablist">'+sections.map((x,i)=>'<button type="button" class="m-gbar-btn'+(i===0?' on':'')+'" data-mtab="'+i+'" title="'+maEsc(x.title)+'">'+(i===0?'🎮':'⚙️')+'</button>').join('')+'</div>':'';
   const css=`:root{${vars}}
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
@@ -10706,6 +10792,17 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--m-accent);padding
 .m-3d-stage > *{transform-style:preserve-3d;transition:transform .5s cubic-bezier(.22,1,.36,1)}
 .m-3d-stage:hover > *{transform:rotateX(6deg) rotateY(-8deg) translateZ(10px)}
 .m-glass{background:color-mix(in srgb,var(--m-card) 72%,transparent);backdrop-filter:blur(14px)}
+.m-game-body{overflow:hidden}
+.m-game-main{position:fixed;inset:0;max-width:none;padding:0;margin:0}
+.m-game-view{position:absolute;inset:0;display:block!important;overflow:hidden}
+.m-game-view canvas,.m-game-view svg{width:100%;height:100%;display:block;touch-action:none}
+.m-sheet-view{position:fixed;inset:auto 12px 86px 12px;max-height:62vh;overflow:auto;background:color-mix(in srgb,var(--m-card) 94%,transparent);border:1px solid color-mix(in srgb,var(--m-text) 14%,transparent);border-radius:20px;padding:14px;z-index:70;box-shadow:0 24px 60px #0007;display:none}
+.m-sheet-view.on{display:block;animation:mFadeUp .25s ease}
+.m-gamebar{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);display:flex;gap:6px;padding:6px;border-radius:99px;background:color-mix(in srgb,var(--m-card) 82%,transparent);backdrop-filter:blur(12px);border:1px solid color-mix(in srgb,var(--m-text) 14%,transparent);z-index:80;box-shadow:0 12px 30px #0006}
+.m-gbar-btn{width:44px;height:44px;border-radius:50%;border:0;background:transparent;font-size:19px;cursor:pointer;display:grid;place-items:center;transition:.2s}
+.m-gbar-btn.on{background:linear-gradient(135deg,var(--m-accent),var(--m-accent2));color:#fff}
+.m-game-top{position:fixed;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:center;padding:12px 14px;z-index:80;pointer-events:none}
+.m-game-top .m-brand{pointer-events:auto;background:color-mix(in srgb,var(--m-card) 75%,transparent);backdrop-filter:blur(10px);padding:6px 12px;border-radius:99px;border:1px solid color-mix(in srgb,var(--m-text) 12%,transparent);font-size:14px}
 @media (prefers-reduced-motion:reduce){*{animation-duration:.001s!important;transition-duration:.001s!important}}
 .m-hero{position:relative;overflow:hidden;margin:0 0 16px;padding:26px 20px;border-radius:18px;background:linear-gradient(135deg,color-mix(in srgb,var(--m-accent) 26%,var(--m-card)),color-mix(in srgb,var(--m-accent2) 20%,var(--m-card)));border:1px solid color-mix(in srgb,var(--m-text) 10%,transparent)}
 .m-hero h1{margin:0 0 4px;font-size:26px;font-weight:900;letter-spacing:-.4px}
@@ -10727,6 +10824,7 @@ function show(i){
 tabs.forEach(function(b){b.addEventListener('click',function(){var i=b.getAttribute('data-mtab');show(i);try{localStorage.setItem('nexa_ma_tab',i)}catch(e){}})});
 var saved='0';try{saved=localStorage.getItem('nexa_ma_tab')||'0'}catch(e){}
 if(!tabs.some(function(b){return b.getAttribute('data-mtab')===String(saved)}))saved='0';
+try{ if(document.body&&document.body.className.indexOf('m-game-body')>=0)saved='0'; }catch(e){}
 show(saved);
 window.addEventListener('error',function(){try{if(window.NexaUI)NexaUI.toast('حدث خطأ غير متوقع، وبقية التطبيق يعمل')}catch(e){}});
 document.addEventListener('click',function(e){ var b=e.target.closest&&e.target.closest('.m-btn'); if(!b) return; try{ var r=b.getBoundingClientRect(); var sp=document.createElement('span'); sp.className='m-ripple'; var d=Math.max(r.width,r.height); sp.style.width=sp.style.height=d+'px'; sp.style.left=(e.clientX-r.left-d/2)+'px'; sp.style.top=(e.clientY-r.top-d/2)+'px'; b.appendChild(sp); setTimeout(function(){ sp.remove(); },600); }catch(x){} });
@@ -10742,6 +10840,13 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
     (isIslamic?'.m-hero::before{content:"";position:absolute;inset:0;opacity:.16;background-image:repeating-linear-gradient(45deg,var(--m-accent2) 0 1px,transparent 1px 14px),repeating-linear-gradient(-45deg,var(--m-accent2) 0 1px,transparent 1px 14px);pointer-events:none}.m-card{background-image:radial-gradient(circle at 100% 0,color-mix(in srgb,var(--m-accent) 7%,transparent),transparent 45%)}':'')
     +((isGame||isSpace)?'.m-hero{background-image:radial-gradient(2px 2px at 20% 30%,#ffffffaa,transparent),radial-gradient(1.5px 1.5px at 70% 60%,#ffffff88,transparent),radial-gradient(2px 2px at 40% 80%,#ffffff77,transparent),radial-gradient(1.5px 1.5px at 85% 25%,#ffffff99,transparent),linear-gradient(135deg,color-mix(in srgb,var(--m-accent) 30%,var(--m-card)),color-mix(in srgb,var(--m-accent2) 16%,var(--m-card)))}.m-card{box-shadow:0 0 0 1px color-mix(in srgb,var(--m-accent) 14%,transparent),0 10px 30px color-mix(in srgb,var(--m-accent2) 12%,transparent)}.m-btn{box-shadow:0 0 18px color-mix(in srgb,var(--m-accent) 38%,transparent)}@keyframes mGlow{0%,100%{opacity:.45}50%{opacity:1}}.m-hero::after{animation:mGlow 3.4s ease-in-out infinite}':'')
     +(isAi?'.m-hero{background-image:linear-gradient(to right,color-mix(in srgb,var(--m-accent) 9%,transparent) 1px,transparent 1px),linear-gradient(to bottom,color-mix(in srgb,var(--m-accent) 9%,transparent) 1px,transparent 1px),linear-gradient(135deg,color-mix(in srgb,var(--m-accent) 30%,var(--m-card)),color-mix(in srgb,var(--m-accent2) 22%,var(--m-card)));background-size:22px 22px,22px 22px,100% 100%}.m-card{backdrop-filter:blur(6px)}':'');
+  if(game){
+    return '<!--NEXA_MA_V1--><!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"><title>'+maEsc(name)+'</title><style>'+css+motif+'</style></head><body class="m-game-body">\n'
+      +maHelperScript(dataKey)+'\n<header class="m-game-top"><span class="m-brand"><i></i>'+maEsc(name)+'</span></header>\n'
+      +'<main class="m-game-main">'+views+'</main>\n'+gamebar+'\n'
+      +'<div id="mToast" class="m-toast" role="status" aria-live="polite"></div>\n'
+      +'<script>'+shell+'</script>\n</body></html>';
+  }
   return '<!--NEXA_MA_V1--><!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>'+maEsc(name)+'</title><style>'+css+motif+'</style></head><body>\n'
     +maHelperScript(dataKey)+'\n<header class="m-appbar"><span class="m-brand"><i></i>'+maEsc(name)+'</span><nav class="m-tabs" role="tablist">'+tabs+'</nav></header>\n'
     +'<main class="m-main"><div class="m-hero"><h1>'+maEsc(name)+'</h1><p>'+maEsc(sections.map(x=>x.title).slice(0,3).join(' · '))+'</p></div>'+views+'<p class="m-foot">'+maEsc(name)+' · بُني بواسطة فريق وكلاء NEXA</p></main>\n'
@@ -10762,12 +10867,13 @@ async function multiAgentBuild(text, body, nameHint){
   const report={v:2,stages:[],fallbacks:0,repaired:0,ms:0,domain:'',sections:0,errors:[],review:[]};
   const log=s=>{ try{ report.stages.push(s); }catch(e){} };
   try{
-    const domains=maDomains(text); const domain=domains[0]; report.domain=domain;
+    const domains=maDomains(text); const domain=domains[0];
+    const gameReq=domains.includes('game')||/لعبة|محاكاة|فيزياء|\b3d\b|ثلاثي الأبعاد/i.test(String(text)); report.domain=domain;
     /* 1) المخطط: تفكيك الطلب إلى أقسام (JSON صارم + خطة احتياطية) */
     status('🧭 المخطط: يفكك الطلب إلى أقسام...');
     let plan=null;
     try{
-      const out=await rawGen('أنت وكيل التخطيط في فريق بناء تطبيقات ويب. فكك طلب المستخدم إلى 3 إلى 5 أقسام (شاشات/تبويبات) لكل قسم عنوان قصير وجملة تهدف لوصف وظيفته الحقيقية. حدد إن كان يحتاج API خارجي ونوعه. أعد JSON فقط دون أي شرح بهذا الشكل: {"name":"اسم التطبيق","sections":[{"title":"العنوان","goal":"ما يفعله القسم بدقة"}],"needApi":true,"api":"open-meteo|aladhan|alquran|restcountries|er-api|none"}\nالطلب: '+String(text).slice(0,1600), 480, {timeoutMs:Math.min(35000,Math.max(12000,remain())),retries:1,fast:true});
+      const out=await rawGen('أنت وكيل التخطيط في فريق بناء تطبيقات ويب. فكك طلب المستخدم إلى 3 إلى 5 أقسام (شاشات/تبويبات) لكل قسم عنوان قصير وجملة تهدف لوصف وظيفته الحقيقية. حدد إن كان يحتاج API خارجي ونوعه. إن كان الطلب لعبة أو محاكاة أو 3D: اجعل أول قسم «شاشة اللعبة» (اللعبة كاملة وممتعة) وقسماً أو قسمين فقط للنتيجة/الإعدادات، وضع "mode":"canvas"، ولا تضع حقول إدخال نصية أو قوائم عناصر داخل شاشة اللعبة. أعد JSON فقط دون أي شرح بهذا الشكل: {"name":"اسم التطبيق","sections":[{"title":"العنوان","goal":"ما يفعله القسم بدقة"}],"needApi":true,"api":"open-meteo|aladhan|alquran|restcountries|er-api|none"}\nالطلب: '+String(text).slice(0,1600), 480, {timeoutMs:Math.min(35000,Math.max(12000,remain())),retries:1,fast:true});
       plan=maExtractJson(out);
     }catch(e){ log('plan-failed'); }
     if(plan && typeof plan.name==='string'){
@@ -10859,7 +10965,8 @@ async function multiAgentBuild(text, body, nameHint){
       +'9) التصميم متجاوب: أضف @media لعرض الهاتف (≤640px) واضبط الشبكات والخطوط والمساحات.\n'
       +'10) بيانات تجريبية واقعية ومتناسقة بدل قيم عشوائية، مع حالات فارغة واضحة.\n'
       +'11) تصميم حي: حركات انتقال خفيفة (transition/animation)، حالة تحميل (spinner أو skeleton) قبل البيانات، وحالة فارغة أنيقة عند عدم وجود بيانات.\n'
-      +'12) أيقونات SVG داخلية متناسقة بدل الاعتماد على الإيموجي فقط، وأهداف لمس كبيرة (≥44px) وألوان تباين واضحة.';
+      +'12) أيقونات SVG داخلية متناسقة بدل الاعتماد على الإيموجي فقط، وأهداف لمس كبيرة (≥44px) وألوان تباين واضحة.'
+      +(gameReq&&i===0?('شاشة اللعبة: املأ المساحة بـ canvas وارسم اللعبة فعلياً داخل حلقة requestAnimationFrame مع تحكم ماوس/لمس/كيبورد ونقاط وإعادة. ممنوع حقول إدخال نصية أو قوائم إدارية داخل شاشة اللعبة.\n'):'');
     const runPool=async(items,limit,fn)=>{
       let next=0;
       const workers=[]; const n=Math.min(limit,items.length);
@@ -10890,9 +10997,17 @@ async function multiAgentBuild(text, body, nameHint){
       doneN++;
       status('👷 البنّاؤون: اكتمل '+doneN+' من '+total+' أقسام...');
     });
+    /* 4.5) تحقق من صياغة كل قسم قبل الدمج */
+    try{
+      frags.forEach((fr,fi)=>{
+        if(!fr)return;
+        const bad=maFragJsErrors(fr);
+        if(bad){ frags[fi]=maFallbackSection(fi,sections[fi],ctx); log('frag-js-fallback:'+fi+':'+bad); }
+      });
+    }catch(e){}
     /* 5) المدمج (حتمي) */
     status('🧩 المدمج: يوحّد الأقسام في تطبيق واحد...');
-    let html=maIntegrate(name,sections,frags,pal);
+    let html=maIntegrate(name,sections,frags,pal,{game:gameReq});
     /* 5.4) ضمان البنية: إن كسر مقتطفٌ ما بنية العروض أعِد بناء الأقسام حتمياً */
     try{
       const viewCount=(html.match(/class="m-view/g)||[]).length;
@@ -10919,14 +11034,18 @@ async function multiAgentBuild(text, body, nameHint){
         html=html.replace('<p class="m-foot">', addViews+'<p class="m-foot">');
         log('essentials-guard:'+guard.length);
       }
-      /* 5.6) ضمان 3D: مكعب CSS ثلاثي الأبعاد تفاعلي إن طُلب 3D ولم يوجد مشهد حقيقي */
-      if(/3d|ثلاثي الأبعاد|ثلاثية الأبعاد|مجسم|مكعب/i.test(T) && !/nexaCube3d/.test(html)){
-        const cubeIdx=(html.match(/data-mview="/g)||[]).length;
-        const faces=[['الأمام','translateZ(60px)'],['الخلف','rotateY(180deg) translateZ(60px)'],['اليمين','rotateY(90deg) translateZ(60px)'],['اليسار','rotateY(-90deg) translateZ(60px)'],['الأعلى','rotateX(90deg) translateZ(60px)'],['الأسفل','rotateX(-90deg) translateZ(60px)']];
-        const cube='<section class="m-view" data-mview="'+cubeIdx+'" role="tabpanel"><div class="m-sec" data-msec="'+cubeIdx+'"><h2>مكعب ثلاثي الأبعاد تفاعلي</h2><p class="m-muted">اسحب المكعب بإصبعك أو بالفأرة لتدويره في كل الاتجاهات.</p><div style="display:grid;place-items:center;height:300px;perspective:900px;margin-top:10px"><div id="nexaCube3d" style="width:120px;height:120px;position:relative;transform-style:preserve-3d;transform:rotateX(-18deg) rotateY(32deg);cursor:grab;touch-action:none">'+faces.map(f=>'<div style="position:absolute;inset:0;display:grid;place-items:center;font-weight:800;font-size:15px;color:#fff;border:1px solid rgba(255,255,255,.35);background:linear-gradient(135deg,rgba(120,60,220,.75),rgba(40,200,220,.55));transform:'+f[1]+'">'+f[0]+'</div>').join('')+'</div></div></div><script>(function(){var el=document.getElementById("nexaCube3d");if(!el)return;var rx=-18,ry=32,dr=false,px=0,py=0;function ap(){el.style.transform="rotateX("+rx+"deg) rotateY("+ry+"deg)"}el.addEventListener("pointerdown",function(e){dr=true;px=e.clientX;py=e.clientY;el.setPointerCapture(e.pointerId);el.style.cursor="grabbing"});el.addEventListener("pointermove",function(e){if(!dr)return;ry+=(e.clientX-px)*0.7;rx-=(e.clientY-py)*0.7;px=e.clientX;py=e.clientY;ap()});["pointerup","pointercancel","pointerleave"].forEach(function(k){el.addEventListener(k,function(){dr=false;el.style.cursor="grab"})});})();<\/script></section>';
-        html=html.replace('<p class="m-foot">', cube+'<p class="m-foot">');
-        html=html.replace('</nav></header>','<button type="button" role="tab" aria-selected="false" class="m-tab" data-mtab="'+cubeIdx+'">مكعب 3D</button></nav></header>');
-        log('3d-guard');
+      /* 5.6) حارس الألعاب: canvas + حلقة تشغيل + تحكم حقيقي (والتطبيقات الخدمية كما هي) */
+      if(gameReq){
+        const hasCanvas=/<canvas/i.test(html);
+        const hasLoop=/requestAnimationFrame/.test(html);
+        const hasControls=/(pointerdown|pointermove|touchstart|keydown|onmousemove|onclick\s*=)/i.test(html);
+        if(!hasCanvas||!hasLoop||!hasControls){
+          log('game-guard:'+(hasCanvas?'':'canvas')+(hasLoop?'':'loop')+(hasControls?'':'controls'));
+          const gctx={domain:'game',domains:domains,request:text,name:name,apiCtx:apiCtx,usedKinds:{}};
+          const gsections=[{title:'شاشة اللعبة',goal:'لعبة تفاعلية كاملة تعمل'},{title:'الإعدادات والنتيجة',goal:'إعدادات اللعبة وأفضل نتيجة'}];
+          const gfrags=[maFbGame(0,gsections[0],gctx),maFallbackSection(1,gsections[1],gctx)];
+          html=maIntegrate(name,gsections,gfrags,pal,{game:true});
+        }
       }
     }catch(e){}
     /* 6) المختبر */
@@ -11039,7 +11158,7 @@ async function multiAgentBuild(text, body, nameHint){
     try{
       const secs=maFallbackPlan(text); const dom=maDomains(text)[0];
       const c2={domain:dom,usedKinds:{}};
-      return maIntegrate(name,secs,secs.map((s,i)=>maFallbackSection(i,s,c2)),maPickPalette(text,dom));
+      return maIntegrate(name,secs,secs.map((s,i)=>maFallbackSection(i,s,c2)),maPickPalette(text,dom),{game:dom==='game'});
     }catch(e2){ return ''; }
   }
 }
@@ -11199,9 +11318,8 @@ async function multiAgentBuild(text, body, nameHint){
           const fixed=await aiGenerateApp('', __tpl, html, 'أصلح أخطاء التشغيل التالية دون حذف أي ميزة: '+v.errors.slice(0,5).join(' | ')+(v.text?('\nما تعرضه المعاينة حالياً: '+String(v.text).slice(0,500)):''));
           const nh=normalizeResult(fixed);
           if(!nh) break;
-          if(nh.length<html.length*0.6) break;
           const nv=await validateAppCode(nh);
-          if(nv&&nv.errors&&nv.errors.length>(v.errors||[]).length) break;
+          if(!appRepairAcceptable(html,(v&&v.errors)||[],nh,(nv&&nv.errors)||[],/لعبة|game|3d|محاكاة/i.test(String(text)))) break;
           html=nh; v=nv;
         }
       }
@@ -11356,6 +11474,7 @@ async function multiAgentBuild(text, body, nameHint){
     return origSend.apply(this, arguments);
   };
   try{ window.multiAgentBuild=multiAgentBuild; window.buildInChat=buildInChat; window.pickTpl=pickTpl; window.normalizeResult=normalizeResult; }catch(e){}
+  try{ window.__ma={maIntegrate,maFbGame,maFallbackSection,maPalettes,maPickPalette,maFragJsErrors}; }catch(e){}
   /* restore cards when a saved chat is opened */
   setTimeout(()=>{
     try{
