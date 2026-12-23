@@ -629,7 +629,8 @@ async function cloudReply(text,attachImgs,hist,sys,prov,onToken,opts){
     if(key)hdr.Authorization='Bearer '+key;
     if(prov==='nvidia'&&viaServer){ if(key)hdr['x-nv-key']=key; try{ const tk=await getToken(); if(tk)hdr['x-aios-token']=tk; }catch(e){} }
     const jobId = (opts&&opts.jobId)||'';
-    const reqBody={model:modelName,messages:[{role:'system',content:sys},...hist,{role:'user',content}],max_tokens:(opts&&opts.maxTokens)||65535,...(jobId?{jobId}:{}),...(prov==='nvidia'?(opts&&opts.fast?{reasoning_effort:'low',chat_template_kwargs:{enable_thinking:false}}:{reasoning_effort:'high',chat_template_kwargs:{enable_thinking:true}}):{}),...(onToken?{stream:true}:{})};
+    const _fastGen=!!((opts&&opts.fast)||window.__buildFast);
+    const reqBody={model:modelName,messages:[{role:'system',content:sys},...hist,{role:'user',content}],max_tokens:(opts&&opts.maxTokens)||65535,...(jobId?{jobId}:{}),...(prov==='nvidia'?(_fastGen?{reasoning_effort:'low',chat_template_kwargs:{enable_thinking:false}}:{reasoning_effort:'high',chat_template_kwargs:{enable_thinking:true}}):{}),...(onToken?{stream:true}:{})};
     const fo={method:'POST',headers:hdr,body:JSON.stringify(reqBody)};
     if(opts&&opts.signal) fo.signal=opts.signal;
     const r=(opts&&opts.timeoutMs)?await fetchTO(url,fo,opts.timeoutMs):await fetch(url,fo);
@@ -7035,7 +7036,7 @@ function renderMissionCard(card,mission){
   const confirmHtml=(mission._live&&st==='blocked')?'<div class="mission-confirm"><span class="mc-txt">'+confirmTxt+'</span><button class="mc-yes" data-mconfirm="yes">'+(mission._gateStep?'نفّذ':'أؤكد التنفيذ')+'</button><button class="mc-no" data-mconfirm="no">'+(mission._gateStep?'تخطَّ':'إلغاء')+'</button></div>':'';
   const progHtml=st==='run'?'<div class="mission-prog"><div class="mp-bar"><i style="width:'+Math.min(100,Math.round(((+mission.round||0)/MISSION_MAX_ROUNDS)*100))+'%"></i></div><span class="mp-elapsed" data-mission-elapsed>'+fmtMs(mission.ms||0)+'</span></div>':'';
   const acts=[];
-  if(st==='run') acts.push('<button type="button" class="ma-btn" data-mstepmode="1">🐢 خطوة بخطوة: '+(localStorage.getItem('nexa2_mission_stepmode')==='1'?'مفعّل':'متوقف')+'</button>');
+  if(st==='run') acts.push('<button type="button" class="ma-btn" data-mstepmode="1">🐢 خطوة بخطوة: '+(mission._stepMode?'مفعّل':'متوقف')+'</button>');
   if(st!=='run'&&st!=='blocked'){
     if((mission.touched||[]).length)acts.push('<button type="button" class="ma-btn" data-mundo="1">↩️ تراجع عن تغييرات المهمة ('+mission.touched.length+' ملف)</button>');
     if(st==='error'||st==='max'||st==='stopped')acts.push('<button type="button" class="ma-btn" data-mresume="1">▶️ استئناف المهمة</button>');
@@ -7105,7 +7106,7 @@ async function execMissionTool(a,ctx){
           return h;
         }catch(e){ return ''; }
       };
-      try{ html=await soloBuild(); }catch(e){ html=''; }
+      try{ window.__buildFast=true; html=await soloBuild(); }catch(e){ html=''; } finally{ window.__buildFast=false; }
       if(!html||html.length<3000){ try{ const maOut=await maFn(strong, document.createElement('div'), String(a.name||desc).slice(0,40)); if(maOut)html=maOut; }catch(e){} }
       if(!html) return {ok:false,out:'تعذّر بناء التطبيق. جرّب وصفاً أوضح.',brief:'فشل البناء'};
       let vinfo='';
@@ -7637,7 +7638,7 @@ async function runMission(chat,text,askText,tStart,attachImgs){
       return;
     }
     const sm=e.target.closest('[data-mstepmode]');
-    if(sm){ const on=localStorage.getItem('nexa2_mission_stepmode')==='1'; try{ localStorage.setItem('nexa2_mission_stepmode',on?'0':'1'); }catch(err){} renderMissionCard(card,mission); return; }
+    if(sm){ mission._stepMode=!mission._stepMode; renderMissionCard(card,mission); return; }
     const gd=e.target.closest('[data-mgit]');
     if(gd){
       if(!mission.gitStart||!mission.gitEnd||!mission.workspace)return;
@@ -7755,7 +7756,7 @@ async function runMission(chat,text,askText,tStart,attachImgs){
       }
       const t0=performance.now();
       const _exec=cloudMode?execCloudMissionTool:execMissionTool;
-      if(localStorage.getItem('nexa2_mission_stepmode')==='1'){
+      if(mission._stepMode){
         mission.status='blocked'; mission._live=true; mission._gateStep=true; renderMissionCard(card,mission); scrollDown();
         const ch=await missionConfirmChoice(card,mission);
         mission._live=false; mission._gateStep=false; mission.status='run';
@@ -10639,7 +10640,7 @@ function maCleanFrag(raw, idx){
   if(t.length<120) return {html:'',reason:'too-short'};
   if(!/<[a-z][a-z0-9-]*[\s>]/i.test(t)) return {html:'',reason:'no-html'};
   if(/^(?:عذراً|عذرًا|أعتذر|للأسف|لا أستطيع|آسف|As an AI|I'm sorry|I cannot|Sorry)/i.test(t)) return {html:'',reason:'refusal'};
-  if(/(?:\/\/|\/\*|<!--)\s*TODO\b|\bTODO\s*[:：]|\bTODO\s+(?:later\b|لاحقاً|لاحقا)|your code here|lorem ipsum|placeholder here|placeholder text|اكتب الكود هنا|أضف الكود هنا/i.test(t)) return {html:'',reason:'placeholder'};
+  if(/(?:\/\/|\/\*|<!--)\s*TODO\b|\bTODO\s*[:：]|\bTODO\s+(?:later\b|لاحقاً|لاحقا)|your code here|lorem ipsum|placeholder here|placeholder text|اكتب الكود هنا|أضف الكود هنا|\{\{[^}]{1,40}\}\}/i.test(t)) return {html:'',reason:'placeholder'};
   if(!/\bm-sec\b/i.test(t)){
     if(!/^</.test(t)) return {html:'',reason:'no-root'};
     t='<div class="m-sec" data-msec="'+idx+'">'+t+'</div>';
@@ -11094,7 +11095,7 @@ async function multiAgentBuild(text, body, nameHint){
       if(staticText.length<170) reviewProbs.push('الواجهة شبه فارغة (نص قليل جداً)');
       if(secCount<total) reviewProbs.push('بعض الأقسام المخططة مفقودة');
       if(!/<script/i.test(html)) reviewProbs.push('لا يوجد منطق تفاعلي');
-      if(/(?:\/\/|\/\*|<!--)\s*TODO\b|\bTODO\s*[:：]|lorem ipsum|placeholder here|placeholder text/i.test(html)) reviewProbs.push('توجد نصوص placeholder أو TODO');
+      if(/(?:\/\/|\/\*|<!--)\s*TODO\b|\bTODO\s*[:：]|lorem ipsum|placeholder here|placeholder text|\{\{[^}]{1,40}\}\}/i.test(html)) reviewProbs.push('توجد نصوص placeholder أو TODO');
       const liveDomains=domains.filter(d=>['weather','prayer','quran','currency','countries'].indexOf(d)>=0);
       if((liveDomains.length||apiCtx) && !hasLive()) reviewProbs.push('التطبيق لا يستخدم أي API حقيقي لجلب البيانات المطلوبة');
       const wantLogic=domains.filter(d=>['tasks','notes','finance','shop','calc','quiz','booking','game'].indexOf(d)>=0);
