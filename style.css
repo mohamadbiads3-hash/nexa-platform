@@ -512,17 +512,17 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .suggest.hide{display:none}
 .stop-btn{background:var(--btn);color:var(--btn-text)}
 /* thinking */
-.think{border:1px solid var(--border);border-radius:14px;background:var(--side);margin-bottom:12px;overflow:hidden}
-.think summary{cursor:pointer;padding:10px 15px;font-size:13.5px;font-weight:600;color:var(--muted);list-style:none;display:flex;gap:8px;align-items:center}
+.think{border:1px solid var(--border);border-radius:16px;background:var(--side);margin-bottom:12px;overflow:hidden}
+.think summary{cursor:pointer;padding:11px 15px 7px;font-size:13.5px;font-weight:600;color:var(--text);list-style:none;display:flex;gap:9px;align-items:center}
 .think summary::-webkit-details-marker{display:none}
-.think summary svg{width:16px;height:16px}
-.think .steps{padding:2px 16px 12px 16px;display:flex;flex-direction:column;gap:6px}
-.think .step{display:flex;gap:9px;align-items:center;font-size:13.5px;color:var(--muted)}
-.think .step .dotst{width:17px;height:17px;border-radius:50%;border:2px solid var(--border);flex:none;display:grid;place-items:center}
-.think .step.doing .dotst{border-color:var(--faint);border-top-color:transparent;animation:spin .7s linear infinite}
-.think .step.done{color:var(--text)}
-.think .step.done .dotst{background:var(--text);border-color:var(--text);color:var(--bg)}
-.think .step.done .dotst svg{width:10px;height:10px}
+.think summary svg{width:17px;height:17px;flex:none;color:var(--muted)}
+.think .think-title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.think .think-body{margin:0 16px 4px 22px;padding:2px 0 6px 14px;border-left:2px solid var(--border);font-size:13.5px;line-height:1.95;color:var(--muted);white-space:pre-wrap;word-break:break-word;max-height:340px;overflow:auto}
+.think .think-foot{padding:2px 16px 10px 45px}
+.think .think-toggle{background:none;border:0;padding:0;color:var(--muted);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.think .think-toggle:hover{color:var(--text);text-decoration:underline}
+.think.think-live summary svg{animation:thinkPulse 1.6s ease-in-out infinite}
+@keyframes thinkPulse{0%,100%{opacity:.35;transform:scale(.92)}50%{opacity:1;transform:scale(1.06)}}
 @keyframes spin{to{transform:rotate(360deg)}}
 /* tables */
 .msg.ai .body .tbl{overflow-x:auto;margin:10px 0 16px;border:1px solid var(--border);border-radius:12px}
