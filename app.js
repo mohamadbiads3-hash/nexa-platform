@@ -10568,13 +10568,18 @@ function maPalettes(){
     {bg:'#140f1e',card:'#1e1733',text:'#f1eaff',muted:'#a99cc4',accent:'#a855f7',accent2:'#f472b6'},
     {bg:'#f5f8f4',card:'#ffffff',text:'#12241b',muted:'#5a6b62',accent:'#166534',accent2:'#ca8a04'},
     {bg:'#0b1626',card:'#12233a',text:'#eef6ff',muted:'#93a9c4',accent:'#f97316',accent2:'#38bdf8'},
-    {bg:'#fffaf4',card:'#ffffff',text:'#2b1c14',muted:'#7c6a5f',accent:'#b45309',accent2:'#0e7490'}
+    {bg:'#fffaf4',card:'#ffffff',text:'#2b1c14',muted:'#7c6a5f',accent:'#b45309',accent2:'#0e7490'},
+    {bg:'#f7f2e7',card:'#fffdf7',text:'#22302a',muted:'#6d7d72',accent:'#0f5132',accent2:'#c9a227'},
+    {bg:'#0b1a13',card:'#12271c',text:'#eef7f0',muted:'#9db8a8',accent:'#2f9e6b',accent2:'#d4af37'},
+    {bg:'#0b0f14',card:'#131a23',text:'#eef4fb',muted:'#8ea0b5',accent:'#3b82f6',accent2:'#22d3ee'},
+    {bg:'#0e1420',card:'#16202e',text:'#eaf2fb',muted:'#8fa3ba',accent:'#10b981',accent2:'#f59e0b'}
   ];
 }
 function maPickPalette(text, domain){
   const pal=maPalettes();
-  const map={weather:4,prayer:3,quran:3,tasks:0,notes:5,finance:1,shop:2,calc:0,quiz:2,currency:3,countries:1,game:2,landing:5,generic:1};
+  const map={weather:4,prayer:6,quran:6,islamic:6,tasks:0,notes:5,finance:9,shop:5,calc:8,quiz:2,currency:3,countries:1,game:2,landing:5,education:2,generic:1};
   let i=map[domain];
+  if((domain==='prayer'||domain==='quran'||domain==='islamic') && /ليل|ليلي|داكن|dark|night/i.test(String(text||''))) i=7;
   if(i==null){ let h=0; const s=String(text||''); for(let k=0;k<s.length;k++) h=(h*31+s.charCodeAt(k))|0; i=Math.abs(h)%pal.length; }
   return pal[i];
 }
@@ -10645,7 +10650,16 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--m-accent);padding
 .m-toast{position:fixed;bottom:18px;left:50%;transform:translate(-50%,20px);background:var(--m-text);color:var(--m-bg);padding:9px 18px;border-radius:99px;font-size:13px;font-weight:700;opacity:0;pointer-events:none;transition:all .25s;z-index:99;max-width:90vw}
 .m-toast.on{opacity:1;transform:translate(-50%,0)}
 .m-foot{text-align:center;color:var(--m-muted);font-size:12px;padding:8px 0 0}
-@media(max-width:680px){.m-main{padding:14px 12px 32px}.m-appbar{flex-wrap:wrap;padding:10px 12px;gap:8px}.m-tabs{width:100%;margin:0}.m-card{padding:14px;border-radius:14px}}`;
+.m-hero{position:relative;overflow:hidden;margin:0 0 16px;padding:26px 20px;border-radius:18px;background:linear-gradient(135deg,color-mix(in srgb,var(--m-accent) 26%,var(--m-card)),color-mix(in srgb,var(--m-accent2) 20%,var(--m-card)));border:1px solid color-mix(in srgb,var(--m-text) 10%,transparent)}
+.m-hero h1{margin:0 0 4px;font-size:26px;font-weight:900;letter-spacing:-.4px}
+.m-hero p{margin:0;color:color-mix(in srgb,var(--m-text) 78%,transparent);font-size:13.5px}
+.m-hero::after{content:'';position:absolute;inset-inline-end:-40px;top:-60px;width:180px;height:180px;border-radius:50%;background:radial-gradient(circle,color-mix(in srgb,var(--m-accent2) 45%,transparent),transparent 70%);pointer-events:none}
+.m-sec h2::before{content:'';display:inline-block;width:6px;height:18px;border-radius:3px;background:linear-gradient(var(--m-accent),var(--m-accent2));margin-inline-end:8px;vertical-align:-2px}
+.m-card{transition:box-shadow .2s,transform .2s}
+.m-card:hover{box-shadow:0 12px 32px color-mix(in srgb,var(--m-bg) 45%,transparent)}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(--m-accent);outline-offset:2px}
+::selection{background:color-mix(in srgb,var(--m-accent) 35%,transparent)}
+@media(max-width:680px){.m-main{padding:14px 12px 32px}.m-appbar{flex-wrap:wrap;padding:10px 12px;gap:8px}.m-tabs{width:100%;margin:0}.m-card{padding:14px;border-radius:14px}.m-hero{padding:20px 16px}.m-hero h1{font-size:22px}}`;
   const shell=`(function(){
 var tabs=[].slice.call(document.querySelectorAll('[data-mtab]')),views=[].slice.call(document.querySelectorAll('[data-mview]'));
 function show(i){
@@ -10659,9 +10673,11 @@ if(!tabs.some(function(b){return b.getAttribute('data-mtab')===String(saved)}))s
 show(saved);
 window.addEventListener('error',function(){try{if(window.NexaUI)NexaUI.toast('حدث خطأ غير متوقع، وبقية التطبيق يعمل')}catch(e){}});
 })();`;
-  return '<!--NEXA_MA_V1--><!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>'+maEsc(name)+'</title><style>'+css+'</style></head><body>\n'
+  const isIslamic=/قرآن|قران|صلاة|إسلام|اسلام|أذكار|اذكار|تسبيح|قبلة|مصحف|دعاء|حديث/.test(String(name)+' '+sections.map(x=>x.title).join(' '));
+  const motif=isIslamic?'.m-hero::before{content:"";position:absolute;inset:0;opacity:.16;background-image:repeating-linear-gradient(45deg,var(--m-accent2) 0 1px,transparent 1px 14px),repeating-linear-gradient(-45deg,var(--m-accent2) 0 1px,transparent 1px 14px);pointer-events:none}.m-card{background-image:radial-gradient(circle at 100% 0,color-mix(in srgb,var(--m-accent) 7%,transparent),transparent 45%)}':'';
+  return '<!--NEXA_MA_V1--><!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>'+maEsc(name)+'</title><style>'+css+motif+'</style></head><body>\n'
     +maHelperScript(dataKey)+'\n<header class="m-appbar"><span class="m-brand"><i></i>'+maEsc(name)+'</span><nav class="m-tabs" role="tablist">'+tabs+'</nav></header>\n'
-    +'<main class="m-main">'+views+'<p class="m-foot">'+maEsc(name)+' · بُني بواسطة فريق وكلاء NEXA</p></main>\n'
+    +'<main class="m-main"><div class="m-hero"><h1>'+maEsc(name)+'</h1><p>'+maEsc(sections.map(x=>x.title).slice(0,3).join(' · '))+'</p></div>'+views+'<p class="m-foot">'+maEsc(name)+' · بُني بواسطة فريق وكلاء NEXA</p></main>\n'
     +'<div id="mToast" class="m-toast" role="status" aria-live="polite"></div>\n'
     +'<script>'+shell+'</script>\n</body></html>';
 }
@@ -10728,10 +10744,26 @@ async function multiAgentBuild(text, body, nameHint){
     const frags=new Array(total).fill('');
     const ctx={domain:domain,domains:domains,request:text,name:name,apiCtx:apiCtx,usedKinds:{}};
     const others=i=>sections.filter((_,j)=>j!==i).map(s=>'«'+s.title+'»').join('، ');
+    const DESIGN={
+      islamic:'هادئ وفاخر: زخارف هندسية خفيفة، أخضر/ذهبي/عاجي، بطاقات مستديرة، أيقونات SVG (هلال/مسجد/مصحف)، تفاصيل ذهبية راقية.',
+      prayer:'هادئ وفاخر: زخارف هندسية خفيفة، أخضر/ذهبي/عاجي، بطاقات مستديرة، أيقونات SVG (هلال/مسجد)، تفاصيل ذهبية.',
+      quran:'هادئ وفاخر: خط عربي كبير مريح للآيات، إطار ذهبي خفيف، ألوان عاجية/خضراء، تنقل سلس بين السور.',
+      weather:'سماء متدرجة حسب الوقت، بطاقات زجاجية شفافة، أيقونات SVG للشمس والسحب والمطر، أرقام كبيرة للحرارة، توقعات أفقية قابلة للتمرير.',
+      calc:'شاشة كبيرة بارزة، شبكة أزرار 4 أعمدة متساوية، تمييز أزرار العمليات وزر =، سجل عمليات، ولمس سهل.',
+      tasks:'قائمة بطاقات، شرائح تصفية، شريط تقدم، زر إضافة بارز، وحالات فارغة لطيفة.',
+      finance:'بطاقة رصيد بارزة، أرقام جدولية، رسم SVG بسيط للاتجاه، شرائح دخل/مصروف وألوان دلالية.',
+      shop:'شبكة منتجات بصور وأسعار، شارات خصم، سلة جانبية، وأزرار إضافة واضحة.',
+      quiz:'تقدم واضح، خيارات كبيرة، تغذية راجعة فورية (صح/خطأ)، ونتيجة نهائية محفزة.',
+      booking:'تقويم، خيارات وقت، ملخص حجز، وتأكيد أنيق.',
+      game:'ألوان جريئة، حركات ممتعة، نقاط ومستويات، وأزرار كبيرة للمس.',
+      notes:'دفترملاحظات ورقي أنيق، بحث سريع، ألوان وسوم، وتثبيت ملاحظات.',
+      education:'أكاديمي منظم: بطاقات دروس، تقدم واضح، وألوان هادئة.'
+    };
     const promptFor=(sec,i)=>'أنت بنّاء واجهات أمامية محترف في فريق يبني تطبيق ويب كامل داخل صفحة HTML واحدة. اكتب الآن قسم «'+sec.title+'» فقط (القسم '+(i+1)+' من '+total+') من تطبيق: '+String(text).slice(0,900)+'\n'
       +'هدف هذا القسم: '+(sec.goal||sec.title)+'\n'
       +(others(i)?('الأقسام الأخرى في التطبيق (لا تكرر محتواها): '+others(i)+'\n'):'')
       +'اسم التطبيق: '+name+'\n'
+      +(DESIGN[domain]?('اتجاه التصميم لهذا النوع: '+DESIGN[domain]+'\n'):'')
       +'الهوية البصرية متاحة كمتغيرات CSS: --m-bg '+pal.bg+' · --m-card '+pal.card+' · --m-text '+pal.text+' · --m-muted '+pal.muted+' · --m-accent '+pal.accent+' · --m-accent2 '+pal.accent2+' — استخدم var(--m-...) بدل الألوان الثابتة.\n'
       +'دوال عالمية جاهزة يمكنك استخدامها مباشرة: NexaUI.toast(msg) و NexaUI.esc(s)؛ NexaStore.get(key,default) و NexaStore.set(key,val)؛ و NexaAPI: '
       +'NexaAPI.weather(city)→{place,country,current:{temperature,windspeed},daily:[{date,max,min}],humidity} · NexaAPI.prayer(city,country)→{timings:{Fajr,Sunrise,Dhuhr,Asr,Maghrib,Isha},hijri,gregorian} · NexaAPI.quran(n)→{name,numberOfAyahs,ayahs:[{numberInSurah,text}]} · NexaAPI.rates(base)→{rates:{USD:..}} · NexaAPI.countries(q)→[{name:{common},capital,population,flags:{svg}}] · NexaAPI.json(url).\n'
@@ -11046,8 +11078,10 @@ async function multiAgentBuild(text, body, nameHint){
           const fixed=await aiGenerateApp('', __tpl, html, 'أصلح أخطاء التشغيل التالية دون حذف أي ميزة: '+v.errors.slice(0,5).join(' | ')+(v.text?('\nما تعرضه المعاينة حالياً: '+String(v.text).slice(0,500)):''));
           const nh=normalizeResult(fixed);
           if(!nh) break;
-          html=nh;
-          v=await validateAppCode(html);
+          if(nh.length<html.length*0.6) break;
+          const nv=await validateAppCode(nh);
+          if(nv&&nv.errors&&nv.errors.length>(v.errors||[]).length) break;
+          html=nh; v=nv;
         }
       }
     }catch(e){}
