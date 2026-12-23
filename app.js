@@ -7065,7 +7065,20 @@ async function execMissionTool(a,ctx){
       if(!maFn) return {ok:false,out:'أداة البناء غير متاحة في هذه البيئة',brief:'غير متاح'};
       const strong='ابنِ تطبيقاً ويب كاملاً ومتقناً بجودة إنتاجية: تصميم عصري أنيق متجاوب (RTL عربي)، ألوان متناسقة، حركات لطيفة، بيانات تجريبية واقعية، منطق فعّال بلا أي placeholder، وحالات فارغة وأخطاء معالَجة. نفّذ هذا الطلب بدقة:\n'+desc;
       let html='';
-      try{ html=await maFn(strong, document.createElement('div'), String(a.name||desc).slice(0,40)); }catch(e){ html=''; }
+      const soloBuild=async()=>{
+        try{
+          const tpl=window.pickTpl?window.pickTpl(desc):'tools';
+          const out=await aiGenerateApp(desc, tpl);
+          let h=String(out||'');
+          const m=h.match(/<!(?:DOCTYPE)[\s\S]*<\/html>/i)||h.match(/<html[\s\S]*<\/html>/i);
+          if(m)h=m[0];
+          h=h.replace(/^\s*```(?:html)?/i,'').replace(/```\s*$/,'').trim();
+          if(window.normalizeResult){ try{ const n=window.normalizeResult(h); if(n)h=n; }catch(e){} }
+          return h;
+        }catch(e){ return ''; }
+      };
+      try{ html=await soloBuild(); }catch(e){ html=''; }
+      if(!html||html.length<3000){ try{ const maOut=await maFn(strong, document.createElement('div'), String(a.name||desc).slice(0,40)); if(maOut)html=maOut; }catch(e){} }
       if(!html) return {ok:false,out:'تعذّر بناء التطبيق. جرّب وصفاً أوضح.',brief:'فشل البناء'};
       let vinfo='';
       try{
@@ -10187,7 +10200,17 @@ function maDomains(text){
     ['booking',/حجز|موعد|مواعيد|booking|reservation|عيادة|مطعم/],
     ['currency',/عملات|عملة|صرف|currency|exchange|دولار|ريال/],
     ['countries',/دول|دولة|عواصم|countries/],
-    ['game',/لعبة|لعبه|game|لغز|ذاكرة/],
+    ['game',/لعبة|لعبه|game|لغز|ذاكرة|ثلاثي الأبعاد|ثلاثية الأبعاد|3d/],
+    ['ai',/ذكاء اصطناعي|مساعد ذكي|شات بوت|chatbot|\bai\b|روبوت محادثة/],
+    ['space',/فضاء|كواكب|نجوم|مجرة|space|planet|galaxy/],
+    ['dashboard',/لوحة تحكم|dashboard|إحصاءات|احصائيات|تقارير/],
+    ['music',/موسيقى|مشغل صوت|music|playlist|قائمة تشغيل/],
+    ['health',/صحة|لياقة|تمارين|health|fitness|وزن/],
+    ['food',/طعام|وصفات|طبخ|food|recipe/],
+    ['travel',/سفر|رحلات|وجهات|travel/],
+    ['portfolio',/معرض أعمال|أعمالي|portfolio/],
+    ['news',/أخبار|اخبار|news/],
+    ['social',/تواصل اجتماعي|منشورات|social/],
     ['landing',/هبوط|تسويق|شركة|landing|منتج/]
   ];
   rules.forEach(function(r){ if(r[1].test(t)) out.push(r[0]); });
@@ -10572,12 +10595,16 @@ function maPalettes(){
     {bg:'#f7f2e7',card:'#fffdf7',text:'#22302a',muted:'#6d7d72',accent:'#0f5132',accent2:'#c9a227'},
     {bg:'#0b1a13',card:'#12271c',text:'#eef7f0',muted:'#9db8a8',accent:'#2f9e6b',accent2:'#d4af37'},
     {bg:'#0b0f14',card:'#131a23',text:'#eef4fb',muted:'#8ea0b5',accent:'#3b82f6',accent2:'#22d3ee'},
-    {bg:'#0e1420',card:'#16202e',text:'#eaf2fb',muted:'#8fa3ba',accent:'#10b981',accent2:'#f59e0b'}
+    {bg:'#0e1420',card:'#16202e',text:'#eaf2fb',muted:'#8fa3ba',accent:'#10b981',accent2:'#f59e0b'},
+    {bg:'#0a0a14',card:'#121321',text:'#eef0ff',muted:'#9aa0c4',accent:'#7c3aed',accent2:'#22d3ee'},
+    {bg:'#0d0416',card:'#160a26',text:'#f5eaff',muted:'#b39bd6',accent:'#f0abfc',accent2:'#22d3ee'},
+    {bg:'#101319',card:'#181d26',text:'#eef2f8',muted:'#93a0b5',accent:'#f59e0b',accent2:'#38bdf8'},
+    {bg:'#f2faf6',card:'#ffffff',text:'#0f2a20',muted:'#5f7d70',accent:'#059669',accent2:'#0ea5e9'}
   ];
 }
 function maPickPalette(text, domain){
   const pal=maPalettes();
-  const map={weather:4,prayer:6,quran:6,islamic:6,tasks:0,notes:5,finance:9,shop:5,calc:8,quiz:2,currency:3,countries:1,game:2,landing:5,education:2,generic:1};
+  const map={weather:4,prayer:6,quran:6,islamic:6,tasks:0,notes:5,finance:9,shop:5,calc:8,quiz:2,currency:3,countries:1,game:11,ai:10,chat:10,space:11,dashboard:0,music:2,health:13,food:5,travel:5,portfolio:5,news:0,social:2,landing:5,education:2,generic:1};
   let i=map[domain];
   if((domain==='prayer'||domain==='quran'||domain==='islamic') && /ليل|ليلي|داكن|dark|night/i.test(String(text||''))) i=7;
   if(i==null){ let h=0; const s=String(text||''); for(let k=0;k<s.length;k++) h=(h*31+s.charCodeAt(k))|0; i=Math.abs(h)%pal.length; }
@@ -10675,6 +10702,10 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--m-accent);padding
 ::-webkit-scrollbar{width:10px;height:10px}
 ::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--m-text) 22%,transparent);border-radius:99px}
 ::-webkit-scrollbar-track{background:transparent}
+.m-3d-stage{perspective:900px}
+.m-3d-stage > *{transform-style:preserve-3d;transition:transform .5s cubic-bezier(.22,1,.36,1)}
+.m-3d-stage:hover > *{transform:rotateX(6deg) rotateY(-8deg) translateZ(10px)}
+.m-glass{background:color-mix(in srgb,var(--m-card) 72%,transparent);backdrop-filter:blur(14px)}
 @media (prefers-reduced-motion:reduce){*{animation-duration:.001s!important;transition-duration:.001s!important}}
 .m-hero{position:relative;overflow:hidden;margin:0 0 16px;padding:26px 20px;border-radius:18px;background:linear-gradient(135deg,color-mix(in srgb,var(--m-accent) 26%,var(--m-card)),color-mix(in srgb,var(--m-accent2) 20%,var(--m-card)));border:1px solid color-mix(in srgb,var(--m-text) 10%,transparent)}
 .m-hero h1{margin:0 0 4px;font-size:26px;font-weight:900;letter-spacing:-.4px}
@@ -10702,8 +10733,15 @@ document.addEventListener('click',function(e){ var b=e.target.closest&&e.target.
 function mCountUp(){ [].slice.call(document.querySelectorAll('[data-count]')).forEach(function(el){ var to=parseFloat(el.getAttribute('data-count'))||0; var t0=null; function f(ts){ if(!t0)t0=ts; var k=Math.min(1,(ts-t0)/700); el.textContent=String(Math.round(to*k)); if(k<1)requestAnimationFrame(f); } requestAnimationFrame(f); }); }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mCountUp);else mCountUp();
 })();`;
-  const isIslamic=/قرآن|قران|صلاة|إسلام|اسلام|أذكار|اذكار|تسبيح|قبلة|مصحف|دعاء|حديث/.test(String(name)+' '+sections.map(x=>x.title).join(' '));
-  const motif=isIslamic?'.m-hero::before{content:"";position:absolute;inset:0;opacity:.16;background-image:repeating-linear-gradient(45deg,var(--m-accent2) 0 1px,transparent 1px 14px),repeating-linear-gradient(-45deg,var(--m-accent2) 0 1px,transparent 1px 14px);pointer-events:none}.m-card{background-image:radial-gradient(circle at 100% 0,color-mix(in srgb,var(--m-accent) 7%,transparent),transparent 45%)}':'';
+  const ttl=String(name)+' '+sections.map(x=>x.title).join(' ');
+  const isIslamic=/قرآن|قران|صلاة|إسلام|اسلام|أذكار|اذكار|تسبيح|قبلة|مصحف|دعاء|حديث/.test(ttl);
+  const isGame=/لعبة|لعبه|game|3d|ثلاثي/.test(ttl);
+  const isAi=/ذكاء|ذكي|chatbot|روبوت|مساعد/.test(ttl);
+  const isSpace=/فضاء|كواكب|نجوم|مجرة|space|galaxy/.test(ttl);
+  const motif=
+    (isIslamic?'.m-hero::before{content:"";position:absolute;inset:0;opacity:.16;background-image:repeating-linear-gradient(45deg,var(--m-accent2) 0 1px,transparent 1px 14px),repeating-linear-gradient(-45deg,var(--m-accent2) 0 1px,transparent 1px 14px);pointer-events:none}.m-card{background-image:radial-gradient(circle at 100% 0,color-mix(in srgb,var(--m-accent) 7%,transparent),transparent 45%)}':'')
+    +((isGame||isSpace)?'.m-hero{background-image:radial-gradient(2px 2px at 20% 30%,#ffffffaa,transparent),radial-gradient(1.5px 1.5px at 70% 60%,#ffffff88,transparent),radial-gradient(2px 2px at 40% 80%,#ffffff77,transparent),radial-gradient(1.5px 1.5px at 85% 25%,#ffffff99,transparent),linear-gradient(135deg,color-mix(in srgb,var(--m-accent) 30%,var(--m-card)),color-mix(in srgb,var(--m-accent2) 16%,var(--m-card)))}.m-card{box-shadow:0 0 0 1px color-mix(in srgb,var(--m-accent) 14%,transparent),0 10px 30px color-mix(in srgb,var(--m-accent2) 12%,transparent)}.m-btn{box-shadow:0 0 18px color-mix(in srgb,var(--m-accent) 38%,transparent)}@keyframes mGlow{0%,100%{opacity:.45}50%{opacity:1}}.m-hero::after{animation:mGlow 3.4s ease-in-out infinite}':'')
+    +(isAi?'.m-hero{background-image:linear-gradient(to right,color-mix(in srgb,var(--m-accent) 9%,transparent) 1px,transparent 1px),linear-gradient(to bottom,color-mix(in srgb,var(--m-accent) 9%,transparent) 1px,transparent 1px),linear-gradient(135deg,color-mix(in srgb,var(--m-accent) 30%,var(--m-card)),color-mix(in srgb,var(--m-accent2) 22%,var(--m-card)));background-size:22px 22px,22px 22px,100% 100%}.m-card{backdrop-filter:blur(6px)}':'');
   return '<!--NEXA_MA_V1--><!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>'+maEsc(name)+'</title><style>'+css+motif+'</style></head><body>\n'
     +maHelperScript(dataKey)+'\n<header class="m-appbar"><span class="m-brand"><i></i>'+maEsc(name)+'</span><nav class="m-tabs" role="tablist">'+tabs+'</nav></header>\n'
     +'<main class="m-main"><div class="m-hero"><h1>'+maEsc(name)+'</h1><p>'+maEsc(sections.map(x=>x.title).slice(0,3).join(' · '))+'</p></div>'+views+'<p class="m-foot">'+maEsc(name)+' · بُني بواسطة فريق وكلاء NEXA</p></main>\n'
@@ -10786,7 +10824,19 @@ async function multiAgentBuild(text, body, nameHint){
       booking:'تقويم، خيارات وقت، ملخص حجز، وتأكيد أنيق.',
       game:'ألوان جريئة، حركات ممتعة، نقاط ومستويات، وأزرار كبيرة للمس.',
       notes:'دفترملاحظات ورقي أنيق، بحث سريع، ألوان وسوم، وتثبيت ملاحظات.',
-      education:'أكاديمي منظم: بطاقات دروس، تقدم واضح، وألوان هادئة.'
+      education:'أكاديمي منظم: بطاقات دروس، تقدم واضح، وألوان هادئة.',
+      ai:'واجهة ذكاء اصطناعي مستقبلية: داكن مع توهج سيان/بنفسجي، فقاعات محادثة أنيقة، مؤشر كتابة متحرك، بطاقات شفافة، وأيقونات SVG للروبوت والموجة الصوتية.',
+      chat:'واجهة محادثة نظيفة: فقاعات متمايزة، أوقات ورسائل نظام، حقل إدخال ثابت أسفل، وحالات «يكتب» و«لا رسائل».',
+      game:'لعبة ممتعة: ألوان نيون جريئة، توهج، حركات سريعة، نقاط ومستويات، أزرار كبيرة للمس، وتأثيرات انتقال. إن طُلب 3D فاستخدم مشهد CSS 3D حقيقياً (perspective + transform-style:preserve-3d + rotateX/Y/Z) أو Canvas، مع تحكم بالسحب واللمس.',
+      space:'فضاء ساحر: خلفية نجوم متحركة، تدرجات كونية، بطاقات زجاجية، وأرقام كبيرة.',
+      dashboard: 'لوحة تحكم احترافية: شبكة بطاقات إحصائية، رسوم SVG، شرائح تصفية، وجداول مرتبة.',
+      music:'مشغل موسيقى أنيق: غلاف كبير، موجة صوتية متحركة، أزرار تحكم، وقائمة تشغيل.',
+      health:'تطبيق صحي هادئ: ألوان نعناعية، حلقات تقدم، بطاقات مهام، وأيقونات ودّية.',
+      food:'تطبيق طعام شهي: صور أطباق كبيرة، بطاقات وصفات، تقييمات، وسلة واضحة.',
+      travel:'تطبيق سفر ملهم: صور وجهات، بطاقات رحلات، خريطة مبسطة، وتفاصيل حجز.',
+      portfolio:'معرض أعمال أنيق: هيرو كبير، شبكة مشاريع، تفاصيل خفيفة، وألوان محايدة راقية.',
+      news:'تطبيق أخبار منظم: عنوان رئيسي بارز، بطاقات أخبار، شرائح تصنيف، ووقت نشر.',
+      social:'شبكة تواصل عصرية: منشورات، تفاعلات، قصص دائرية، وحقل نشر سريع.'
     };
     const promptFor=(sec,i)=>'أنت بنّاء واجهات أمامية محترف في فريق يبني تطبيق ويب كامل داخل صفحة HTML واحدة. اكتب الآن قسم «'+sec.title+'» فقط (القسم '+(i+1)+' من '+total+') من تطبيق: '+String(text).slice(0,900)+'\n'
       +'هدف هذا القسم: '+(sec.goal||sec.title)+'\n'
@@ -10868,6 +10918,15 @@ async function multiAgentBuild(text, body, nameHint){
         html=html.replace('</nav></header>', addTabs+'</nav></header>');
         html=html.replace('<p class="m-foot">', addViews+'<p class="m-foot">');
         log('essentials-guard:'+guard.length);
+      }
+      /* 5.6) ضمان 3D: مكعب CSS ثلاثي الأبعاد تفاعلي إن طُلب 3D ولم يوجد مشهد حقيقي */
+      if(/3d|ثلاثي الأبعاد|ثلاثية الأبعاد|مجسم|مكعب/i.test(T) && !/nexaCube3d/.test(html)){
+        const cubeIdx=(html.match(/data-mview="/g)||[]).length;
+        const faces=[['الأمام','translateZ(60px)'],['الخلف','rotateY(180deg) translateZ(60px)'],['اليمين','rotateY(90deg) translateZ(60px)'],['اليسار','rotateY(-90deg) translateZ(60px)'],['الأعلى','rotateX(90deg) translateZ(60px)'],['الأسفل','rotateX(-90deg) translateZ(60px)']];
+        const cube='<section class="m-view" data-mview="'+cubeIdx+'" role="tabpanel"><div class="m-sec" data-msec="'+cubeIdx+'"><h2>مكعب ثلاثي الأبعاد تفاعلي</h2><p class="m-muted">اسحب المكعب بإصبعك أو بالفأرة لتدويره في كل الاتجاهات.</p><div style="display:grid;place-items:center;height:300px;perspective:900px;margin-top:10px"><div id="nexaCube3d" style="width:120px;height:120px;position:relative;transform-style:preserve-3d;transform:rotateX(-18deg) rotateY(32deg);cursor:grab;touch-action:none">'+faces.map(f=>'<div style="position:absolute;inset:0;display:grid;place-items:center;font-weight:800;font-size:15px;color:#fff;border:1px solid rgba(255,255,255,.35);background:linear-gradient(135deg,rgba(120,60,220,.75),rgba(40,200,220,.55));transform:'+f[1]+'">'+f[0]+'</div>').join('')+'</div></div></div><script>(function(){var el=document.getElementById("nexaCube3d");if(!el)return;var rx=-18,ry=32,dr=false,px=0,py=0;function ap(){el.style.transform="rotateX("+rx+"deg) rotateY("+ry+"deg)"}el.addEventListener("pointerdown",function(e){dr=true;px=e.clientX;py=e.clientY;el.setPointerCapture(e.pointerId);el.style.cursor="grabbing"});el.addEventListener("pointermove",function(e){if(!dr)return;ry+=(e.clientX-px)*0.7;rx-=(e.clientY-py)*0.7;px=e.clientX;py=e.clientY;ap()});["pointerup","pointercancel","pointerleave"].forEach(function(k){el.addEventListener(k,function(){dr=false;el.style.cursor="grab"})});})();<\/script></section>';
+        html=html.replace('<p class="m-foot">', cube+'<p class="m-foot">');
+        html=html.replace('</nav></header>','<button type="button" role="tab" aria-selected="false" class="m-tab" data-mtab="'+cubeIdx+'">مكعب 3D</button></nav></header>');
+        log('3d-guard');
       }
     }catch(e){}
     /* 6) المختبر */
@@ -11296,7 +11355,7 @@ async function multiAgentBuild(text, body, nameHint){
     if(!busy && text && isRefineIntent(text) && lastApp()){ if(await refineInChat(text)) return; }
     return origSend.apply(this, arguments);
   };
-  try{ window.multiAgentBuild=multiAgentBuild; window.buildInChat=buildInChat; }catch(e){}
+  try{ window.multiAgentBuild=multiAgentBuild; window.buildInChat=buildInChat; window.pickTpl=pickTpl; window.normalizeResult=normalizeResult; }catch(e){}
   /* restore cards when a saved chat is opened */
   setTimeout(()=>{
     try{
