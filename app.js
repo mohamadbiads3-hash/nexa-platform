@@ -10650,6 +10650,32 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--m-accent);padding
 .m-toast{position:fixed;bottom:18px;left:50%;transform:translate(-50%,20px);background:var(--m-text);color:var(--m-bg);padding:9px 18px;border-radius:99px;font-size:13px;font-weight:700;opacity:0;pointer-events:none;transition:all .25s;z-index:99;max-width:90vw}
 .m-toast.on{opacity:1;transform:translate(-50%,0)}
 .m-foot{text-align:center;color:var(--m-muted);font-size:12px;padding:8px 0 0}
+@keyframes mFadeUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes mPop{0%{transform:scale(.92);opacity:0}100%{transform:scale(1);opacity:1}}
+@keyframes mShimmer{0%{background-position:-300px 0}100%{background-position:300px 0}}
+@keyframes mSpin{to{transform:rotate(360deg)}}
+@keyframes mPulse{0%,100%{opacity:.55}50%{opacity:1}}
+@keyframes mRipple{to{transform:scale(4);opacity:0}}
+.m-sec,.m-card{animation:mFadeUp .35s ease both}
+.m-view.on .m-card:nth-child(2){animation-delay:.05s}
+.m-view.on .m-card:nth-child(3){animation-delay:.1s}
+.m-btn{position:relative;overflow:hidden}
+.m-btn .m-ripple{position:absolute;border-radius:50%;background:#ffffff55;transform:scale(0);animation:mRipple .55s ease-out forwards;pointer-events:none}
+.m-skel{height:14px;border-radius:8px;background:linear-gradient(90deg,color-mix(in srgb,var(--m-text) 8%,transparent) 25%,color-mix(in srgb,var(--m-text) 16%,transparent) 37%,color-mix(in srgb,var(--m-text) 8%,transparent) 63%);background-size:400px 100%;animation:mShimmer 1.2s infinite linear}
+.m-spin{width:16px;height:16px;border:2px solid color-mix(in srgb,var(--m-text) 25%,transparent);border-top-color:var(--m-accent);border-radius:50%;display:inline-block;animation:mSpin .7s linear infinite;vertical-align:-3px}
+.m-empty{text-align:center;padding:26px 12px;color:var(--m-muted)}
+.m-empty b{display:block;font-size:15px;color:var(--m-text);margin-bottom:4px}
+.m-empty .m-empty-ic{font-size:30px;display:block;margin-bottom:8px;opacity:.8}
+.m-ok{color:#16a34a}.m-warn{color:#d97706}.m-danger{color:#dc2626}
+.m-progress{height:8px;border-radius:99px;background:color-mix(in srgb,var(--m-text) 10%,transparent);overflow:hidden}
+.m-progress i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--m-accent),var(--m-accent2));transition:width .6s ease}
+.m-chip{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:99px;border:1px solid color-mix(in srgb,var(--m-text) 15%,transparent);font-size:12.5px;cursor:pointer;user-select:none}
+.m-chip.on{background:var(--m-accent);color:#fff;border-color:transparent}
+.m-float{position:fixed;inset-inline-end:18px;bottom:18px;z-index:40;width:52px;height:52px;border-radius:50%;display:grid;place-items:center;font-size:22px;box-shadow:0 10px 30px color-mix(in srgb,var(--m-accent) 45%,transparent);background:linear-gradient(135deg,var(--m-accent),var(--m-accent2));color:#fff;border:0;animation:mPop .3s ease}
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--m-text) 22%,transparent);border-radius:99px}
+::-webkit-scrollbar-track{background:transparent}
+@media (prefers-reduced-motion:reduce){*{animation-duration:.001s!important;transition-duration:.001s!important}}
 .m-hero{position:relative;overflow:hidden;margin:0 0 16px;padding:26px 20px;border-radius:18px;background:linear-gradient(135deg,color-mix(in srgb,var(--m-accent) 26%,var(--m-card)),color-mix(in srgb,var(--m-accent2) 20%,var(--m-card)));border:1px solid color-mix(in srgb,var(--m-text) 10%,transparent)}
 .m-hero h1{margin:0 0 4px;font-size:26px;font-weight:900;letter-spacing:-.4px}
 .m-hero p{margin:0;color:color-mix(in srgb,var(--m-text) 78%,transparent);font-size:13.5px}
@@ -10672,6 +10698,9 @@ var saved='0';try{saved=localStorage.getItem('nexa_ma_tab')||'0'}catch(e){}
 if(!tabs.some(function(b){return b.getAttribute('data-mtab')===String(saved)}))saved='0';
 show(saved);
 window.addEventListener('error',function(){try{if(window.NexaUI)NexaUI.toast('حدث خطأ غير متوقع، وبقية التطبيق يعمل')}catch(e){}});
+document.addEventListener('click',function(e){ var b=e.target.closest&&e.target.closest('.m-btn'); if(!b) return; try{ var r=b.getBoundingClientRect(); var sp=document.createElement('span'); sp.className='m-ripple'; var d=Math.max(r.width,r.height); sp.style.width=sp.style.height=d+'px'; sp.style.left=(e.clientX-r.left-d/2)+'px'; sp.style.top=(e.clientY-r.top-d/2)+'px'; b.appendChild(sp); setTimeout(function(){ sp.remove(); },600); }catch(x){} });
+function mCountUp(){ [].slice.call(document.querySelectorAll('[data-count]')).forEach(function(el){ var to=parseFloat(el.getAttribute('data-count'))||0; var t0=null; function f(ts){ if(!t0)t0=ts; var k=Math.min(1,(ts-t0)/700); el.textContent=String(Math.round(to*k)); if(k<1)requestAnimationFrame(f); } requestAnimationFrame(f); }); }
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mCountUp);else mCountUp();
 })();`;
   const isIslamic=/قرآن|قران|صلاة|إسلام|اسلام|أذكار|اذكار|تسبيح|قبلة|مصحف|دعاء|حديث/.test(String(name)+' '+sections.map(x=>x.title).join(' '));
   const motif=isIslamic?'.m-hero::before{content:"";position:absolute;inset:0;opacity:.16;background-image:repeating-linear-gradient(45deg,var(--m-accent2) 0 1px,transparent 1px 14px),repeating-linear-gradient(-45deg,var(--m-accent2) 0 1px,transparent 1px 14px);pointer-events:none}.m-card{background-image:radial-gradient(circle at 100% 0,color-mix(in srgb,var(--m-accent) 7%,transparent),transparent 45%)}':'';
@@ -10778,7 +10807,9 @@ async function multiAgentBuild(text, body, nameHint){
       +'7) ممنوع TODO أو placeholder أو lorem ipsum أو "قريباً" أو قسم فارغ. المحتوى عربي واضح وذي قيمة.\n'
       +'8) الكود يجب أن يكون صالح الصياغة 100% (JavaScript ووسوم HTML متوازنة) لأنه سيعمل فوراً دون مراجعة بشرية.\n'
       +'9) التصميم متجاوب: أضف @media لعرض الهاتف (≤640px) واضبط الشبكات والخطوط والمساحات.\n'
-      +'10) بيانات تجريبية واقعية ومتناسقة بدل قيم عشوائية، مع حالات فارغة واضحة.';
+      +'10) بيانات تجريبية واقعية ومتناسقة بدل قيم عشوائية، مع حالات فارغة واضحة.\n'
+      +'11) تصميم حي: حركات انتقال خفيفة (transition/animation)، حالة تحميل (spinner أو skeleton) قبل البيانات، وحالة فارغة أنيقة عند عدم وجود بيانات.\n'
+      +'12) أيقونات SVG داخلية متناسقة بدل الاعتماد على الإيموجي فقط، وأهداف لمس كبيرة (≥44px) وألوان تباين واضحة.';
     const runPool=async(items,limit,fn)=>{
       let next=0;
       const workers=[]; const n=Math.min(limit,items.length);
@@ -10812,6 +10843,33 @@ async function multiAgentBuild(text, body, nameHint){
     /* 5) المدمج (حتمي) */
     status('🧩 المدمج: يوحّد الأقسام في تطبيق واحد...');
     let html=maIntegrate(name,sections,frags,pal);
+    /* 5.4) ضمان البنية: إن كسر مقتطفٌ ما بنية العروض أعِد بناء الأقسام حتمياً */
+    try{
+      const viewCount=(html.match(/class="m-view/g)||[]).length;
+      if(viewCount<sections.length){
+        log('structure-guard:'+viewCount+'/'+sections.length);
+        const ctx2={domain:domain,domains:domains,request:text,name:name,apiCtx:apiCtx,usedKinds:{}};
+        html=maIntegrate(name,sections,sections.map((sec2,i)=>maFallbackSection(i,sec2,ctx2)),pal);
+      }
+    }catch(e){}
+    /* 5.5) ضمان الميزات الجوهرية: إن غاب قلب الطلب أضف قسماً حتمياً يعمل فعلاً */
+    try{
+      const T=String(text)+' '+String(name);
+      const guard=[];
+      if(/مواقيت|صلاة|أذان|اذان/.test(T) && !/aladhan/i.test(html)) guard.push({title:'مواقيت الصلاة',goal:'مواقيت الصلاة اليوم لمدينتك عبر Aladhan مع الصلاة القادمة'});
+      if(/قرآن|قران|سورة|مصحف/.test(T) && !/alquran\.cloud/i.test(html)) guard.push({title:'القرآن الكريم',goal:'قراءة السور عبر Alquran Cloud'});
+      if(/طقس|حرارة|الأمطار/.test(T) && !/open-meteo/i.test(html)) guard.push({title:'حالة الطقس',goal:'الطقس الحالي والتوقعات عبر Open-Meteo'});
+      if(/حاسبة|آلة حاسبة|calculator/i.test(T) && !/data-key/.test(html)) guard.push({title:'الآلة الحاسبة',goal:'آلة حاسبة كاملة تعمل'});
+      if(guard.length){
+        const ctxG={domain:domain,domains:domains,request:text,name:name,apiCtx:apiCtx,usedKinds:{}};
+        const startIdx=sections.length;
+        const addTabs=guard.map((x,i)=>'<button type="button" role="tab" aria-selected="false" class="m-tab" data-mtab="'+(startIdx+i)+'">'+maEsc(x.title)+'</button>').join('');
+        const addViews=guard.map((x,i)=>'<section class="m-view" data-mview="'+(startIdx+i)+'" role="tabpanel">'+maFallbackSection(startIdx+i,x,ctxG)+'</section>').join('');
+        html=html.replace('</nav></header>', addTabs+'</nav></header>');
+        html=html.replace('<p class="m-foot">', addViews+'<p class="m-foot">');
+        log('essentials-guard:'+guard.length);
+      }
+    }catch(e){}
     /* 6) المختبر */
     status('🧪 المختبر: يشغّل التطبيق ويجمع الأخطاء...');
     let v={errors:[],text:''};
@@ -10893,6 +10951,10 @@ async function multiAgentBuild(text, body, nameHint){
       const inputs=(html.match(/<input\b[^>]*>/gi)||[]).filter(x=>!/type=["'](?:hidden|submit|button|checkbox|radio)["']/i.test(x));
       const noLbl=inputs.filter(x=>!/aria-label|\bid=/.test(x)).length;
       if(noLbl) reviewProbs.push(noLbl+' حقل إدخال بدون تسمية');
+      /* حيوية وتجربة استخدام */
+      if(!/@keyframes|transition\s*:/i.test(html)) reviewProbs.push('لا توجد حركات أو انتقالات بصرية');
+      if(/fetch\s*\(/.test(html) && !/(m-spin|m-skel|skeleton|جارٍ|تحميل|loading|spin-dot)/i.test(html)) reviewProbs.push('لا توجد حالة تحميل مع طلبات الشبكة');
+      if(!/(m-empty|حالة فارغة|لا توجد|لا يوجد)/.test(html)) reviewProbs.push('لا توجد حالة فارغة واضحة');
     }catch(e){}
     if(reviewProbs.length && remain()>55000){
       status('🛠️ المراجع: يكمل النواقص ('+reviewProbs.length+')...');
