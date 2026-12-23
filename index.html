@@ -33,7 +33,6 @@
     <nav class="side-nav">
       <button id="libraryNav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg> المكتبة</button>
       <button id="imageNav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="M21 15l-5-5L5 21"/></svg> إنشاء صورة</button>
-      <button id="searchNav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg> محرك البحث</button>
       <button id="studioNav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg> استوديو التطبيقات</button>
       <button id="browserNav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 4 5.6 4 9s-1.5 6.4-4 9c-2.5-2.6-4-5.6-4-9s1.5-6.4 4-9z"/></svg> متصفح NEXA</button>
       <button id="ownerNav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="7" width="16" height="12" rx="3"/><path d="M12 3v4M8 13h.01M16 13h.01M9 16h6"/></svg> وكيل NEXA <span class="own-tag">المالك</span></button>
@@ -534,44 +533,67 @@
       </div>
     </section>
 
-    <!-- Owner agent view -->
+    <!-- Owner tools view -->
     <section class="view" id="ownerView">
       <div class="scroll"><div class="oa-wrap">
         <div class="oa-head">
           <div class="oa-head-main">
-            <h1>وكيل NEXA <span class="oa-owner-badge">للمالك</span></h1>
-            <p class="lib-sub">مركز واحد لكل أدوات المنصة: ابحث في الويب، ابنِ تطبيقاً كاملاً، افتح موقعاً في المتصفح، أنشئ صورة، حلّل ملفاً، اكتب كوداً أو اسأل أي شيء.</p>
+            <h1>مركز المالك <span class="oa-owner-badge">أدوات المنصة</span></h1>
+            <p class="lib-sub">كل أدوات NEXA في مكان واحد تُشغَّل مباشرةً — هذا القسم غير مربوط بالذكاء الاصطناعي.</p>
           </div>
           <div class="oa-account" id="oaAccount"></div>
         </div>
 
-        <div class="oa-tools" id="oaTools">
-          <button type="button" data-oa="auto" class="on">✨ تلقائي</button>
-          <button type="button" data-oa="search">🔎 بحث الويب</button>
-          <button type="button" data-oa="build">🛠️ بناء تطبيق</button>
-          <button type="button" data-oa="browser">🌐 المتصفح</button>
-          <button type="button" data-oa="image">🎨 صورة</button>
-          <button type="button" data-oa="file">📄 ملف</button>
-          <button type="button" data-oa="code">💻 كود</button>
-          <button type="button" data-oa="chat">💬 محادثة</button>
+        <div class="oa-toolsearch">
+          <span class="oa-toolsearch-ic">🔎</span>
+          <input id="oaSearchQ" placeholder="ابحث في الويب عبر المتصفح… أو أدخل رابطاً مباشرة">
+          <button class="btn-dark" id="oaSearchGo">فتح في المتصفح</button>
         </div>
 
-        <div class="oa-inputrow">
-          <textarea id="oaInput" rows="2" placeholder="اطلب أي شيء… مثال: ابحث عن آخر أخبار الذكاء الاصطناعي، أو ابنِ تطبيق مهام، أو افتح example.com"></textarea>
-          <button class="btn-dark" id="oaSend">تشغيل</button>
+        <div class="oa-grid" id="oaGrid">
+          <div class="oa-card">
+            <div class="oa-card-ic">🌐</div>
+            <b>متصفح NEXA</b>
+            <p>تصفّح المواقع داخل المنصة مع وضع القارئ والرجوع والتقدّم وسجل التنقل.</p>
+            <button type="button" class="oa-mini" data-oago="browser">فتح المتصفح</button>
+          </div>
+          <div class="oa-card">
+            <div class="oa-card-ic">🛠️</div>
+            <b>استوديو التطبيقات</b>
+            <p>ابنِ تطبيقات ومواقع كاملة بالذكاء الاصطناعي، أو من داخل المحادثة، مع معاينة وتحميل ZIP.</p>
+            <button type="button" class="oa-mini" data-oago="studio">فتح الاستوديو</button>
+          </div>
+          <div class="oa-card">
+            <div class="oa-card-ic">🎨</div>
+            <b>إنشاء صورة</b>
+            <p>صِف الصورة وستُنشأ مباشرةً، وتُحفظ في مكتبتك مع إمكانية التنزيل.</p>
+            <button type="button" class="oa-mini" data-oago="image">بدء إنشاء صورة</button>
+          </div>
+          <div class="oa-card">
+            <div class="oa-card-ic">📚</div>
+            <b>المكتبة</b>
+            <p>مشاريعك المحفوظة والصور التي أنشأتها وإحصاءات استخدامك.</p>
+            <button type="button" class="oa-mini" data-oago="library">فتح المكتبة</button>
+          </div>
+          <div class="oa-card">
+            <div class="oa-card-ic">🎓</div>
+            <b>التعليم والاختبارات</b>
+            <p>شرح أي موضوع، بطاقات تعليمية، اختبارات تفاعلية، امتحانات ومؤقت تركيز.</p>
+            <button type="button" class="oa-mini" data-oago="learn">فتح التعليم</button>
+          </div>
+          <div class="oa-card">
+            <div class="oa-card-ic">🖥️</div>
+            <b>ربط الحاسوب (جسر المهمة)</b>
+            <p>وضع «مهمة» يتحكم بجهازك، لذلك يتطلب جسراً محلياً متصلاً. اربط حاسوبك هنا أولاً.</p>
+            <button type="button" class="oa-mini" id="oaBridge">إعداد الاتصال</button>
+          </div>
+          <div class="oa-card">
+            <div class="oa-card-ic">⚙️</div>
+            <b>الإعدادات</b>
+            <p>المظهر، النماذج، الحساب، الخصوصية، الأدوات والتخصيص.</p>
+            <button type="button" class="oa-mini" data-oago="settings">فتح الإعدادات</button>
+          </div>
         </div>
-        <input type="file" id="oaFile" hidden accept=".txt,.md,.json,.csv,.tsv,.js,.mjs,.ts,.jsx,.html,.css,.py,.xml,.yaml,.yml,.log,.sql,.sh,.env.example">
-
-        <div class="oa-go" id="oaGo">
-          <span class="oa-go-lbl">انتقل إلى:</span>
-          <button type="button" data-oago="search">محرك البحث</button>
-          <button type="button" data-oago="studio">استوديو التطبيقات</button>
-          <button type="button" data-oago="browser">المتصفح</button>
-          <button type="button" data-oago="learn">التعليم</button>
-          <button type="button" data-oago="library">المكتبة</button>
-        </div>
-
-        <div class="oa-log" id="oaLog"></div>
       </div></div>
     </section>
 
