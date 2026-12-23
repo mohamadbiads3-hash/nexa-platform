@@ -1431,7 +1431,7 @@ function setBusyUI(on){
   sendBtn.hidden=on; $('#stopBtn').hidden=!on;
   if(!on)autoResize();
 }
-$('#stopBtn').onclick=()=>{stopFlag=true;toast('جارٍ إيقاف التوليد...')};
+$('#stopBtn').onclick=()=>{stopFlag=true;toast('جارٍ إيقاف التوليد...');if(window.__missionRunning){try{pcFetch('/api/pc',{method:'POST',body:JSON.stringify({op:'kill'})})}catch(e){}}};
 async function interruptible(ms){let el=0;while(el<ms&&!stopFlag){await delay(60);el+=60}return !stopFlag}
 async function liveThinking(){
   const det = document.createElement('details'); det.className = 'think think-live'; det.open = true;
@@ -6992,7 +6992,7 @@ function renderMissionCard(card,mission){
   const meta=[];
   if(mission.round&&st==='run')meta.push('الجولة '+mission.round+' من '+MISSION_MAX_ROUNDS);
   if(real)meta.push(real+' خطوة');
-  if(mission.ms)meta.push(fmtMs(mission.ms));
+  if(mission.ms&&st!=='run')meta.push(fmtMs(mission.ms));
   if(mission.model)meta.push(mission.model);
   card.className='mission-card st-'+st;
   card.dataset.status=st;
@@ -7000,8 +7000,15 @@ function renderMissionCard(card,mission){
   const planDone=plan.filter(x=>x.done).length;
   const planHtml=plan.length?'<details class="mission-plan" open><summary>📋 الخطة ('+planDone+'/'+plan.length+')</summary><div class="mp-list">'+plan.map(x=>'<div class="mp-item'+(x.done?' done':'')+'"><span class="mp-mark">'+(x.done?'✔':'○')+'</span><span class="mp-text">'+esc(x.text)+'</span></div>').join('')+'</div></details>':'';
   const confirmHtml=(mission._live&&st==='blocked')?'<div class="mission-confirm"><span class="mc-txt">🔒 هذا الإجراء خطير ويتطلب موافقتك الصريحة</span><button class="mc-yes" data-mconfirm="yes">أؤكد التنفيذ</button><button class="mc-no" data-mconfirm="no">إلغاء</button></div>':'';
+  const progHtml=st==='run'?'<div class="mission-prog"><div class="mp-bar"><i style="width:'+Math.min(100,Math.round(((+mission.round||0)/MISSION_MAX_ROUNDS)*100))+'%"></i></div><span class="mp-elapsed" data-mission-elapsed>'+fmtMs(mission.ms||0)+'</span></div>':'';
+  const acts=[];
+  if(st!=='run'&&st!=='blocked'){
+    if((mission.touched||[]).length)acts.push('<button type="button" class="ma-btn" data-mundo="1">↩️ تراجع عن تغييرات المهمة ('+mission.touched.length+' ملف)</button>');
+    if(st==='error'||st==='max'||st==='stopped')acts.push('<button type="button" class="ma-btn" data-mresume="1">▶️ استئناف المهمة</button>');
+  }
+  const actHtml=acts.length?'<div class="mission-actions">'+acts.join('')+'</div>':'';
   card.innerHTML='<div class="mission-head"><span class="mission-ico">⚡</span><div class="mission-hd-txt"><div class="mission-title">مهمة NEXA — وكيل التحكم بالكمبيوتر</div><div class="mission-sub">'+esc(meta.join(' · ')||'وكيل حي: يخطط، ينفّذ، يرى، يتحقق')+'</div></div><span class="mission-badge '+badge[0]+'">'+badge[1]+'</span></div>'
-    +planHtml+confirmHtml
+    +planHtml+progHtml+confirmHtml+actHtml
     +(steps.length?'<details class="mission-steps"'+(opened?' open':'')+'><summary>خطوات التنفيذ ('+steps.length+')</summary><div class="mission-log">'+steps.map(missionStepHtml).join('')+'</div></details>':'');
 }
 function missionConfirmChoice(card,mission){
@@ -7375,6 +7382,8 @@ async function missionModelCall(sys,convo,attachImgs,onToken){
 async function finishMission(chat,finalText,mission,tStart,card){
   absorbMemories(finalText);
   finalText=String(finalText||'').replace(/\[\[\s*MEM\s*:[\s\S]*?\]\]/gi,'');
+  try{ clearInterval(window.__missionTick); }catch(e){}
+  window.__missionRunning=false;
   mission.ms=Math.max(0,Date.now()-tStart);
   delete mission.round;
   delete mission.sys;
@@ -7384,7 +7393,7 @@ async function finishMission(chat,finalText,mission,tStart,card){
   const body=appendAiBody();
   body.parentElement.insertBefore(card,body);
   renderMissionCard(card,mission);
-  const clean={status:mission.status,steps:mission.steps,ms:mission.ms,model:mission.model};
+  const clean={status:mission.status,steps:mission.steps,ms:mission.ms,model:mission.model,touched:mission.touched||[]};
   body.innerHTML=md(finalText);
   enhanceCodeBlocks(body);collapseLong(body);
   const idx=chat.messages.length;
@@ -7440,13 +7449,38 @@ async function runMission(chat,text,askText,tStart,attachImgs){
     convo=ck.tail.slice();
     round=Math.max(0,+ck.round||0);
     mission.plan=Array.isArray(ck.plan)?ck.plan:[];
+    mission.touched=Array.isArray(ck.touched)?ck.touched:[];
     mission.steps.push({note:'↩️ استئناف المهمة من الجولة '+round+' — أحتفظ بالسياق السابق وأكمل من حيث توقفت'});
     convo.push({role:'user',content:'استئناف: أكمل المهمة من حيث توقفت (بعد الجولة '+round+'). تحقق سريعاً من الحالة الحالية بأداة مناسبة قبل المتابعة، ولا تعِد ما أُنجز. إن كانت المهمة انتهت بالفعل فأعطِ الإجابة النهائية.'});
   }
-  const savedRound=()=>{ try{ localStorage.setItem(CKPT_KEY,JSON.stringify({chatId:chat.id,round,plan:mission.plan||[],tail:convo.slice(-8).map(m=>({role:m.role,content:String(m.content||'').slice(0,3500)})),ts:Date.now()})); }catch(e){} };
+  const savedRound=()=>{ try{ localStorage.setItem(CKPT_KEY,JSON.stringify({chatId:chat.id,round,plan:mission.plan||[],touched:mission.touched||[],tail:convo.slice(-8).map(m=>({role:m.role,content:String(m.content||'').slice(0,3500)})),ts:Date.now()})); }catch(e){} };
   let finalText='',pendingAttach=(attachImgs&&attachImgs.length)?attachImgs:null,blocked=null,lastSig='',repeatN=0,lastHadFail=false,narrN=0,badN=0,parseFail=false;
   let builtFiles=0,verified=false,gateN=0;
+  card.addEventListener('click', async (e)=>{
+    const un=e.target.closest('[data-mundo]');
+    if(un){
+      if(!(mission.touched||[]).length||un.disabled)return;
+      if(!confirm('استرجاع كل الملفات التي عدّلتها هذه المهمة ('+mission.touched.length+' ملف) من النسخ الاحتياطية؟'))return;
+      un.disabled=true;un.textContent='جارٍ التراجع...';
+      const res=[];
+      for(const p of mission.touched.slice()){
+        try{ const r=await pcFetch('/api/pc',{method:'POST',body:JSON.stringify({op:'restore',path:p})}); if(r&&r.ok){ res.push('✓ '+p); mission.touched=mission.touched.filter(x=>x!==p); } else res.push('✗ '+p); }
+        catch(err){ res.push('✗ '+p); }
+      }
+      mission.steps.push({note:'↩️ التراجع: '+res.join(' · ')});
+      renderMissionCard(card,mission);
+      return;
+    }
+    const rn=e.target.closest('[data-mresume]');
+    if(rn){
+      if(typeof busy!=='undefined'&&busy)return toast('انتظر انتهاء الرد الحالي');
+      const inp=$('#input');
+      if(inp){ inp.value='أكمل'; inp.dispatchEvent(new Event('input',{bubbles:true})); try{send()}catch(err){} }
+    }
+  });
   const INTENT_RE=/^(سأ|سوف|ساقوم|سأقوم|الآن|الان|دعني|دعنا|أولاً|اولا|خطتي|سأبدأ|سابدأ|سأنتقل|i will|i'll|let me|next\b|now i|plan\b|step \d)/i;
+  window.__missionRunning=true;
+  window.__missionTick=setInterval(()=>{ try{ mission.ms=Date.now()-tStart; const el=card.querySelector('[data-mission-elapsed]'); if(el)el.textContent=fmtMs(mission.ms); }catch(e){} },1000);
   while(round<maxR){
     if(stopFlag)break;
     round++; mission.round=round;
@@ -7542,6 +7576,19 @@ async function runMission(chat,text,askText,tStart,attachImgs){
         if(a.tool==='web'&&/^(test|appaudit|audit)$/i.test(String(a.action||'')))verified=true;
       }
       if(r.shotData)pendingAttach=[{dataUrl:r.shotData}];
+      if(r.ok&&(a.tool==='write'||a.tool==='edit')){
+        const _p=String(a.path||'').trim();
+        if(_p){ mission.touched=mission.touched||[]; if(!mission.touched.includes(_p))mission.touched.push(_p); }
+      }
+      if(r.ok&&a.tool==='write'&&/\.(m?js)$/i.test(String(a.path||''))&&String(a.content!=null?a.content:(a.text||'')).length>200){
+        try{
+          const _pth=String(a.path||'').replace(/"/g,'');
+          const _chk=await pcFetch('/api/pc',{method:'POST',body:JSON.stringify({op:'run',cmd:'node --check "'+_pth+'"',timeout:20000})});
+          const _ok=!!(_chk&&_chk.ok);
+          step.out=String(step.out||'')+'\n[فحص الصياغة node --check] '+(_ok?'سليم ✓':'فشل ✗');
+          if(!_ok)results.push('⚠️ ملاحظة: فحص الصياغة فشل للملف '+_pth+' (قد يكون مقطعاً وليس ملفاً كاملاً):\n'+String((_chk&&(_chk.err||_chk.out))||'').slice(0,700));
+        }catch(e){}
+      }
       if(!r.ok)roundFail=true;
       renderMissionCard(card,mission);scrollDown();
       if(blocked)break;

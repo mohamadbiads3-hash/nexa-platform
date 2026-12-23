@@ -156,7 +156,7 @@ function loginPage(res, code, failed, msg) {
   res.writeHead(code, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
   res.end(html);
 }
-const { exec, spawn } = require('child_process');
+const { exec, spawn, spawnSync } = require('child_process');
 const PORT = process.env.PORT || 8000, ROOT = __dirname, HOST = process.env.HOST || '127.0.0.1';
 const TOKEN = crypto.randomBytes(18).toString('hex');
 const SHOTS = path.join(ROOT, '.shots'); fs.mkdirSync(SHOTS, { recursive: true });
@@ -167,9 +167,13 @@ const MIME = { '.html':'text/html; charset=utf-8', '.css':'text/css; charset=utf
   '.apk':'application/vnd.android.package-archive', '.zip':'application/zip' };
 const json = (res, code, obj) => { res.writeHead(code, {'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'}); res.end(JSON.stringify(obj)); };
 const readBody = req => new Promise(r => { let b=''; req.on('data',c=>b+=c); req.on('end',()=>{ try{ r(b?JSON.parse(b):{}); }catch(e){ r({}); } }); });
+let activeChild = null;
 function sh(cmd, timeout=30000){
-  return new Promise(r => exec(cmd, { timeout, maxBuffer: 8*1024*1024, encoding: 'buffer', windowsHide: true },
-    (e, so, se) => r({ code: e ? ((e.code && Number.isInteger(e.code)) ? e.code : 1) : 0, out: (so||'').toString('utf8').trim(), err: (se||'').toString('utf8').trim() })));
+  return new Promise(r => {
+    const child = exec(cmd, { timeout, maxBuffer: 8*1024*1024, encoding: 'buffer', windowsHide: true },
+      (e, so, se) => { if (activeChild === child) activeChild = null; r({ code: e ? ((e.code && Number.isInteger(e.code)) ? e.code : 1) : 0, out: (so||'').toString('utf8').trim(), err: (se||'').toString('utf8').trim() }); });
+    activeChild = child;
+  });
 }
 function cleanPsErr(err){
   if (!err) return '';
@@ -1086,6 +1090,18 @@ async function api(req, res, u){
       if (op === 'env') {
         fs.mkdirSync(NEXA_WORK, { recursive: true });
         return json(res, 200, { ok: true, home: os.homedir(), desktop: desktopDir(), workspace: NEXA_WORK, platform: os.platform() + ' ' + os.arch(), host: os.hostname(), node: process.version, date: new Date().toISOString() });
+      }
+      if (op === 'kill') {
+        try {
+          if (activeChild && activeChild.pid) {
+            const pid = activeChild.pid;
+            const k = spawnSync('taskkill', ['/pid', String(pid), '/T', '/F'], { windowsHide: true, encoding: 'utf8' });
+            activeChild = null;
+            logCommand('kill ' + pid, k.status === 0 ? 0 : 1);
+            return json(res, 200, { ok: k.status === 0, killed: pid, out: String((k.stdout || '') + (k.stderr || '')).slice(0, 500) });
+          }
+          return json(res, 200, { ok: true, killed: 0, out: 'لا أمر جارٍ حالياً' });
+        } catch (e) { return json(res, 500, { ok: false, error: String(e.message || e).slice(0, 300) }); }
       }
       if (op === 'run') {
         const cmd = String(body.cmd || '');

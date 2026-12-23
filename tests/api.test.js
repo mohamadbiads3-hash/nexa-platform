@@ -238,6 +238,8 @@ test('جسر /api/pc لوكيل المهمة يعمل ومحمي', async () => {
   const env = await (await fetch(base + '/api/pc', { method: 'POST', headers: H(), body: JSON.stringify({ op: 'env' }) })).json();
   assert.equal(env.ok, true);
   assert.ok(env.workspace && env.desktop && env.home);
+  const idleKill = await (await fetch(base + '/api/pc', { method: 'POST', headers: H(), body: JSON.stringify({ op: 'kill' }) })).json();
+  assert.equal(idleKill.ok, true);
   const dir = '_nexa_pc_test_' + process.pid;
   const tmp = path.join(os.homedir(), 'NEXA-Projects', dir);
   let shotFile = null, zipFile = null;
