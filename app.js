@@ -6075,7 +6075,9 @@ localStorage.setItem('nexa2_only_nvidia','1');
       {name:'Gemma 3 4B',label:'NVIDIA · Gemma',desc:'gemma-3-4b-it - غير متاح من حسابك حالياً',tag:'NVIDIA',cloud:'nvidia',cloudModel:'google/gemma-3-4b-it',group:0},
       {name:'Nemotron Lightning',label:'NVIDIA · Lightning',desc:'nemotron-3.5-lightning-30b-a3b - سريع',tag:'NVIDIA',cloud:'nvidia',cloudModel:'nvidia/nemotron-3.5-lightning-30b-a3b',group:0},
       {name:'Nemotron Bolt',label:'NVIDIA · Bolt',desc:'nemotron-3.5-bolt-e4b - غير متاح من حسابك حالياً',tag:'NVIDIA',cloud:'nvidia',cloudModel:'nvidia/nemotron-3.5-bolt-e4b',group:0},
-      {name:'Nemotron Nano Omni',label:'NVIDIA · Nano',desc:'nemotron-3-nano-omni-30b-a3b-reasoning - استدلال',tag:'NVIDIA',cloud:'nvidia',cloudModel:'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning',group:0}
+      {name:'Nemotron Nano Omni',label:'NVIDIA · Nano',desc:'nemotron-3-nano-omni-30b-a3b-reasoning - استدلال',tag:'NVIDIA',cloud:'nvidia',cloudModel:'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning',group:0},
+      {name:'Laguna XS',label:'NVIDIA · Laguna',desc:'poolside/laguna-xs-2.1 - سريع وخفيف (اختُبر ويعمل)',tag:'NVIDIA',cloud:'nvidia',cloudModel:'poolside/laguna-xs-2.1',group:0},
+      {name:'Inkling 2 Small',label:'NVIDIA · Inkling',desc:'thinkingmachines/inkling-2-small - يفكر كثيراً (بطيء لكنه يعمل)',tag:'NVIDIA',cloud:'nvidia',cloudModel:'thinkingmachines/inkling-2-small',group:0}
     ];
   };
 })();
