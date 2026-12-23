@@ -1153,17 +1153,19 @@ function isPhoneDevice(){
   }catch(e){ return false; }
 }
 function setMode(m, _forced){
-  if(m==='mission'&&isPhoneDevice()){ toast('⚡ وضع «مهمة» متاح على الحاسوب فقط'); m='chat'; }
   if(m==='mission'&&!_forced){
-    pcBridgeReady().then(ok=>{ if(ok) setMode('mission',true); else openBridgeDialog(); });
-    return;
+    if(isPhoneDevice()||window.__pcBridgeOK===true){ /* phones run the mission in cloud mode; desktops use the bridge when known */ }
+    else{
+      pcBridgeReady().then(ok=>{ window.__pcBridgeOK=ok; if(ok) setMode('mission',true); else openBridgeDialog(); });
+      return;
+    }
   }
   mode=m;
   $$('#modePills .pill[data-mode]').forEach(b=>b.classList.toggle('on',b.dataset.mode===m));
   $('#imgRatioRow').hidden=m!=='image';
   input.placeholder=PLACEHOLDERS[m]||PLACEHOLDERS.chat;
   const mp=document.querySelector('#modePills .pill[data-mode="mission"]');if(mp)mp.classList.remove('armed');
-  if(m==='mission')toast('⚡ وضع المهمة: اكتب المهمة وسينفّذها NEXA على جهازك خطوة بخطوة حتى الاكتمال');
+  if(m==='mission')toast(isPhoneDevice()?'⚡ وضع المهمة (سحابي): سأنفّذ المهمة عبر متصفح المنصة وأدواتها':'⚡ وضع المهمة: اكتب المهمة وسينفّذها NEXA على جهازك خطوة بخطوة حتى الاكتمال');
   input.focus();
 }
 let imgRatio='wide';
@@ -7039,6 +7041,20 @@ async function execMissionTool(a,ctx){
   const tool=a.tool;
   const num=v=>{const x=+v;return Number.isFinite(x)?x:0};
   try{
+    if(tool==='build'){
+      const desc=String(a.desc||a.text||a.prompt||a.request||'').trim();
+      if(!desc) return {ok:false,out:'وصف التطبيق مطلوب (desc)',brief:'وصف فارغ'};
+      const maFn=window.multiAgentBuild||(typeof multiAgentBuild==='function'?multiAgentBuild:null);
+      if(!maFn) return {ok:false,out:'أداة البناء غير متاحة في هذه البيئة',brief:'غير متاح'};
+      const strong='ابنِ تطبيقاً ويب كاملاً ومتقناً بجودة إنتاجية: تصميم عصري أنيق متجاوب (RTL عربي)، ألوان متناسقة، حركات لطيفة، بيانات تجريبية واقعية، منطق فعّال بلا أي placeholder، وحالات فارغة وأخطاء معالَجة. نفّذ هذا الطلب بدقة:\n'+desc;
+      let html='';
+      try{ html=await maFn(strong, document.createElement('div'), String(a.name||desc).slice(0,40)); }catch(e){ html=''; }
+      if(!html) return {ok:false,out:'تعذّر بناء التطبيق. جرّب وصفاً أوضح.',brief:'فشل البناء'};
+      if(ctx.mission){ ctx.mission.builtApps=ctx.mission.builtApps||[]; ctx.mission.builtApps.push({name:String(a.name||desc).slice(0,40),html,ts:Date.now()}); }
+      let vinfo='';
+      try{ if(typeof validateAppCode==='function'){ const v=await validateAppCode(html); vinfo=(v&&v.errors&&v.errors.length)?('\n⚠️ فحص التشغيل وجد أخطاء: '+v.errors.slice(0,3).join(' | ')+' — اطلب إصلاحها ببناء جديد يذكرها.'):'\nفحص التشغيل: سليم ✓'; } }catch(e){}
+      return {ok:true,out:'بُني التطبيق «'+String(a.name||desc).slice(0,40)+'» بنجاح ('+html.length+' حرف). سيظهر كبطاقة تطبيق قابلة للمعاينة بعد انتهاء المهمة.'+vinfo,brief:'بُني تطبيق'};
+    }
     if(tool==='wait'){
       const ms=Math.max(100,Math.min(10000,Math.round(+a.ms||1000)));
       const ok=await interruptible(ms);
@@ -7184,12 +7200,66 @@ async function execMissionTool(a,ctx){
     return {ok:false,out:'استجابة غير متوقعة',brief:'خطأ'};
   }catch(e){ return {ok:false,out:String((e&&e.message)||e).slice(0,600),brief:'خطأ غير متوقع'}; }
 }
+function missionCloudSysPrompt(){
+  return 'أنت NEXA Mission في الوضع السحابي (على الهاتف) — وكيل ذكي ينفّذ طلب المستخدم داخل منصة NEXA عبر متصفح المنصة وأدواتها، دون التحكم بجهاز المستخدم (لا يوجد جسر حاسوب هنا). تتحدث العربية دائماً.\n\n'
+    + 'صفحة المنصة الحالية: ' + location.href + '\n\n'
+    + '## الأدوات — أرسل [[DO:{...}]] في سطر مستقل (حتى ' + MISSION_MAX_ACTS + ' أداة في الرد)\n'
+    + '- browser: {"tool":"browser","action":"open","url":"https://..."} لفتح موقع، أو {"tool":"browser","action":"search","query":"..."} للبحث في الويب عبر المتصفح، أو {"tool":"browser","action":"read"} لقراءة الصفحة المفتوحة، أو {"tool":"browser","action":"click","selector":"text=نص"}، أو {"tool":"browser","action":"type","selector":"input[name=q]","text":"..."}.\n'
+    + '- build: {"tool":"build","desc":"وصف التطبيق بدقة","name":"اسم التطبيق"} لبناء تطبيق ويب كامل يظهر كبطاقة قابلة للمعاينة بعد المهمة.\n'
+    + '- wait: {"tool":"wait","ms":800}.\n\n'
+    + '## القواعد\n'
+    + '- نفّذ الخطوات فعلياً، لا تكتفِ بالوصف أو الوعود.\n'
+    + '- قبل النقر أو الكتابة اقرأ الصفحة أولاً لترى العناصر المتاحة.\n'
+    + '- لا تدّعِ رؤية شيء لم تقرأه.\n'
+    + '- عند اكتمال المهمة اكتب الإجابة النهائية بالعربية دون أي وسم.\n'
+    + '- المهام الطويلة قسمها لخطوات قصيرة، وستصل نتيجة كل خطوة في الجولة التالية.\n';
+}
+async function execCloudMissionTool(a,ctx){
+  let tool=a.tool;
+  if(tool==='web'){ a={...a,tool:'browser'}; tool='browser'; }
+  try{
+    if(tool==='build'||tool==='wait') return await execMissionTool(a,ctx);
+    if(tool==='browser'){
+      if(!window.NexaBrowser) return {ok:false,out:'متصفح المنصة غير متاح الآن',brief:'غير متاح'};
+      const act=String(a.action||'open');
+      if(act==='open'){
+        const u=String(a.url||'').trim();
+        if(!u) return {ok:false,out:'url مطلوب',brief:'رابط فارغ'};
+        await NexaBrowser.open(u);
+        const cur=NexaBrowser.state()||{};
+        return {ok:true,out:'فُتحت الصفحة: '+(cur.title||u)+' ('+(cur.textLen||0)+' حرف مقروء) · الرابط: '+(cur.url||u),brief:'فُتحت الصفحة'};
+      }
+      if(act==='search'){
+        const q=String(a.query||a.q||a.text||'').trim();
+        if(!q) return {ok:false,out:'query مطلوب',brief:'بحث فارغ'};
+        await NexaBrowser.open('https://html.duckduckgo.com/html/?q='+encodeURIComponent(q));
+        const txt=await NexaBrowser.read();
+        return {ok:true,out:'نتائج البحث عن «'+q+'»:\n'+String(txt||'').slice(0,5000),brief:'بحث في المتصفح'};
+      }
+      if(act==='read'){
+        const t=await NexaBrowser.read();
+        return {ok:!!t,out:t?String(t).slice(0,9000):'لا يوجد محتوى مقروء في الصفحة الحالية',brief:t?'قُرئت الصفحة':'لا محتوى'};
+      }
+      if(act==='click'){
+        const ok=await NexaBrowser.click(String(a.selector||''));
+        return {ok:!!ok,out:ok?'نُقر على: '+a.selector:'لم يُعثر على العنصر: '+a.selector,brief:ok?'نقر':'لم يُوجد'};
+      }
+      if(act==='type'){
+        const ok=await NexaBrowser.type(String(a.selector||''),String(a.text||''));
+        return {ok:!!ok,out:ok?'كُتب في الحقل: '+a.selector:'لم يُعثر على الحقل',brief:ok?'كتابة':'لم يُوجد'};
+      }
+      return {ok:false,out:'إجراء متصفح غير معروف: '+act,brief:'غير معروف'};
+    }
+    return {ok:false,out:'الأداة «'+tool+'» غير متاحة في الوضع السحابي (الهاتف). المتاح: browser (open/search/read/click/type)، build، wait.',brief:'غير متاح سحابياً'};
+  }catch(e){ return {ok:false,out:String((e&&e.message)||e).slice(0,500),brief:'خطأ'}; }
+}
 function missionSysPrompt(env){
   return 'أنت «NEXA Mission» — وكيل تحكم حقيقي بجهاز المستخدم (Windows) يعمل محلياً داخل منصة NEXA. مهمتك إنجاز طلب المستخدم فعلياً على الجهاز خطوة بخطوة بأعلى دقة وسرعة، مهما كانت المهمة معقدة: إنشاء تطبيقات كاملة، أتمتة سطح المكتب، التحكم بالفأرة ولوحة المفاتيح، ولعب ألعاب المتصفح والتغلب عليها. أنت لا تدّعي ولا تتخيل: كل شيء تتحقق منه بأداة حقيقية وتراه بعينك عبر لقطات الشاشة.\n\n'
     +'## بيئة الجهاز الآن\n'
     +(env?('- مجلد المستخدم: '+env.home+'\n- سطح المكتب: '+env.desktop+'\n- مساحة العمل للمشاريع: '+env.workspace+' (أي مسار نسبي تمرره يُحفظ هنا تلقائياً)\n- النظام: '+env.platform+' | '+env.host+' | '+env.date):'- (تعذّر قراءة البيئة)')+'\n'
     +'- منصة NEXA نفسها خادم محلي على http://localhost:8000 يخدم مجلد مشروع المنصة. معاينة أي تطبيق أنشأته: http://localhost:8000/preview/<المسار النسبي داخل مساحة العمل>/index.html (استخدمها بدل file:// لتطبيقات الويب). استخدم screen لمعرفة دقة الشاشة وموضع المؤشر والنافذة النشطة في أي وقت.\n\n'
     +'## أدواتك — وسوم JSON في سطر مستقل خارج أي كتلة كود (حتى '+MISSION_MAX_ACTS+' وسوم في الرد الواحد، ولديك حتى '+MISSION_MAX_ROUNDS+' جولة)\n'
+    +'- build: ابنِ تطبيقاً كاملاً داخل المنصة عندما يطلب المستخدم تطبيقاً/موقعاً/لعبة (بدل كتابة عشرات الملفات يدوياً): [[DO:{"tool":"build","desc":"وصف دقيق للمطلوب","name":"اسم التطبيق"}]]. التطبيق يظهر كبطاقة قابلة للمعاينة بعد المهمة.\n'
     +'- run: [[DO:{"tool":"run","cmd":"أمر PowerShell"}]] — خيار timeout بالمللي ثانية (افتراضي 90000). للبناء، الاختبار، العمليات، أي شيء.\n'
     +'- write: إنشاء/كتابة ملف كامل. **الطريقة المفضلة والأكثر أماناً للكود الطويل (HTML/CSS/JS/Python...) هي كتلة ملف**:\n'
     +'  [[FILE:myapp/index.html]]\n  <المحتوى الكامل للملف كما هو، بأي أسطر واقتباسات ورموز دون أي تهريب>\n  [[/FILE]]\n'
@@ -7432,11 +7502,8 @@ async function runMission(chat,text,askText,tStart,attachImgs){
   renderMissionCard(card,mission);
   let env=null;
   try{ env=await pcFetch('/api/pc',{method:'POST',body:JSON.stringify({op:'env'})}); }catch(e){ env=null; }
-  if(!env||!env.ok){
-    await finishMission(chat,'⚠️ تعذّر تشغيل وكيل المهمة: الجسر المحلي غير متاح. شغّل المنصة عبر «تشغيل المنصة.bat» وتأكد أن العنوان هو http://localhost:8000 ثم أعد المحاولة.',{status:'error',steps:[],model:modelLbl},tStart,card);
-    return;
-  }
-  const sys=missionSysPrompt(env);
+  const cloudMode=!env||!env.ok||isPhoneDevice();
+  const sys=cloudMode?missionCloudSysPrompt():missionSysPrompt(env);
   const prevMission=missionResumeBlock(chat,text);
   const firstUser={role:'user',content:(prevMission?prevMission+'\n\n---\n':'')+'المهمة المطلوبة من المستخدم (نفّذها على جهازي الآن حتى النهاية):\n'+String(askText||text)};
   let convo=[firstUser];
@@ -7558,12 +7625,13 @@ async function runMission(chat,text,askText,tStart,attachImgs){
       const step={tool:a.tool,label:missionToolLabel(a),input:missionToolInput(a),ok:null,ms:0};
       mission.steps.push(step);renderMissionCard(card,mission);scrollDown();
       const t0=performance.now();
-      let r=await lockMissionTool(()=>execMissionTool(a,{userConfirmed:confirmAll,mission,sys}));
+      const _exec=cloudMode?execCloudMissionTool:execMissionTool;
+      let r=await lockMissionTool(()=>_exec(a,{userConfirmed:confirmAll,mission,sys,chat}));
       if(r&&r.blocked){
         mission.status='blocked';mission._live=true;renderMissionCard(card,mission);scrollDown();
         const choice=await missionConfirmChoice(card,mission);
         mission._live=false;
-        if(choice==='yes'){ mission.status='run';r=await lockMissionTool(()=>execMissionTool(a,{userConfirmed:true,mission,sys})); }
+        if(choice==='yes'){ mission.status='run';r=await lockMissionTool(()=>_exec(a,{userConfirmed:true,mission,sys,chat})); }
         else blocked={step,act:a};
       }
       step.ms=Math.max(1,Math.round(performance.now()-t0));
@@ -7621,6 +7689,12 @@ async function runMission(chat,text,askText,tStart,attachImgs){
     mission.status='done';
   }
   await finishMission(chat,finalText,mission,tStart,card);
+  if((mission.builtApps||[]).length){
+    try{
+      mission.builtApps.forEach(x=>{ chat.messages.push({role:'ai',text:'تطبيق: '+x.name,app:x.html,files:[{name:'index.html',lang:'html',content:x.html}],ts:x.ts}); });
+      save(); renderChat(chat);
+    }catch(e){}
+  }
 }
 
 /* ================= Cloud sync: offline-first local cache + cloud database ================= */
@@ -10919,10 +10993,16 @@ async function multiAgentBuild(text, body, nameHint){
   const origSend=send;
   send=async function(preset){
     const text=(preset!==undefined?preset:((document.getElementById('input')||{}).value||'')).trim();
-    if(!busy && text && isBuild(text)) return buildInChat(text);
+    if(!busy && text && isBuild(text) && mode!=='mission'){
+      setMode('mission');
+      if(mode==='mission'){ return origSend.apply(this, arguments); }
+      try{ toast('من الآن يتم إنشاء التطبيقات من وضع المهمة ⚡'); }catch(e){}
+      return;
+    }
     if(!busy && text && isRefineIntent(text) && lastApp()){ if(await refineInChat(text)) return; }
     return origSend.apply(this, arguments);
   };
+  try{ window.multiAgentBuild=multiAgentBuild; window.buildInChat=buildInChat; }catch(e){}
   /* restore cards when a saved chat is opened */
   setTimeout(()=>{
     try{
@@ -11406,6 +11486,7 @@ async function pcBridgeReady(force){
     else{ const r=await pcFetch('/api/pc',{method:'POST',body:JSON.stringify({op:'env'})}); __pcPing=!!(r&&r.ok); }
   }catch(e){ __pcPing=false; }
   __pcPingAt=Date.now();
+  window.__pcBridgeOK=__pcPing;
   return __pcPing;
 }
 function openBridgeDialog(){
