@@ -7067,9 +7067,24 @@ async function execMissionTool(a,ctx){
       let html='';
       try{ html=await maFn(strong, document.createElement('div'), String(a.name||desc).slice(0,40)); }catch(e){ html=''; }
       if(!html) return {ok:false,out:'تعذّر بناء التطبيق. جرّب وصفاً أوضح.',brief:'فشل البناء'};
-      if(ctx.mission){ ctx.mission.builtApps=ctx.mission.builtApps||[]; ctx.mission.builtApps.push({name:String(a.name||desc).slice(0,40),html,ts:Date.now()}); }
       let vinfo='';
-      try{ if(typeof validateAppCode==='function'){ const v=await validateAppCode(html); vinfo=(v&&v.errors&&v.errors.length)?('\n⚠️ فحص التشغيل وجد أخطاء: '+v.errors.slice(0,3).join(' | ')+' — اطلب إصلاحها ببناء جديد يذكرها.'):'\nفحص التشغيل: سليم ✓'; } }catch(e){}
+      try{
+        if(typeof validateAppCode==='function'){
+          let v=await validateAppCode(html);
+          if(v&&v.errors&&v.errors.length && typeof aiGenerateApp==='function'){
+            try{
+              const fixed=await aiGenerateApp('', 'tools', html, 'أصلح أخطاء التشغيل التالية دون حذف أي ميزة أو قسم: '+v.errors.slice(0,4).join(' | ')+' واحتفظ بكل الأقسام والتصميم كما هو.');
+              let nh=String(fixed||''); const fence=nh.match(/```(?:html)?\s*([\s\S]*?)```/i); if(fence)nh=fence[1].trim();
+              if(/<html/i.test(nh) && nh.length>=html.length*0.6){
+                const v2=await validateAppCode(nh);
+                if(!(v2&&v2.errors&&v2.errors.length) || (v2.errors||[]).length<=(v.errors||[]).length){ html=nh; v=v2||v; }
+              }
+            }catch(e){}
+          }
+          vinfo=(v&&v.errors&&v.errors.length)?('\n⚠️ فحص التشغيل وجد أخطاء: '+v.errors.slice(0,3).join(' | ')+' — اطلب إصلاحها ببناء جديد يذكرها.'):'\nفحص التشغيل: سليم ✓';
+        }
+      }catch(e){}
+      if(ctx.mission){ ctx.mission.builtApps=ctx.mission.builtApps||[]; ctx.mission.builtApps.push({name:String(a.name||desc).slice(0,40),html,ts:Date.now()}); }
       return {ok:true,out:'بُني التطبيق «'+String(a.name||desc).slice(0,40)+'» بنجاح ('+html.length+' حرف). سيظهر كبطاقة تطبيق قابلة للمعاينة بعد انتهاء المهمة.'+vinfo,brief:'بُني تطبيق'};
     }
     if(tool==='wait'){
