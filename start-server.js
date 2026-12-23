@@ -836,7 +836,7 @@ async function api(req, res, u){
     // ---- NVIDIA FLUX cloud image (uses the server-held key) ----
     try {
       const nvKey = process.env.NVIDIA_FLUX_KEY || loadNvKey();
-      if (nvKey && String(body.prompt || '').trim()) {
+      if (nvKey && String(body.prompt || '').trim() && Date.now() > (+global.__imgCloudSkipUntil || 0)) {
         const up2 = await fetch('https://ai.api.nvidia.com/v1/genai/black-forest-labs/flux-3-image-klein', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + nvKey, Accept: 'application/json' },
@@ -845,11 +845,15 @@ async function api(req, res, u){
         const t2 = await up2.text();
         if (up2.ok) {
           let j2 = null; try { j2 = JSON.parse(t2); } catch (e) {}
-          let b64 = '';
+          let b64 = '', fr = '';
           if (j2) {
             if (typeof j2.image === 'string') b64 = j2.image;
-            else if (j2.artifacts && j2.artifacts[0]) b64 = j2.artifacts[0].base64 || j2.artifacts[0].image || '';
+            else if (j2.artifacts && j2.artifacts[0]) { b64 = j2.artifacts[0].base64 || j2.artifacts[0].image || ''; fr = String(j2.artifacts[0].finishReason || '').toUpperCase(); }
             else if (Array.isArray(j2.data) && j2.data[0]) b64 = j2.data[0].b64_json || '';
+          }
+          if (fr && fr !== 'SUCCESS' && fr !== 'STOP') {
+            global.__imgCloudSkipUntil = Date.now() + 10 * 60 * 1000;
+            return json(res, 422, { error: 'مولّد الصور السحابي يرفض الطلبات حالياً (' + fr + ') — سيُستخدم بديل تلقائي.', filtered: true });
           }
           if (b64) {
             if (!/^data:/.test(b64)) b64 = 'data:image/png;base64,' + b64;

@@ -954,7 +954,7 @@ async function aiImageUrl(prompt,w,h){
   w=Math.max(256,Math.min(1024,Math.round((w||512)/8)*8));
   h=Math.max(256,Math.min(1024,Math.round((h||512)/8)*8));
   let lastErr=null;
-  for(let i=0;i<10;i++){
+  for(let i=0;i<2;i++){
     try{
       const r=await apiFetch('/api/imggen',{method:'POST',body:JSON.stringify({prompt:enPrompt||prompt,width:w,height:h,steps:2})});
       if(r&&r.image){
@@ -972,8 +972,8 @@ async function aiImageUrl(prompt,w,h){
         }catch(e){}
         return { full, thumb, source:r.source || 'NEXA Local · SDXL-Turbo' };
       }
-    }catch(e){ lastErr=e; }
-    await new Promise(r=>setTimeout(r,8000));
+    }catch(e){ lastErr=e; if(e&&e.status&&e.status<500) break; }
+    await new Promise(r=>setTimeout(r,1200));
   }
   throw lastErr||new Error('image generator unavailable');
 }
@@ -6064,17 +6064,17 @@ localStorage.setItem('nexa2_only_nvidia','1');
   allModelEntries=function(){
     return [
       {name:'NVIDIA NIM',label:'NVIDIA · Nemotron',desc:'نماذج NVIDIA عبر مفتاحك المحفوظ',tag:'NVIDIA',cloud:'nvidia',cloudModel:'nvidia/nemotron-3.5-lightning-30b-a3b',group:0},
-      {name:'Kimi K3.1',label:'NVIDIA · Kimi',desc:'kimi-k3.1-pro — قد لا يستجيب من حسابك',tag:'NVIDIA',cloud:'nvidia',cloudModel:'moonshotai/kimi-k3.1-pro',group:0},
-      {name:'Nemotron Ultra',label:'NVIDIA · Nemotron Ultra',desc:'nemotron-3-ultra-550b-a55b — قد يكون غير متاح مؤقتاً',tag:'NVIDIA',cloud:'nvidia',cloudModel:'nvidia/nemotron-3-ultra-550b-a55b',group:0},
+      {name:'Kimi K3.1',label:'NVIDIA · Kimi',desc:'kimi-k3.1-pro - غير متاح من حسابك حالياً',tag:'NVIDIA',cloud:'nvidia',cloudModel:'moonshotai/kimi-k3.1-pro',group:0},
+      {name:'Nemotron Ultra',label:'NVIDIA · Nemotron Ultra',desc:'nemotron-3-ultra-550b-a55b - ثقيل لكنه يعمل',tag:'NVIDIA',cloud:'nvidia',cloudModel:'nvidia/nemotron-3-ultra-550b-a55b',group:0},
       {name:'Nemotron Super VL',label:'NVIDIA · Nemotron Super',desc:'nemotron-3.5-super-vl-120b-a12b — نموذج ثقيل 120B',tag:'NVIDIA',cloud:'nvidia',cloudModel:'nvidia/nemotron-3.5-super-vl-120b-a12b',group:0},
-      {name:'MiniMax M3.1 Flash',label:'NVIDIA · MiniMax',desc:'minimax-m3.1-flash - سريع للمهام القصيرة',tag:'NVIDIA',cloud:'nvidia',cloudModel:'minimaxai/minimax-m3.1-flash',group:0},
-      {name:'GLM 5.3 Flash',label:'NVIDIA · GLM',desc:'glm-5.3-flash - سريع ومنظم',tag:'NVIDIA',cloud:'nvidia',cloudModel:'z-ai/glm-5.3-flash',group:0},
-      {name:'Step 5 Preview',label:'NVIDIA · Step',desc:'step-5-preview - متعدد الوسائط',tag:'NVIDIA',cloud:'nvidia',cloudModel:'stepfun-ai/step-5-preview',group:0},
-      {name:'Qwen 4 35B',label:'NVIDIA · Qwen',desc:'qwen4-35b-a3b - سريع ومتعدد اللغات',tag:'NVIDIA',cloud:'nvidia',cloudModel:'qwen/qwen4-35b-a3b',group:0},
-      {name:'Gemma 3 12B',label:'NVIDIA · Gemma',desc:'gemma-3-12b-it',tag:'NVIDIA',cloud:'nvidia',cloudModel:'google/gemma-3-12b-it',group:0},
-      {name:'Gemma 3 4B',label:'NVIDIA · Gemma',desc:'gemma-3-4b-it - خفيف',tag:'NVIDIA',cloud:'nvidia',cloudModel:'google/gemma-3-4b-it',group:0},
+      {name:'MiniMax M3.1 Flash',label:'NVIDIA · MiniMax',desc:'minimax-m3.1-flash - غير متاح من حسابك حالياً',tag:'NVIDIA',cloud:'nvidia',cloudModel:'minimaxai/minimax-m3.1-flash',group:0},
+      {name:'GLM 5.3 Flash',label:'NVIDIA · GLM',desc:'glm-5.3-flash - غير متاح من حسابك حالياً',tag:'NVIDIA',cloud:'nvidia',cloudModel:'z-ai/glm-5.3-flash',group:0},
+      {name:'Step 5 Preview',label:'NVIDIA · Step',desc:'step-5-preview - غير متاح من حسابك حالياً',tag:'NVIDIA',cloud:'nvidia',cloudModel:'stepfun-ai/step-5-preview',group:0},
+      {name:'Qwen 4 35B',label:'NVIDIA · Qwen',desc:'qwen4-35b-a3b - غير متاح من حسابك حالياً',tag:'NVIDIA',cloud:'nvidia',cloudModel:'qwen/qwen4-35b-a3b',group:0},
+      {name:'Gemma 3 12B',label:'NVIDIA · Gemma',desc:'gemma-3-12b-it - غير متاح من حسابك حالياً',tag:'NVIDIA',cloud:'nvidia',cloudModel:'google/gemma-3-12b-it',group:0},
+      {name:'Gemma 3 4B',label:'NVIDIA · Gemma',desc:'gemma-3-4b-it - غير متاح من حسابك حالياً',tag:'NVIDIA',cloud:'nvidia',cloudModel:'google/gemma-3-4b-it',group:0},
       {name:'Nemotron Lightning',label:'NVIDIA · Lightning',desc:'nemotron-3.5-lightning-30b-a3b - سريع',tag:'NVIDIA',cloud:'nvidia',cloudModel:'nvidia/nemotron-3.5-lightning-30b-a3b',group:0},
-      {name:'Nemotron Bolt',label:'NVIDIA · Bolt',desc:'nemotron-3.5-bolt-e4b - خفيف جداً',tag:'NVIDIA',cloud:'nvidia',cloudModel:'nvidia/nemotron-3.5-bolt-e4b',group:0},
+      {name:'Nemotron Bolt',label:'NVIDIA · Bolt',desc:'nemotron-3.5-bolt-e4b - غير متاح من حسابك حالياً',tag:'NVIDIA',cloud:'nvidia',cloudModel:'nvidia/nemotron-3.5-bolt-e4b',group:0},
       {name:'Nemotron Nano Omni',label:'NVIDIA · Nano',desc:'nemotron-3-nano-omni-30b-a3b-reasoning - استدلال',tag:'NVIDIA',cloud:'nvidia',cloudModel:'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning',group:0}
     ];
   };
