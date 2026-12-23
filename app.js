@@ -1127,13 +1127,18 @@ $('#imgRatioRow').addEventListener('click',e=>{
 });
 $$('#modePills .pill[data-mode]').forEach(b=>b.onclick=()=>setMode(mode===b.dataset.mode?'chat':b.dataset.mode));
 /* toggles: deep thinking + deep research */
-let thinkOn=false, deepOn=false;
-$('#thinkPill').onclick=e=>{thinkOn=!thinkOn;e.currentTarget.classList.toggle('on',thinkOn);toast(thinkOn?'تم تفعيل التفكير العميق ✦ سترى خطوات الاستدلال':'تم إيقاف التفكير العميق')};
-$('#deepPill').onclick=e=>{deepOn=!deepOn;e.currentTarget.classList.toggle('on',deepOn);toast(deepOn?'البحث المعمق مفعّل — إجابات موسعة':'تم إيقاف البحث المعمق')};
+let thinkOn=localStorage.getItem('nexa2_think')!=='0';
+let deepOn=localStorage.getItem('nexa2_deep')==='1';
+const _syncThinkPill=()=>{ const b=document.getElementById('thinkPill'); if(b) b.classList.toggle('on',!!thinkOn); };
+const _syncDeepPill=()=>{ const b=document.getElementById('deepPill'); if(b) b.classList.toggle('on',!!deepOn); };
+_syncThinkPill(); _syncDeepPill();
+$('#thinkPill').onclick=e=>{thinkOn=!thinkOn;try{localStorage.setItem('nexa2_think',thinkOn?'1':'0')}catch(_ ){};e.currentTarget.classList.toggle('on',thinkOn);toast(thinkOn?'?? ??????? ?????? ????? ? ????? ??????? ??? ????':'?? ????? ??????? ??????')};
+$('#deepPill').onclick=e=>{deepOn=!deepOn;try{localStorage.setItem('nexa2_deep',deepOn?'1':'0')}catch(_ ){};e.currentTarget.classList.toggle('on',deepOn);toast(deepOn?'?? ????? ?????? ?????':'?? ????? ????? ??????')};
 function thinkStepsFor(text){
-  if(mode==='code')return ['فهم المتطلبات الوظيفية','اختيار التقنية والبنية المناسبة','كتابة كود نظيف وقابل للصيانة','مراجعة الأخطاء والحالات الخاصة'];
-  if(mode==='analyze')return ['قراءة النص كاملاً','استخراج الجمل المفتاحية','تصنيف النقاط والأفكار','صياغة الملخص'];
-  return ['فهم المطلوب والسياق','تحليل المعلومات ذات الصلة','تنظيم الإجابة في خطوات واضحة','مراجعة الدقة والأسلوب'];
+  if(mode==='code')return ['???? ??????? ???????','????? ?????? ????? ???????','???? ????? ???? ????','????? ??????? ?????????'];
+  if(mode==='analyze')return ['???? ??????/???????','?????? ?????? ??????','???? ???????? ????????','???? ????? ?????'];
+  if(mode==='mission')return ['???? ?????? ????????','???? ???????','????? ??????','???? ???????'];
+  return ['???? ??????','???? ?????? ??????','???? ???????','???? ???? ???????'];
 }
 function deepExpand(text,base){
   const tp=topic(text,['اشرح','ما هو','اكتب','خطة','explain']);
@@ -1376,7 +1381,7 @@ async function interruptible(ms){let el=0;while(el<ms&&!stopFlag){await delay(60
 async function liveThinking(){
   const steps=thinkStepsFor('');
   const det=document.createElement('details');det.className='think';det.open=true;
-  det.innerHTML='<summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg> جارٍ التفكير...</summary><div class="steps"></div>';
+  det.innerHTML='<summary><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg> ???? ????...</summary><div class="steps"></div>';
   thread.appendChild(det); scrollDown();
   const box=det.querySelector('.steps');
   for(const s of steps){
@@ -1386,7 +1391,7 @@ async function liveThinking(){
     await delay(280);
     row.classList.remove('doing');row.classList.add('done');row.querySelector('.dotst').innerHTML=IC.check;
   }
-  det.querySelector('summary').innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/><circle cx="12" cy="12" r="3.2"/></svg> خطوات التفكير';
+  det.querySelector('summary').innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/><circle cx="12" cy="12" r="3.2"/></svg> ??????? (???? ?????)';
   return {el:det,text:steps.join('\n')};
 }
 async function produceAssistant(chat,text,attachImgs,modelText){
@@ -1395,9 +1400,20 @@ async function produceAssistant(chat,text,attachImgs,modelText){
   stopFlag=false; busy=true; setBusyUI(true);
   let tp=null,thinkData=null,liveThink=null;
   if(mode==='mission'){}
-  else if(thinkOn&&mode!=='image')thinkData=await liveThinking();
+  else if(thinkOn&&mode!=='image'){
+    thinkData=await liveThinking();
+    try{
+      const box=thinkData.el && thinkData.el.querySelector('.steps');
+      if(box){
+        const live=document.createElement('div'); live.className='step doing'; live.style.whiteSpace='pre-wrap';
+        live.innerHTML='<span class="dotst"></span><div data-live-reason style="margin-top:6px;font-size:12px;line-height:1.8;opacity:.92;white-space:pre-wrap"></div>';
+        box.appendChild(live); scrollDown();
+        window.__reasoningSink=(chunk)=>{ try{ const t=live.querySelector('[data-live-reason]'); if(t){ t.textContent=(t.textContent+String(chunk||'')).slice(-12000); const sum=thinkData.el.querySelector('summary'); if(sum) sum.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/><circle cx="12" cy="12" r="3.2"/></svg> يفكر الآن...'; scrollDown(); } }catch(_ ){} };
+      }
+    }catch(_ ){}
+  }
   else tp=typingNode();
-  const cleanup=()=>{tp?.remove();thinkData?.el.remove();busy=false;setBusyUI(false)};
+  const cleanup=()=>{try{window.__reasoningSink=null}catch(_ ){} tp?.remove();thinkData?.el.remove();busy=false;setBusyUI(false)};
 
   if(mode==='image'&&!(attachImgs&&attachImgs.length)){
     await interruptible(900);
@@ -1539,17 +1555,17 @@ async function produceAssistant(chat,text,attachImgs,modelText){
   }
   if(lastReasoning&&lastReasoning.trim()){
     if(!liveThink){
-      const rd=document.createElement('details');rd.className='think';
-      rd.innerHTML='<summary>تفكير النموذج</summary><div class="steps" style="white-space:pre-wrap">'+esc(lastReasoning.slice(0,12000))+'</div>';
+      const rd=document.createElement('details');rd.className='think';rd.open=true;
+      rd.innerHTML='<summary>?? ??????? (???????)</summary><div class="steps" style="white-space:pre-wrap">'+esc(lastReasoning.slice(0,12000))+'</div>';
       body.parentElement.prepend(rd);
     }else{
-      liveThink.open=false;
-      const sm=liveThink.querySelector('summary');if(sm)sm.textContent='تفكير النموذج';
+      liveThink.open=true;
+      const sm=liveThink.querySelector('summary');if(sm)sm.textContent='?? ??????? (???????)';
     }
     msg.think=lastReasoning.slice(0,12000);
     if(thinkData)thinkData.el.remove();
   }
-  else if(thinkData){thinkData.el.removeAttribute('open');body.parentElement.prepend(thinkData.el)}
+  else if(thinkData){thinkData.el.open=true;body.parentElement.prepend(thinkData.el)}
   if(actResults.length&&currentId!==chat.id){
     const nc=chats.find(c=>c.id===currentId);
     if(nc&&!nc.messages.length){
