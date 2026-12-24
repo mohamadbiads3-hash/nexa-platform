@@ -7221,6 +7221,7 @@ async function execMissionTool(a,ctx){
           vinfo=(v&&v.errors&&v.errors.length)?('\n⚠️ فحص التشغيل وجد أخطاء: '+v.errors.slice(0,3).join(' | ')+' — اطلب إصلاحها ببناء جديد يذكرها.'):'\nفحص التشغيل: سليم ✓';
         }
       }catch(e){}
+      try{ if(typeof maInjectCloud==='function' && !/window\.NexaCloud\s*=/.test(html)) html=maInjectCloud(html,nameHint); }catch(e){}
       const cl=NexaCloudReadyInfo();
       const rep2=window.__maReport||null;
       let info='';
@@ -11816,7 +11817,7 @@ function maInjectCloud(html){
     if(!busy && text && isRefineIntent(text) && lastApp()){ if(await refineInChat(text)) return; }
     return origSend.apply(this, arguments);
   };
-  try{ window.multiAgentBuild=multiAgentBuild; window.buildInChat=buildInChat; window.pickTpl=pickTpl; window.normalizeResult=normalizeResult; }catch(e){}
+  try{ window.multiAgentBuild=multiAgentBuild; window.maInjectCloud=maInjectCloud; window.maCloudCss=maCloudCss; window.maFbCloud=maFbCloud; window.maSectionKind=maSectionKind; window.buildInChat=buildInChat; window.pickTpl=pickTpl; window.normalizeResult=normalizeResult; }catch(e){}
   try{ window.__ma={maIntegrate,maFbGame,maFallbackSection,maPalettes,maPickPalette,maFragJsErrors}; }catch(e){}
   /* restore cards when a saved chat is opened */
   setTimeout(()=>{
