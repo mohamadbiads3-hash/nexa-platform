@@ -6938,7 +6938,7 @@ function smartTitle(text){
 /* ================= Mission mode v2: autonomous PC-control & app-builder agent ================= */
 const MISSION_MAX_ROUNDS=28;
 const MISSION_MAX_ACTS=8;
-const MISSION_TOOL_LABELS={run:'تنفيذ أمر PowerShell',write:'كتابة ملف',edit:'تعديل دقيق لملف',undo:'تراجع عن تغيير',diff:'مقارنة الفرق (diff)',zip:'ضغط مجلد (ZIP)',plan:'تحديث خطة المهمة',read:'قراءة ملف',list:'استعراض مجلد',open:'فتح تطبيق/رابط/ملف',screenshot:'لقطة شاشة',screen:'فحص الشاشة والمؤشر والنافذة النشطة',cursor:'فحص المؤشر والنافذة النشطة',windows:'قائمة النوافذ المفتوحة',focus:'تفعيل نافذة',waitwindow:'انتظار ظهور نافذة',clipboard:'الحافظة',ui:'تحكم بالفأرة/لوحة المفاتيح',uia:'تحكم عبر إمكانية الوصول (UIA)',ocr:'قراءة نص من الشاشة (OCR)',wait:'انتظار',env:'فحص بيئة الجهاز',web:'تحكم بمتصفح الوكيل (DOM + نقر + كتابة + ألعاب)',delegate:'وكلاء فرعيون متوازون'};
+const MISSION_TOOL_LABELS={run:'تنفيذ أمر PowerShell',write:'كتابة ملف',edit:'تعديل دقيق لملف',undo:'تراجع عن تغيير',diff:'مقارنة الفرق (diff)',zip:'ضغط مجلد (ZIP)',plan:'تحديث خطة المهمة',read:'قراءة ملف',list:'استعراض مجلد',open:'فتح تطبيق/رابط/ملف',screenshot:'لقطة شاشة',screen:'فحص الشاشة والمؤشر والنافذة النشطة',cursor:'فحص المؤشر والنافذة النشطة',windows:'قائمة النوافذ المفتوحة',focus:'تفعيل نافذة',waitwindow:'انتظار ظهور نافذة',clipboard:'الحافظة',ui:'تحكم بالفأرة/لوحة المفاتيح',uia:'تحكم عبر إمكانية الوصول (UIA)',ocr:'قراءة نص من الشاشة (OCR)',wait:'انتظار',env:'فحص بيئة الجهاز',web:'تحكم بمتصفح الوكيل (DOM + نقر + كتابة + ألعاب)',delegate:'وكلاء فرعيون متوازون',build:'بناء تطبيق بالذكاء الاصطناعي',clouddb:'قاعدة البيانات السحابية (Supabase/Firebase)',browser:'متصفح المنصة'};
 const MISSION_UI_META={click:'نقر بالفأرة',double:'نقر مزدوج',right:'نقر بالزر الأيمن',move:'تحريك المؤشر',moveRel:'تحريك نسبي للمؤشر',scroll:'تمرير العجلة',drag:'سحب وإفلات',type:'كتابة نص',key:'ضغط مفاتيح',keydown:'استمرار ضغط مفتاح',keyup:'رفع مفتاح',down:'ضغط زر الفأرة',up:'رفع زر الفأرة',sleep:'انتظار'};
 function missionToolLabel(a){
   const t=a.tool;
@@ -6982,6 +6982,8 @@ function missionToolInput(a){
       return mapStep(a);
     }
     if(t==='plan')return (Array.isArray(a.items)?a.items.length:0)+' عنصر';
+    if(t==='build')return String(a.name||a.desc||a.text||'').slice(0,120)+(a.mode?(' · '+a.mode):'');
+    if(t==='clouddb')return String(a.action||'status')+(a.provider?(' · '+a.provider):'');
     if(t==='edit')return String(a.path||'')+' ← «'+String(a.find!=null?a.find:(a.old||'')).slice(0,60)+'» → «'+String(a.replace!=null?a.replace:(a.new||'')).slice(0,60)+'»';
     if(t==='undo')return String(a.path||'')+(a.backup?(' · '+a.backup):'');
     if(t==='zip')return String(a.path||'')+(a.out?(' → '+a.out):'');
@@ -7073,6 +7075,70 @@ function missionUiAction(x){
   return x;
 }
 const MISSION_UI_ACTIONS=['move','moveRel','click','double','right','down','up','scroll','drag','type','key','keydown','keyup','sleep'];
+
+function NexaCloudMaskCfg(c){
+  c=c||{}; const m=v=>{v=String(v||'');return v.length>12?(v.slice(0,6)+'…'+v.slice(-4)):v;}; const o={provider:c.provider||''};
+  if(c.url)o.url=c.url; if(c.anonKey)o.anonKey=m(c.anonKey); if(c.projectId)o.projectId=c.projectId; if(c.apiKey)o.apiKey=m(c.apiKey); if(c.databaseURL)o.databaseURL=c.databaseURL; if(c.auto!=null)o.auto=!!c.auto; return o;
+}
+function NexaCloudReadyInfo(){
+  try{
+    const c=JSON.parse(localStorage.getItem('nexa_cloud_cfg')||'null'); if(!c) return {ready:false,provider:''};
+    const ready=c.provider==='supabase'?!!(c.url&&c.anonKey):(c.provider==='firebase'?!!(c.databaseURL||(c.projectId&&c.apiKey)):false);
+    return {ready,provider:c.provider||'',cfg:c};
+  }catch(e){ return {ready:false,provider:''}; }
+}
+async function nexaCloudPcTest(cfg){
+  cfg=cfg||{};
+  try{
+    if(cfg.provider==='supabase'){
+      if(!cfg.url||!/^https?:\/\//i.test(String(cfg.url))) return {ok:false,msg:'Supabase URL يجب أن يبدأ بـ https://'};
+      if(!cfg.anonKey) return {ok:false,msg:'anonKey مطلوب'};
+      const base=String(cfg.url).replace(/\/+$/,'');
+      const r=await fetch(base+'/rest/v1/nexa_docs?select=workspace&limit=1',{headers:{apikey:cfg.anonKey,Authorization:'Bearer '+cfg.anonKey,Accept:'application/json'}});
+      if(r.ok) return {ok:true,msg:'اتصال Supabase ناجح — جدول nexa_docs جاهز'};
+      let j=null; try{ j=await r.json(); }catch(e){}
+      const m=(j&&(j.message||j.hint||j.error))||('HTTP '+r.status);
+      return {ok:false,msg:'فشل Supabase ('+r.status+'): '+String(m).slice(0,200)+' — إن كان الجدول مفقوداً نفّذ SQL الإعداد (جدول nexa_docs) في SQL Editor.'};
+    }
+    if(cfg.provider==='firebase'){
+      if(cfg.databaseURL){
+        const base=String(cfg.databaseURL).replace(/\/+$/,'');
+        const r=await fetch(base+'/nexa_apps.json');
+        if(r.ok) return {ok:true,msg:'اتصال Firebase Realtime Database ناجح'};
+        return {ok:false,msg:'فشل Realtime DB ('+r.status+') — تحقق من databaseURL وقواعد القراءة/الكتابة.'};
+      }
+      if(!cfg.projectId||!cfg.apiKey) return {ok:false,msg:'projectId و apiKey مطلوبان (أو databaseURL)'};
+      const r=await fetch('https://firestore.googleapis.com/v1/projects/'+encodeURIComponent(cfg.projectId)+'/databases/(default)/documents/nexa_apps?pageSize=1&key='+encodeURIComponent(cfg.apiKey));
+      if(r.ok) return {ok:true,msg:'اتصال Firebase Firestore ناجح'};
+      let j=null; try{ j=await r.json(); }catch(e){}
+      const m=(j&&j.error&&(j.error.message||j.error.status))||('HTTP '+r.status);
+      return {ok:false,msg:'فشل Firestore ('+r.status+'): '+String(m).slice(0,200)+' — تحقق من projectId/apiKey وقواعد Firestore.'};
+    }
+    return {ok:false,msg:'المزوّد يجب أن يكون supabase أو firebase'};
+  }catch(e){ return {ok:false,msg:'تعذّر الاتصال: '+String((e&&e.message)||e).slice(0,180)}; }
+}
+async function execMissionCloudDb(a,ctx){
+  a=a||{};
+  const action=String(a.action||'status').toLowerCase();
+  const provider=String(a.provider||'').toLowerCase();
+  try{
+    if(action==='status'){
+      const inf=NexaCloudReadyInfo();
+      if(!inf.ready) return {ok:true,out:'قاعدة البيانات السحابية غير مهيأة بعد. عند طلب المستخدم: اطلب منه بيانات Supabase (URL + anon key) أو Firebase (apiKey + projectId أو databaseURL) ثم نفّذ clouddb action=save، أو أخبره أن يضغط زر ☁️ داخل التطبيق لإدخالها بأمان.',brief:'السحابة غير مهيأة'};
+      const c=inf.cfg||{};
+      return {ok:true,out:'السحابة مهيأة: المزوّد '+c.provider+' · '+JSON.stringify(NexaCloudMaskCfg(c))+' — يمكن للمستخدم الرفع والاسترجاع من زر ☁️ داخل التطبيق.',brief:'السحابة جاهزة ('+c.provider+')'};
+    }
+    if(action==='save'||action==='test'){
+      const cfg={provider:provider||'supabase',url:String(a.url||'').trim(),anonKey:String(a.anonKey||a.key||'').trim(),projectId:String(a.projectId||'').trim(),apiKey:String(a.apiKey||'').trim(),databaseURL:String(a.databaseURL||a.databaseUrl||'').trim(),auto:a.auto!==false};
+      if(!provider) return {ok:false,out:'حدد provider: supabase أو firebase',brief:'مزوّد ناقص'};
+      const t=await nexaCloudPcTest(cfg);
+      if(!t.ok) return {ok:false,out:t.msg+(action==='save'?' — لم تُحفظ الإعدادات.':'')+'\nملاحظة: Supabase يحتاج جدول nexa_docs (workspace text primary key, data jsonb, updated_at timestamptz) مع RLS للقراءة/الكتابة؛ Firebase Firestore يحتاج مجموعة nexa_apps بقواعد قراءة/كتابة، أو Realtime DB بقواعده.',brief:'فشل اختبار السحابة'};
+      if(action==='save'){ try{ localStorage.setItem('nexa_cloud_cfg',JSON.stringify(cfg)); }catch(e){} }
+      return {ok:true,out:t.msg+(action==='save'?' — حُفظت الإعدادات في المتصفح وستلتقطها التطبيقات المبنية تلقائياً (زر ☁️).':''),brief:action==='save'?'حُفظت إعدادات السحابة':'اتصال سحابي ناجح'};
+    }
+    return {ok:false,out:'إجراء clouddb غير معروف: '+action+' — المتاح: status, test, save',brief:'إجراء غير معروف'};
+  }catch(e){ return {ok:false,out:'خطأ سحابي: '+String((e&&e.message)||e).slice(0,220),brief:'خطأ'}; }
+}
 async function execMissionTool(a,ctx){
   const tool=a.tool;
   const num=v=>{const x=+v;return Number.isFinite(x)?x:0};
@@ -7086,36 +7152,65 @@ async function execMissionTool(a,ctx){
       try{ dt=await pcFetch('/api/pc',{method:'POST',body:JSON.stringify({op:'ui',steps:[{action:'key',keys:'CTRL+V'},{action:'sleep',ms:200}]})}); }catch(e){}
       return {ok:!!(dt&&dt.ok),out:dt&&dt.ok?'أُدخل السر في الحقل النشط (لم يُرسل للنموذج ولم يُحفظ)':'فشل لصق السر',brief:'إدخال سر آمن'};
     }
+    if(tool==='clouddb'){
+      return await execMissionCloudDb(a,ctx);
+    }
     if(tool==='build'){
       const desc=String(a.desc||a.text||a.prompt||a.request||'').trim();
       const gameReq=/لعبة|لعبه|game|3d|ثلاثي|محاكاة|فيزياء/i.test(desc);
       if(!desc) return {ok:false,out:'وصف التطبيق مطلوب (desc)',brief:'وصف فارغ'};
       const maFn=window.multiAgentBuild||(typeof multiAgentBuild==='function'?multiAgentBuild:null);
-      if(!maFn) return {ok:false,out:'أداة البناء غير متاحة في هذه البيئة',brief:'غير متاح'};
-      const strong='ابنِ تطبيقاً ويب كاملاً ومتقناً بجودة إنتاجية: تصميم عصري أنيق متجاوب (RTL عربي)، ألوان متناسقة، حركات لطيفة، بيانات تجريبية واقعية، منطق فعّال بلا أي placeholder، وحالات فارغة وأخطاء معالَجة. نفّذ هذا الطلب بدقة:\n'+desc;
-      let html='';
-      const soloBuild=async()=>{
+      if(!maFn && typeof aiGenerateApp!=='function') return {ok:false,out:'أداة البناء غير متاحة في هذه البيئة',brief:'غير متاح'};
+      const nameHint=String(a.name||desc).replace(/[\r\n:：]+/g,' ').replace(/\s+/g,' ').trim().slice(0,40);
+      const cloudTxt='\n\nملاحظة السحابة: التطبيق مزوّد تلقائياً بطبقة مزامنة سحابية مدمجة (window.NexaCloud + زر ☁️ عائم) تدعم Supabase (PostgREST) وFirebase (Firestore / Realtime DB) مع حفظ الإعدادات في المتصفح. إن طلب المستخدم قاعدة بيانات سحابية أو مزامنة أو حسابات: استخدم NexaCloud.load()/save()/syncUp()/syncDown()/test() في الأقسام المعنية، واعرض حالة الاتصال ونموذج إعداد (مزوّد + مفاتيح) يخزّن الإعداد عبر NexaCloud.configure، ولا تكتب مفاتيح حقيقية داخل الكود.';
+      const strong='ابنِ تطبيقاً ويب كاملاً ومتقناً بجودة إنتاجية فاخرة: تصميم عصري أنيق متجاوب (RTL عربي)، ألوان متناسقة، حركات لطيفة، بيانات تجريبية واقعية، منطق فعّال بلا أي placeholder، وحالات فارغة وأخطاء معالَجة. نفّذ هذا الطلب بدقة:\n'+desc+cloudTxt;
+      let mode=String(a.mode||window.__buildMode||'').toLowerCase();
+      const preferMa=!!maFn && mode!=='fast' && mode!=='solo';
+      const runSolo=async()=>{
+        if(typeof aiGenerateApp!=='function') return '';
         try{
           const tpl=window.pickTpl?window.pickTpl(desc):'tools';
-          const out=await aiGenerateApp(desc, tpl);
-          let h=String(out||'');
-          const m=h.match(/<!(?:DOCTYPE)[\s\S]*<\/html>/i)||h.match(/<html[\s\S]*<\/html>/i);
-          if(m)h=m[0];
-          h=h.replace(/^\s*```(?:html)?/i,'').replace(/```\s*$/,'').trim();
-          if(window.normalizeResult){ try{ const n=window.normalizeResult(h); if(n)h=n; }catch(e){} }
-          return h;
+          const prev=window.__buildFast; window.__buildFast=true;
+          try{
+            const out=await aiGenerateApp(desc+cloudTxt, tpl);
+            let h=String(out||'');
+            const m=h.match(/<!(?:DOCTYPE)[\s\S]*<\/html>/i)||h.match(/<html[\s\S]*<\/html>/i);
+            if(m)h=m[0];
+            h=h.replace(/^\s*```(?:html)?/i,'').replace(/```\s*$/,'').trim();
+            if(window.normalizeResult){ try{ const n=window.normalizeResult(h); if(n)h=n; }catch(e){} }
+            if(h && typeof maInjectCloud==='function'){ try{ h=maInjectCloud(h,nameHint); }catch(e){} }
+            return h;
+          } finally { window.__buildFast=prev; }
         }catch(e){ return ''; }
       };
-      try{ window.__buildFast=true; html=await soloBuild(); }catch(e){ html=''; } finally{ window.__buildFast=false; }
-      if(!html||html.length<3000){ try{ const maOut=await maFn(strong, document.createElement('div'), String(a.name||desc).slice(0,40)); if(maOut)html=maOut; }catch(e){} }
+      const runMa=async()=>{
+        if(!maFn) return '';
+        try{
+          window.__maReport=null;
+          const prev=window.__buildFast; window.__buildFast=true;
+          try{ const out=await maFn(desc, document.createElement('div'), nameHint); return String(out||''); }
+          finally{ window.__buildFast=prev; }
+        }catch(e){ return ''; }
+      };
+      let html='';
+      const t0=Date.now();
+      if(preferMa){
+        html=await runMa();
+        if(!html||html.length<3000) html=await runSolo();
+        if((!html||html.length<3000)&&maFn&&mode==='solo') html=await runMa();
+      }else{
+        html=await runSolo();
+        if(!html||html.length<3000) html=await runMa();
+      }
       if(!html) return {ok:false,out:'تعذّر بناء التطبيق. جرّب وصفاً أوضح.',brief:'فشل البناء'};
+      try{ if(typeof maInjectCloud==='function' && !/window\.NexaCloud\s*=/.test(html)) html=maInjectCloud(html,nameHint); }catch(e){}
       let vinfo='';
       try{
         if(typeof validateAppCode==='function'){
           let v=await validateAppCode(html);
           if(v&&v.errors&&v.errors.length && typeof aiGenerateApp==='function'){
             try{
-              const fixed=await aiGenerateApp('', 'tools', html, 'أصلح أخطاء التشغيل التالية دون حذف أي ميزة أو قسم: '+v.errors.slice(0,4).join(' | ')+' واحتفظ بكل الأقسام والتصميم كما هو.');
+              const fixed=await aiGenerateApp('', 'tools', html, 'أصلح أخطاء التشغيل التالية دون حذف أي ميزة أو قسم: '+v.errors.slice(0,4).join(' | ')+' واحتفظ بكل الأقسام والتصميم كما هي.');
               let nh=String(fixed||''); const fence=nh.match(/```(?:html)?\s*([\s\S]*?)```/i); if(fence)nh=fence[1].trim();
               if(/<html/i.test(nh)){
                 const v2=await validateAppCode(nh);
@@ -7126,8 +7221,14 @@ async function execMissionTool(a,ctx){
           vinfo=(v&&v.errors&&v.errors.length)?('\n⚠️ فحص التشغيل وجد أخطاء: '+v.errors.slice(0,3).join(' | ')+' — اطلب إصلاحها ببناء جديد يذكرها.'):'\nفحص التشغيل: سليم ✓';
         }
       }catch(e){}
-      if(ctx.mission){ ctx.mission.builtApps=ctx.mission.builtApps||[]; ctx.mission.builtApps.push({name:String(a.name||desc).slice(0,40),html,ts:Date.now()}); }
-      return {ok:true,out:'بُني التطبيق «'+String(a.name||desc).slice(0,40)+'» بنجاح ('+html.length+' حرف). سيظهر كبطاقة تطبيق قابلة للمعاينة بعد انتهاء المهمة.'+vinfo,brief:'بُني تطبيق'};
+      const cl=NexaCloudReadyInfo();
+      const rep2=window.__maReport||null;
+      let info='';
+      try{ if(rep2){ info+='\nفريق الوكلاء: '+String(rep2.sections||'?')+' أقسام'+(rep2.fallbacks?(' · '+rep2.fallbacks+' احتياطي'):'')+(rep2.repaired?(' · '+rep2.repaired+' مُصلح'):'')+' · '+Math.round((rep2.ms||0)/1000)+' ثانية'; } }catch(e){}
+      info+='\nالمزامنة السحابية (Supabase/Firebase): '+(cl.ready?('مفعّلة وجاهزة ('+cl.provider+') — يمكن للمستخدم الرفع والاسترجاع من زر ☁️.'):'مدمجة في التطبيق — افتح زر ☁️ لإدخال بيانات Supabase أو Firebase والاتصال.');
+      info+='\nالزمن الكلي: '+Math.round((Date.now()-t0)/1000)+' ثانية.';
+      if(ctx.mission){ ctx.mission.builtApps=ctx.mission.builtApps||[]; ctx.mission.builtApps.push({name:nameHint,html,ts:Date.now()}); }
+      return {ok:true,out:'بُني التطبيق «'+nameHint+'» بنجاح ('+html.length+' حرف). سيظهر كبطاقة تطبيق قابلة للمعاينة بعد انتهاء المهمة.'+vinfo+info,brief:'بُني تطبيق ('+Math.round((Date.now()-t0)/1000)+'ث)'};
     }
     if(tool==='wait'){
       const ms=Math.max(100,Math.min(10000,Math.round(+a.ms||1000)));
@@ -7279,14 +7380,17 @@ function missionCloudSysPrompt(){
     + 'صفحة المنصة الحالية: ' + location.href + '\n\n'
     + '## الأدوات — أرسل [[DO:{...}]] في سطر مستقل (حتى ' + MISSION_MAX_ACTS + ' أداة في الرد)\n'
     + '- browser: {"tool":"browser","action":"open","url":"https://..."} لفتح موقع، أو {"tool":"browser","action":"search","query":"..."} للبحث في الويب عبر المتصفح، أو {"tool":"browser","action":"read"} لقراءة الصفحة المفتوحة، أو {"tool":"browser","action":"click","selector":"text=نص"}، أو {"tool":"browser","action":"type","selector":"input[name=q]","text":"..."}.\n'
-    + '- build: {"tool":"build","desc":"وصف التطبيق بدقة","name":"اسم التطبيق"} لبناء تطبيق ويب كامل يظهر كبطاقة قابلة للمعاينة بعد المهمة.\n'
+    + '- build: {"tool":"build","desc":"وصف التطبيق بدقة","name":"اسم التطبيق"} — يبني تطبيقاً فائق الجمال والقوة تلقائياً عبر فريق وكلاء (تخطيط + بحث + بناء متوازٍ + دمج حتمي + اختبار وإصلاح) بنظام تصميم فاخر، ويظهر كبطاقة قابلة للمعاينة بعد المهمة. أضف "mode":"fast" لبناء أسرع بنموذج واحد عند البساطة.\n'
+    + '- clouddb: {"tool":"clouddb","action":"status"} لفحص حالة قاعدة البيانات السحابية، أو {"tool":"clouddb","action":"save","provider":"supabase","url":"https://xxx.supabase.co","anonKey":"..."} أو {"provider":"firebase","apiKey":"...","projectId":"...","databaseURL":"..."} لاختبار الاتصال وحفظ الإعدادات (تُلتقط تلقائياً في التطبيقات المبنية وزر ☁️ المدمج).\n'
     + '- wait: {"tool":"wait","ms":800}.\n\n'
     + '## القواعد\n'
     + '- نفّذ الخطوات فعلياً، لا تكتفِ بالوصف أو الوعود.\n'
     + '- قبل النقر أو الكتابة اقرأ الصفحة أولاً لترى العناصر المتاحة.\n'
     + '- لا تدّعِ رؤية شيء لم تقرأه.\n'
     + '- عند اكتمال المهمة اكتب الإجابة النهائية بالعربية دون أي وسم.\n'
-    + '- المهام الطويلة قسمها لخطوات قصيرة، وستصل نتيجة كل خطوة في الجولة التالية.\n';
+    + '- المهام الطويلة قسمها لخطوات قصيرة، وستصل نتيجة كل خطوة في الجولة التالية.\n'
+    + '- عند طلب تطبيق أو لعبة: استخدم أداة build مباشرة (لا تقلق من التصميم فهو فاخر تلقائياً). إن طلب ربط قاعدة بيانات سحابية (Supabase/Firebase): اطلب بيانات الاتصال من المستخدم إن لم تكن متوفرة، أو افصل التطبيق بطبقة النمزامة المدمجة وزر ☁️ ووضّح للمستخدم كيف يُدخلها؛ وإذا أعطاك البيانات فاختبرها بـ clouddb action=save ثم ابنِ التطبيق.\n'
+    + '- لا تكتب مفاتيح Supabase/Firebase داخل كود التطبيق أبداً ولا تعرضها في الإجابة.\n';
 }
 async function execCloudMissionTool(a,ctx){
   let tool=a.tool;
@@ -7298,6 +7402,7 @@ async function execCloudMissionTool(a,ctx){
       try{ const ok=await NexaBrowser.type(String(a.selector||''),val); return {ok:!!ok,out:ok?'أُدخل السر في الحقل (دون عرضه)':'لم يُعثر على الحقل',brief:'إدخال سر'}; }
       catch(e){ return {ok:false,out:'فشل إدخال السر',brief:'فشل'}; }
     }
+    if(tool==='clouddb') return await execMissionCloudDb(a,ctx);
     if(tool==='build'||tool==='wait') return await execMissionTool(a,ctx);
     if(tool==='browser'){
       if(!window.NexaBrowser) return {ok:false,out:'متصفح المنصة غير متاح الآن',brief:'غير متاح'};
@@ -7340,7 +7445,8 @@ function missionSysPrompt(env){
     +'- منصة NEXA نفسها خادم محلي على http://localhost:8000 يخدم مجلد مشروع المنصة. معاينة أي تطبيق أنشأته: http://localhost:8000/preview/<المسار النسبي داخل مساحة العمل>/index.html (استخدمها بدل file:// لتطبيقات الويب). استخدم screen لمعرفة دقة الشاشة وموضع المؤشر والنافذة النشطة في أي وقت.\n\n'
     +'## أدواتك — وسوم JSON في سطر مستقل خارج أي كتلة كود (حتى '+MISSION_MAX_ACTS+' وسوم في الرد الواحد، ولديك حتى '+MISSION_MAX_ROUNDS+' جولة)\n'
     +'- secret: إدخال كلمة مرور/مفتاح في الحقل النشط بأمان دون رؤيته: [[DO:{"tool":"secret","label":"كلمة مرور الموقع"}]].\n'
-    +'- build: ابنِ تطبيقاً كاملاً داخل المنصة عندما يطلب المستخدم تطبيقاً/موقعاً/لعبة (بدل كتابة عشرات الملفات يدوياً): [[DO:{"tool":"build","desc":"وصف دقيق للمطلوب","name":"اسم التطبيق"}]]. التطبيق يظهر كبطاقة قابلة للمعاينة بعد المهمة.\n'
+    +'- build: ابنِ تطبيقاً فائق الجمال والقوة داخل المنصة عندما يطلب المستخدم تطبيقاً/موقعاً/لعبة (بدل كتابة عشرات الملفات يدوياً): [[DO:{"tool":"build","desc":"وصف دقيق للمطلوب","name":"اسم التطبيق"}]]. يعمل فريق وكلاء متعدد تلقائياً (تخطيط + بحث + بناء متوازٍ سريع + دمج حتمي + اختبار وإصلاح) بنظام تصميم فاخر ومزامنة سحابية مدمجة، ويعرض التطبيق كبطاقة قابلة للمعاينة بعد المهمة. أضف "mode":"fast" لبناء أسرع بنموذج واحد للمشاريع البسيطة.\n'
+    +'- clouddb: قاعدة البيانات السحابية (Supabase / Firebase) — افحص الحالة: [[DO:{"tool":"clouddb","action":"status"}]]؛ اختبر واحفظ الاتصال: [[DO:{"tool":"clouddb","action":"save","provider":"supabase","url":"https://xxx.supabase.co","anonKey":"..."}]] أو {"provider":"firebase","apiKey":"...","projectId":"...","databaseURL":"..."}. الإعدادات تُحفظ في المتصفح وتلتقطها كل التطبيقات المبنية عبر زر ☁️ (طبقة NexaCloud: load/save/syncUp/syncDown). لا تعرض المفاتيح في الإجابات ولا تكتبها داخل كود التطبيق.\n'
     +'- run: [[DO:{"tool":"run","cmd":"أمر PowerShell"}]] — خيار timeout بالمللي ثانية (افتراضي 90000). للبناء، الاختبار، العمليات، أي شيء.\n'
     +'- write: إنشاء/كتابة ملف كامل. **الطريقة المفضلة والأكثر أماناً للكود الطويل (HTML/CSS/JS/Python...) هي كتلة ملف**:\n'
     +'  [[FILE:myapp/index.html]]\n  <المحتوى الكامل للملف كما هو، بأي أسطر واقتباسات ورموز دون أي تهريب>\n  [[/FILE]]\n'
@@ -7413,6 +7519,7 @@ function missionSysPrompt(env){
     +'  • تفاعل غني: كل زر وتبويب وحقل يعمل، اختصارات لوحة مفاتيح للمهم، انتقالات سلسة، وتحديث فوري للواجهة.\n'
     +'  • للمشاريع الكبيرة نظّم عدة ملفات (index.html + style.css + app.js أو ملفات المشروع الكاملة) وكود واضح الدوال بلا تكرار.\n'
     +'- **حلقة الصقل الإلزامية قبل التسليم**: افتح التطبيق بمتصفح الوكيل عبر **معاينة HTTP** (http://localhost:8000/preview/<المجلد>/index.html) وليس file:// حتى تعمل الوحدات والدوال وfetch وlocalStorage كما في الإنتاج ← web appaudit (درجة الجودة يجب أن تتجاوز 85/100 وصفر ✖) ← web test لسيناريو الاستخدام الأساسي (كل خطوة بـ expect) ← reload وتحقق من حفظ البيانات ← screenshot إن أمكن ← أصلح كل ما ظهر وأعد التدقيق حتى تصبح الدرجة ممتازة والوظائف كلها تعمل. لا تسلّم تطبيقاً لم تجرّبه فعلياً: بوابة التحقق تمنع الإنهاء قبل ذلك.\n'
+    +'- **قاعدة البيانات السحابية**: إذا طلب المستخدم ربط التطبيق بـ Supabase أو Firebase أو مزامنة سحابية: اطلب بيانات الاتصال (أو استخدم إعدادات محفوظة عبر clouddb status). التطبيق المبنية بأداة build تحتوي تلقائياً طبقة NexaCloud وزر ☁️ لإدخال الإعدادات والمزامنة؛ إن أعطاك المستخدم البيانات فاحفظها عبر clouddb action=save أولاً ثم ابنِ التطبيق، واذكر للمستخدم أن زر ☁️ يرفع ويسترجع البيانات.\n'
     +'- **مراجعة ذاتية قبل التسليم**: اقرأ الكود الذي كتبته بعين الناقد: هل هناك زَر ميت؟ بيانات وهمية؟ حالة فارغة؟ معالجة خطأ إدخال؟ تجاوب على 360px؟ وصولية (alt/label)? أخطاء محتملة في المنطق؟ أصلح ما تجده ثم أعد الاختبار.\n'
     +'- **دليل البناء الاحترافي**: ابدأ بالبيانات (نموذج البيانات + تخزين) ثم الواجهة ثم التفاعل؛ افصل المنطق عن العرض؛ استخدم دوالاً صغيرة واضحة؛ أضف تعليقات موجزة؛ لا تكرر الكود؛ وتأكد أن كل زر يعمل وكل مدخل يُعالج.\n'
     +'- عند التسليم: افتح التطبيق للمستخدم أيضاً في متصفحه (open على index.html أو رابط المعاينة) واذكر المسار الكامل والميزات وكيفية الاستخدام، ودرجة appaudit النهائية.\n'
@@ -10205,13 +10312,14 @@ async function summarizeChatNow(){
 
 /* NEXA_MULTI_AGENT_V2 */
 function maEsc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}); }
+function maStripCtl(s){ return String(s==null?'':s).replace([/\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff/g][0],''); }
 function maExtractJson(raw){
   let s=String(raw==null?'':raw).replace(/```[a-zA-Z]*/g,'').trim();
   const a=s.indexOf('{'), b=s.lastIndexOf('}');
   if(a<0||b<=a) return null;
   const body=s.slice(a,b+1);
   try{ return JSON.parse(body); }catch(e){}
-  try{ return JSON.parse(body.replace(/,\s*([}\]])/g,'$1').replace(/[\u201c\u201d]/g,'"').replace(/[\u2018\u2019]/g,"'")); }catch(e){}
+  try{ return JSON.parse(maStripCtl(body).replace(/,\s*([}\]])/g,'$1').replace(/[\u201c\u201d]/g,'"').replace(/[\u2018\u2019]/g,"'")); }catch(e){}
   return null;
 }
 function maDomains(text){
@@ -10272,6 +10380,7 @@ function maSectionKind(sec, domain){
   if(/طقس|weather|حرارة|رياح/i.test(s)) return 'weather';
   if(/مواقيت|صلاة|أذان|أذان/i.test(s)) return 'prayer';
   if(/قرآن|قران|سورة|آية|آيات/i.test(s) && !/أذكار|اذكار/i.test(s)) return 'quran';
+  if(/سحاب|مزامنة|supabase|firebase|فايربيس|فايربيز|سوبابيس|قاعدة بيانات/i.test(s)) return 'cloud';
   if(/عملات|صرف|محوّل|محول العملات|أسعار العملات/i.test(s)) return 'currency';
   if(/دول|عواصم|دولة/i.test(s)) return 'countries';
   if(/آلة حاسبة|الة حاسبة|حاسبة|calculator/i.test(s)) return 'calc';
@@ -10432,6 +10541,39 @@ function maFbQuran(idx, title, goal){
     load(sv);`;
   return maFbShell(idx, title, goal, body, script);
 }
+
+function maFbCloud(idx, title, goal){
+  const body='<div data-fb-cl>'
+    +'<div class="m-row" style="justify-content:space-between;margin-bottom:10px"><span class="m-tag" data-fb-cl-badge>غير مهيأ</span><span class="m-muted" style="font-size:12px" data-fb-cl-info>Supabase / Firebase</span></div>'
+    +'<div class="m-cloudrow"><label>المزوّد السحابي</label><select data-fb-cl-provider aria-label="المزوّد السحابي"><option value="supabase">Supabase (PostgREST)</option><option value="firebase">Firebase (Firestore / Realtime DB)</option></select></div>'
+    +'<div data-fb-cl-sb><div class="m-cloudrow"><label>Supabase URL</label><input data-fb-cl-url dir="ltr" aria-label="Supabase URL" autocomplete="off" placeholder="https://xxxx.supabase.co"></div><div class="m-cloudrow"><label>Anon Key</label><input data-fb-cl-anon dir="ltr" aria-label="Supabase Anon Key" autocomplete="off" type="password" placeholder="eyJ..."></div></div>'
+    +'<div data-fb-cl-fb style="display:none"><div class="m-cloudrow"><label>API Key</label><input data-fb-cl-apikey dir="ltr" aria-label="Firebase API Key" autocomplete="off" placeholder="AIza..."></div><div class="m-cloudrow"><label>Project ID</label><input data-fb-cl-pid dir="ltr" aria-label="Firebase Project ID" autocomplete="off" placeholder="my-project"></div><div class="m-cloudrow"><label>Database URL (اختياري لـ Realtime DB)</label><input data-fb-cl-db dir="ltr" aria-label="Firebase Database URL" autocomplete="off" placeholder="https://my-project-default-rtdb.firebaseio.com"></div></div>'
+    +'<label class="m-cloudauto"><input type="checkbox" data-fb-cl-auto checked aria-label="مزامنة تلقائية عند كل تغيير"> مزامنة تلقائية عند كل تغيير</label>'
+    +'<div class="m-cloudbtns"><button type="button" class="m-btn" data-fb-cl-save>حفظ واختبار الاتصال</button><button type="button" class="m-btn ghost" data-fb-cl-up>⬆️ رفع البيانات</button><button type="button" class="m-btn ghost" data-fb-cl-down>⬇️ استرجاع البيانات</button></div>'
+    +'<div class="m-cloudmsg" data-fb-cl-msg role="status">اربط حسابك السحابي ثم اضغط «حفظ واختبار الاتصال».</div></div>';
+  const script=`
+    var box=root.querySelector('[data-fb-cl]'); if(!box) return;
+    if(!window.NexaCloud){ var m0=box.querySelector('[data-fb-cl-msg]'); if(m0) m0.textContent='طبقة السحابة غير متاحة في هذه النسخة.'; return; }
+    var q=function(s){return box.querySelector(s)};
+    var prov=q('[data-fb-cl-provider]'), sb=q('[data-fb-cl-sb]'), fb=q('[data-fb-cl-fb]'), msg=q('[data-fb-cl-msg]'), badge=q('[data-fb-cl-badge]');
+    function say(t,ok){msg.textContent=String(t);msg.className='m-cloudmsg'+(ok===true?' ok':(ok===false?' err':''))}
+    function syncProv(){var p=prov.value;sb.style.display=p==='supabase'?'':'none';fb.style.display=p==='firebase'?'':'none'}
+    function collect(){return {provider:prov.value,url:String(q('[data-fb-cl-url]').value||'').trim(),anonKey:String(q('[data-fb-cl-anon]').value||'').trim(),projectId:String(q('[data-fb-cl-pid]').value||'').trim(),apiKey:String(q('[data-fb-cl-apikey]').value||'').trim(),databaseURL:String(q('[data-fb-cl-db]').value||'').trim(),auto:!!q('[data-fb-cl-auto]').checked}}
+    function paint(){var on=NexaCloud.ready(),c=NexaCloud.cfg()||{};badge.textContent=on?('متصل · '+(c.provider==='supabase'?'Supabase':'Firebase')):'غير مهيأ';badge.className='m-tag'+(on?' ok':'');q('[data-fb-cl-info]').textContent=on?('قاعدة: '+NexaCloud.workspace()):'Supabase / Firebase'}
+    function fill(){var c=NexaCloud.cfg()||{};prov.value=c.provider||'supabase';q('[data-fb-cl-url]').value=c.url||'';q('[data-fb-cl-anon]').value=c.anonKey||'';q('[data-fb-cl-pid]').value=c.projectId||'';q('[data-fb-cl-apikey]').value=c.apiKey||'';q('[data-fb-cl-db]').value=c.databaseURL||'';q('[data-fb-cl-auto]').checked=c.auto!==false;syncProv();paint()}
+    async function act(kind,btn){ btn.disabled=true; try{
+      if(kind==='save'){var c=collect();if(c.provider==='supabase'&&(!c.url||!c.anonKey)){say('أدخل Supabase URL و anon key.',false);return}if(c.provider==='firebase'&&!c.databaseURL&&(!c.apiKey||!c.projectId)){say('أدخل apiKey و projectId (أو databaseURL).',false);return}NexaCloud.configure(c);say('جارٍ اختبار الاتصال...',null);var t=await NexaCloud.test(c);say('✅ '+t.msg+' — حُفظت الإعدادات.',true);paint()}
+      else if(kind==='up'){if(!NexaCloud.ready()){say('احفظ بيانات الاتصال أولاً.',false);return}say('جارٍ الرفع...',null);var u=await NexaCloud.syncUp();say('✅ '+u.msg,true)}
+      else if(kind==='down'){if(!NexaCloud.ready()){say('احفظ بيانات الاتصال أولاً.',false);return}say('جارٍ الاسترجاع...',null);var d=await NexaCloud.syncDown();say('✅ '+d.msg,true);if(d.restored)setTimeout(function(){try{location.reload()}catch(e){}},700)}
+    }catch(e){say('⚠️ '+String((e&&e.message)||e).slice(0,220),false)} finally{btn.disabled=false} }
+    prov.addEventListener('change',syncProv);
+    q('[data-fb-cl-save]').addEventListener('click',function(){act('save',this)});
+    q('[data-fb-cl-up]').addEventListener('click',function(){act('up',this)});
+    q('[data-fb-cl-down]').addEventListener('click',function(){act('down',this)});
+    window.addEventListener('nexa:cloud',function(){try{fill()}catch(e){paint()}});
+    fill();`;
+  return maFbShell(idx, title, goal, body, script);
+}
 function maFbCurrency(idx, title, goal){
   const opts=['USD','SAR','EGP','AED','EUR','GBP','KWD','QAR','JOD','TRY'].map(c=>'<option value="'+c+'">'+c+'</option>').join('');
   const body='<form data-fb-xform class="m-row" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">'
@@ -10542,6 +10684,7 @@ function maFallbackSection(idx, sec, ctx){
   if(kind==='weather' && !used.weather){ used.weather=1; return maFbWeather(idx,title,goal); }
   if(kind==='prayer' && !used.prayer){ used.prayer=1; return maFbPrayer(idx,title,goal); }
   if(kind==='quran' && !used.quran){ used.quran=1; return maFbQuran(idx,title,goal); }
+  if(kind==='cloud' && !used.cloud){ used.cloud=1; return maFbCloud(idx,title,goal); }
   if(kind==='currency' && !used.currency){ used.currency=1; return maFbCurrency(idx,title,goal); }
   if(kind==='countries' && !used.countries){ used.countries=1; return maFbCountries(idx,title,goal); }
   if(kind==='calc' && !used.calc){ used.calc=1; return maFbCalc(idx,title,goal); }
@@ -10695,7 +10838,7 @@ function maPickPalette(text, domain){
 }
 function maHelperScript(dataKey){
   return `<script>(function(){
-window.NexaStore={get:function(k,d){try{var v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set:function(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+window.NexaStore={get:function(k,d){try{var v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set:function(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}try{var ix=JSON.parse(localStorage.getItem('nexa_store_keys')||'[]');if(!Array.isArray(ix))ix=[];if(ix.indexOf(k)<0){ix.push(k);try{localStorage.setItem('nexa_store_keys',JSON.stringify(ix))}catch(e){}}}catch(e){}}};
 window.NexaData={key:${JSON.stringify(String(dataKey||'nexa_ma_data'))},
 read:function(){try{var v=JSON.parse(localStorage.getItem(this.key)||'[]');return Array.isArray(v)?v:[]}catch(e){return []}},
 write:function(list){try{localStorage.setItem(this.key,JSON.stringify(list||[]))}catch(e){}try{window.dispatchEvent(new CustomEvent('nexa:data'))}catch(e){}},
@@ -10712,8 +10855,146 @@ countries:async function(q){var u='https://restcountries.com/v3.1/'+(q?('name/'+
 };
 window.NexaUI={esc:function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})},
 toast:function(m){var t=document.getElementById('mToast');if(!t){t=document.createElement('div');t.id='mToast';t.className='m-toast';document.body.appendChild(t)}t.textContent=String(m);t.classList.add('on');clearTimeout(t._h);t._h=setTimeout(function(){t.classList.remove('on')},2600)}};
+window.NexaCloud={
+ key:'nexa_cloud_cfg',
+ cfg:function(){try{return JSON.parse(localStorage.getItem(this.key)||'null')}catch(e){return null}},
+ workspace:function(ws){return String(ws||(window.NexaData&&window.NexaData.key)||'nexa_app').replace(/[^A-Za-z0-9_\-]/g,'_').slice(0,64)||'nexa_app'},
+ configure:function(c){c=c||{};try{localStorage.setItem(this.key,JSON.stringify(c))}catch(e){}try{window.dispatchEvent(new CustomEvent('nexa:cloud',{detail:c}))}catch(e){}return c},
+ ready:function(){var c=this.cfg()||{};if(c.provider==='supabase')return !!(c.url&&c.anonKey);if(c.provider==='firebase')return !!(c.databaseURL||(c.projectId&&c.apiKey));return false},
+ mask:function(c){c=c||{};var m=function(v){v=String(v||'');return v.length>12?(v.slice(0,6)+'…'+v.slice(-4)):v};return {provider:c.provider||'',url:c.url||'',anonKey:m(c.anonKey),projectId:c.projectId||'',apiKey:m(c.apiKey),databaseURL:c.databaseURL||''}},
+ _sb:function(c,path,opt){opt=opt||{};var h={'apikey':c.anonKey,'Authorization':'Bearer '+c.anonKey,'Accept':'application/json'};if(opt.body)h['Content-Type']='application/json';if(opt.prefer)h['Prefer']=opt.prefer;return fetch(String(c.url||'').replace(/\\/+$/,'')+path,{method:opt.method||'GET',headers:h,body:opt.body?JSON.stringify(opt.body):undefined}).then(function(r){return r.text().then(function(t){var j=null;try{j=t?JSON.parse(t):null}catch(e){}if(!r.ok){var msg=(j&&(j.message||j.hint||j.error_description||j.error))||('HTTP '+r.status);throw new Error(msg)}return j})})},
+ _fb:function(c,path,opt){opt=opt||{};var u='https://firestore.googleapis.com/v1/projects/'+encodeURIComponent(c.projectId)+'/databases/(default)/documents/'+path+'?key='+encodeURIComponent(c.apiKey)+(opt.q?('&'+opt.q):'');var o={method:opt.method||'GET',headers:{'Accept':'application/json'}};if(opt.body){o.headers['Content-Type']='application/json';o.body=JSON.stringify(opt.body)}return fetch(u,o).then(function(r){return r.text().then(function(t){var j=null;try{j=t?JSON.parse(t):null}catch(e){}if(r.status===404&&opt.allow404)return null;if(!r.ok){var msg=(j&&j.error&&(j.error.message||j.error.status))||('HTTP '+r.status);throw new Error(msg)}return j})})},
+ _rt:function(c,path,opt){opt=opt||{};var base=String(c.databaseURL||'').replace(/\\/+$/,'');var u=base+'/'+path+'.json';var o={method:opt.method||'GET',headers:{'Accept':'application/json'}};if(opt.body){o.headers['Content-Type']='application/json';o.body=JSON.stringify(opt.body)}return fetch(u,o).then(function(r){return r.text().then(function(t){var j=null;try{j=t?JSON.parse(t):null}catch(e){}if(!r.ok){var msg=(j&&j.error)||('HTTP '+r.status);throw new Error(String(msg).slice(0,140))}return j})})},
+ load:async function(ws,c){c=c||this.cfg();if(!c)throw new Error('لم تُهيأ قاعدة البيانات السحابية');var w=this.workspace(ws);
+   if(c.provider==='supabase'){var rows=await this._sb(c,'/rest/v1/nexa_docs?workspace=eq.'+encodeURIComponent(w)+'&select=data,updated_at&limit=1');var row=rows&&rows[0];return row?{ok:true,data:row.data,updatedAt:row.updated_at,workspace:w}:{ok:true,data:null,workspace:w}}
+   if(c.provider==='firebase'){ if(c.databaseURL){ var v=await this._rt(c,'nexa_apps/'+w,{}); if(!v)return {ok:true,data:null,workspace:w}; return {ok:true,data:(v.data!=null?v.data:v),updatedAt:v.updatedAt||null,workspace:w}; }
+     var doc=await this._fb(c,'nexa_apps/'+w,{allow404:true}); if(!doc||!doc.fields)return {ok:true,data:null,workspace:w}; var raw=doc.fields.json&&doc.fields.json.stringValue; var val=null; try{val=raw?JSON.parse(raw):null}catch(e){} return {ok:true,data:val,updatedAt:(doc.fields.updatedAt&&doc.fields.updatedAt.timestampValue)||null,workspace:w} }
+   throw new Error('مزود غير مدعوم'); },
+ save:async function(ws,data,c){c=c||this.cfg();if(!c)throw new Error('لم تُهيأ قاعدة البيانات السحابية');var w=this.workspace(ws);var ts=new Date().toISOString();
+   if(c.provider==='supabase'){await this._sb(c,'/rest/v1/nexa_docs?on_conflict=workspace',{method:'POST',prefer:'resolution=merge-duplicates,return=minimal',body:{workspace:w,data:data,updated_at:ts}});return {ok:true,updatedAt:ts,workspace:w}}
+   if(c.provider==='firebase'){ if(c.databaseURL){await this._rt(c,'nexa_apps/'+w,{method:'PUT',body:{data:data,updatedAt:ts}});return {ok:true,updatedAt:ts,workspace:w}}
+     await this._fb(c,'nexa_apps/'+w,{method:'PATCH',body:{fields:{json:{stringValue:JSON.stringify(data)},updatedAt:{timestampValue:ts}}}});return {ok:true,updatedAt:ts,workspace:w} }
+   throw new Error('مزود غير مدعوم'); },
+ test:async function(c){c=c||this.cfg();if(!c)throw new Error('لا توجد إعدادات');var w=this.workspace();
+   if(c.provider==='supabase'){ if(!c.url||!/^https?:\\/\\//i.test(String(c.url)))throw new Error('Supabase URL يجب أن يبدأ بـ https://'); await this._sb(c,'/rest/v1/nexa_docs?select=workspace&limit=1'); return {ok:true,msg:'اتصال Supabase ناجح — جدول nexa_docs جاهز'} }
+   if(c.provider==='firebase'){ if(c.databaseURL){ await this._rt(c,'nexa_apps',{}); return {ok:true,msg:'اتصال Firebase Realtime Database ناجح'} }
+     await this._fb(c,'nexa_apps',{q:'pageSize=1'}); return {ok:true,msg:'اتصال Firebase Firestore ناجح'} }
+   throw new Error('مزود غير مدعوم'); },
+ snapshot:function(){var o={},ks=[],self=this;try{ks=JSON.parse(localStorage.getItem('nexa_store_keys')||'[]')||[]}catch(e){ks=[]}if(Object.prototype.toString.call(ks)!=='[object Array]')ks=[];var dk=(window.NexaData&&window.NexaData.key)||'';var want=function(k){if(!k||k===self.key||k==='nexa_store_keys')return false;if(ks.indexOf(k)>=0)return true;if(dk&&k===dk)return true;if(k.indexOf('nexa_ma_')===0||k.indexOf('nexa_app_')===0)return true;return false};try{for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);if(want(k))o[k]=localStorage.getItem(k)}}catch(e){}try{for(var j=0;j<ks.length;j++){var kk=ks[j];if(want(kk)&&o[kk]==null){var vv=localStorage.getItem(kk);if(vv!=null)o[kk]=vv}}}catch(e){}return o},
+restore:function(o){if(!o||typeof o!=='object')return 0;var n=0,self=this,ks=[],dk=(window.NexaData&&window.NexaData.key)||'',wrote=[];try{ks=JSON.parse(localStorage.getItem('nexa_store_keys')||'[]')||[]}catch(e){ks=[]}if(Object.prototype.toString.call(ks)!=='[object Array]')ks=[];var block=function(k){if(k===self.key||k==='nexa_store_keys')return true;if(k.indexOf('nexa2_')===0)return true;if(k.indexOf('nexa_')===0){if(k==='nexa_cloud_cfg'||k==='nexa_auth'||k==='nexa_user'||k==='nexa_unlocked'||k==='nexa_guess_best'||k.indexOf('nexa_cloud_')===0||k.indexOf('nexa_session')===0||k.indexOf('nexa_token')===0)return true;if(k===dk||k.indexOf('nexa_ma_')===0||k.indexOf('nexa_app_')===0||ks.indexOf(k)>=0)return false;return true}return false};try{Object.keys(o).forEach(function(k){if(typeof o[k]!=='string'||block(k))return;try{localStorage.setItem(k,o[k]);wrote.push(k);n++}catch(e){}})}catch(e){}try{if(wrote.length){for(var w=0;w<wrote.length;w++){if(ks.indexOf(wrote[w])<0)ks.push(wrote[w])}localStorage.setItem('nexa_store_keys',JSON.stringify(ks))}}catch(e){}try{window.dispatchEvent(new CustomEvent('nexa:data'))}catch(e){}return n},
+syncUp:async function(){var snap=this.snapshot();var r=await this.save(null,{v:1,ts:Date.now(),app:(document.title||''),data:snap});return {ok:true,msg:'رُفعت بيانات التطبيق إلى السحابة ('+Object.keys(snap).length+' مفتاح)',updatedAt:r.updatedAt}},
+ syncDown:async function(){var r=await this.load(null);var payload=r&&r.data;var snap=payload&&payload.data?payload.data:(payload&&typeof payload==='object'&&payload.v==null?payload:null);if(!snap)return {ok:true,empty:true,msg:'لا توجد بيانات محفوظة في السحابة بعد'};var n=this.restore(snap);return {ok:true,restored:n,msg:'استُعيدت البيانات من السحابة ('+n+' مفتاح)'}}
+};
+(function(){
+  var HELP_SB='<pre dir="ltr" class="m-cloudpre">create table if not exists public.nexa_docs (\\n  workspace text primary key,\\n  data jsonb not null default \\'{}\\'::jsonb,\\n  updated_at timestamptz default now()\\n);\\nalter table public.nexa_docs enable row level security;\\ncreate policy "nexa_docs_all" on public.nexa_docs\\n  for all using (true) with check (true);</pre><div class="m-muted" style="font-size:12px">نفّذ SQL في Supabase ← SQL Editor ثم الصق URL و anon key. للحماية الأقوى أضف مصادقة و RLS مناسباً.</div>';
+  var HELP_FB='<pre dir="ltr" class="m-cloudpre">rules_version = \\'2\\';\\nservice cloud.firestore {\\n  match /databases/{d}/documents {\\n    match /nexa_apps/{doc} { allow read, write: if true; }\\n  }\\n}</pre><div class="m-muted" style="font-size:12px">لـ Firestore الصق apiKey و projectId. لـ Realtime DB الصق databaseURL.</div>';
+  function cloudUi(){
+    try{
+      if(window.Storage && Storage.prototype && !Storage.prototype.__nexaTracked){
+        var _nset=Storage.prototype.setItem;
+        Storage.prototype.setItem=function(k,v){
+          _nset.call(this,k,v);
+          try{
+            k=String(k);
+            if(this===window.localStorage && k!=='nexa_store_keys' && k!=='nexa_cloud_cfg' && k.indexOf('nexa2_')!==0 && k!=='nexa_auth' && k!=='nexa_user' && k!=='nexa_unlocked' && k!=='nexa_guess_best'){
+              var ix=JSON.parse(window.localStorage.getItem('nexa_store_keys')||'[]'); if(!Array.isArray(ix))ix=[];
+              if(ix.indexOf(k)<0){ ix.push(k); _nset.call(window.localStorage,'nexa_store_keys',JSON.stringify(ix)); }
+            }
+          }catch(e){}
+        };
+        Storage.prototype.__nexaTracked=true;
+      }
+    }catch(e){}
+    try{
+      if(document.getElementById('mCloudModal'))return;
+      var b=document.createElement('button');b.type='button';b.className='m-cloudbtn';b.id='mCloudBtn';b.title='المزامنة السحابية (Supabase / Firebase)';b.innerHTML='☁️ <span>السحابة</span>';
+      document.body.appendChild(b);
+      var d=document.createElement('div');d.id='mCloudModal';d.className='m-cloudmodal';d.setAttribute('role','dialog');d.setAttribute('aria-modal','true');d.setAttribute('aria-label','المزامنة السحابية');
+      d.innerHTML='<div class="m-cloudcard" role="document">'
+        +'<div class="m-cloudhead"><div style="display:flex;gap:10px;align-items:center"><span class="m-avatar" style="width:42px;height:42px;border-radius:14px;font-size:19px">☁️</span><div><b>المزامنة السحابية</b><div class="m-muted" style="font-size:12.5px">اربط التطبيق بـ Supabase أو Firebase واحفظ بياناته في السحابة</div></div></div><button type="button" class="m-cloudx" data-mcloud-close aria-label="إغلاق">✕</button></div>'
+        +'<div class="m-cloudrow"><label>المزوّد</label><select data-mcloud-f="provider" aria-label="المزوّد"><option value="supabase">Supabase (PostgREST)</option><option value="firebase">Firebase (Firestore / Realtime DB)</option></select></div>'
+        +'<div data-mcloud-group="supabase"><div class="m-cloudrow"><label>Supabase URL</label><input data-mcloud-f="url" aria-label="Supabase URL" dir="ltr" autocomplete="off" placeholder="https://xxxx.supabase.co"></div><div class="m-cloudrow"><label>Anon Key</label><input data-mcloud-f="anonKey" aria-label="Supabase Anon Key" dir="ltr" type="password" autocomplete="off" placeholder="eyJhbGciOi..."></div></div>'
+        +'<div data-mcloud-group="firebase" style="display:none"><div class="m-cloudrow"><label>API Key</label><input data-mcloud-f="apiKey" aria-label="Firebase API Key" dir="ltr" autocomplete="off" placeholder="AIza..."></div><div class="m-cloudrow"><label>Project ID</label><input data-mcloud-f="projectId" aria-label="Firebase Project ID" dir="ltr" autocomplete="off" placeholder="my-project"></div><div class="m-cloudrow"><label>Database URL (اختياري لـ Realtime DB)</label><input data-mcloud-f="databaseURL" aria-label="Firebase Database URL" dir="ltr" autocomplete="off" placeholder="https://my-project-default-rtdb.firebaseio.com"></div></div>'
+        +'<label class="m-cloudauto"><input type="checkbox" data-mcloud-f="auto" checked aria-label="مزامنة تلقائية"> مزامنة تلقائية عند كل تغيير في البيانات</label>'
+        +'<div class="m-cloudbtns"><button type="button" class="m-btn" data-mcloud-act="save">حفظ واختبار الاتصال</button><button type="button" class="m-btn ghost" data-mcloud-act="up">⬆️ رفع البيانات</button><button type="button" class="m-btn ghost" data-mcloud-act="down">⬇️ استرجاع البيانات</button></div>'
+        +'<div class="m-cloudmsg" data-mcloud-msg role="status">أدخل بيانات مشروعك السحابي ثم اضغط «حفظ واختبار الاتصال».</div>'
+        +'<details class="m-cloudhelp"><summary>إعداد سريع (SQL / قواعد Firebase)</summary><div data-mcloud-help></div></details>'
+        +'</div>';
+      document.body.appendChild(d);
+      var q=function(s){return d.querySelector(s)},qa=function(s){return [].slice.call(d.querySelectorAll(s))};
+      var F={};qa('[data-mcloud-f]').forEach(function(el){F[el.getAttribute('data-mcloud-f')]=el});
+      var msg=q('[data-mcloud-msg]');
+      function say(t,ok){msg.textContent=String(t);msg.className='m-cloudmsg'+(ok===true?' ok':(ok===false?' err':''))}
+      function syncProv(){var p=F.provider.value;qa('[data-mcloud-group]').forEach(function(g){g.style.display=g.getAttribute('data-mcloud-group')===p?'':'none'});q('[data-mcloud-help]').innerHTML=p==='supabase'?HELP_SB:HELP_FB}
+      function paintBtn(){var c=NexaCloud.cfg();var on=NexaCloud.ready();b.classList.toggle('on',on);b.innerHTML='☁️ <span>'+(on?('متصل · '+(c.provider==='supabase'?'Supabase':'Firebase')):'السحابة')+'</span>'}
+      function collect(){return {provider:F.provider.value,url:String(F.url.value||'').trim(),anonKey:String(F.anonKey.value||'').trim(),projectId:String(F.projectId.value||'').trim(),apiKey:String(F.apiKey.value||'').trim(),databaseURL:String(F.databaseURL.value||'').trim(),auto:!!F.auto.checked}}
+      function fill(){var c=NexaCloud.cfg()||{};F.provider.value=c.provider||'supabase';F.url.value=c.url||'';F.anonKey.value=c.anonKey||'';F.projectId.value=c.projectId||'';F.apiKey.value=c.apiKey||'';F.databaseURL.value=c.databaseURL||'';F.auto.checked=c.auto!==false;syncProv();paintBtn()}
+      function open(){fill();d.classList.add('on');try{F.provider.focus()}catch(e){}}
+      function close(){d.classList.remove('on')}
+      b.addEventListener('click',open);
+      q('[data-mcloud-close]').addEventListener('click',close);
+      d.addEventListener('click',function(e){if(e.target===d)close()});
+      document.addEventListener('keydown',function(e){if(e.key==='Escape')close()});
+      F.provider.addEventListener('change',syncProv);
+      d.addEventListener('click',async function(e){
+        var btn=e.target.closest('[data-mcloud-act]');if(!btn)return;var act=btn.getAttribute('data-mcloud-act');
+        btn.disabled=true;
+        try{
+          if(act==='save'){
+            var c=collect();
+            if(c.provider==='supabase'&&(!c.url||!c.anonKey)){say('أدخل Supabase URL و anon key أولاً.',false);return}
+            if(c.provider==='firebase'&&!c.databaseURL&&(!c.apiKey||!c.projectId)){say('أدخل apiKey و projectId (أو databaseURL) أولاً.',false);return}
+            NexaCloud.configure(c);say('جارٍ اختبار الاتصال...',null);
+            var r=await NexaCloud.test(c);say('✅ '+r.msg+' — الإعدادات محفوظة.',true);paintBtn();
+          }else if(act==='up'){
+            if(!NexaCloud.ready()){say('احفظ بيانات الاتصال أولاً.',false);return}
+            say('جارٍ رفع البيانات...',null);var r2=await NexaCloud.syncUp();say('✅ '+r2.msg,true);
+          }else if(act==='down'){
+            if(!NexaCloud.ready()){say('احفظ بيانات الاتصال أولاً.',false);return}
+            if(typeof confirm==='function'&&!confirm('سيتم استبدال البيانات المحلية ببيانات السحابة. متابعة؟'))return;
+            say('جارٍ استرجاع البيانات...',null);var r3=await NexaCloud.syncDown();say('✅ '+r3.msg,true);
+            if(r3.restored)setTimeout(function(){try{location.reload()}catch(e){}},700);
+          }
+        }catch(err){say('⚠️ '+(String((err&&err.message)||err).slice(0,220)),false)}
+        finally{btn.disabled=false}
+      });
+      paintBtn();
+      window.addEventListener('nexa:data',function(){try{var c2=NexaCloud.cfg();if(c2&&c2.auto!==false&&NexaCloud.ready()){clearTimeout(window.__nexaCloudT);window.__nexaCloudT=setTimeout(function(){NexaCloud.syncUp().then(function(){paintBtn()}).catch(function(){})},1800)}}catch(e){}});
+      window.addEventListener('nexa:cloud',paintBtn);
+    }catch(e){}
+  }
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',cloudUi);else cloudUi();
+})();
+
 })();</script>`;
 }
+﻿function maCloudCss(){
+  return `
+/* ---- cloud sync layer ---- */
+.m-cloudbtn{position:fixed;bottom:16px;inset-inline-start:16px;z-index:70;display:inline-flex;align-items:center;gap:7px;border:1px solid color-mix(in srgb,var(--m-text) 14%,transparent);background:color-mix(in srgb,var(--m-card) 82%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);color:var(--m-text);font:inherit;font-size:12.5px;font-weight:800;padding:9px 15px;border-radius:99px;cursor:pointer;box-shadow:0 10px 28px color-mix(in srgb,var(--m-bg) 45%,transparent);transition:.2s}
+.m-cloudbtn:hover{transform:translateY(-2px);border-color:color-mix(in srgb,var(--m-accent) 40%,transparent)}
+.m-cloudbtn.on{background:linear-gradient(135deg,color-mix(in srgb,var(--m-accent) 30%,var(--m-card)),color-mix(in srgb,var(--m-accent2) 22%,var(--m-card)));border-color:color-mix(in srgb,var(--m-accent) 45%,transparent)}
+.m-cloudmodal{position:fixed;inset:0;z-index:95;display:none;align-items:center;justify-content:center;padding:16px;background:rgba(4,6,14,.62);backdrop-filter:blur(6px)}
+.m-cloudmodal.on{display:flex}
+.m-cloudcard{width:min(520px,100%);max-height:90vh;overflow:auto;background:linear-gradient(180deg,color-mix(in srgb,var(--m-card) 96%,#fff 4%),var(--m-card));border:1px solid color-mix(in srgb,var(--m-text) 14%,transparent);border-radius:22px;padding:20px;box-shadow:0 30px 80px #0009;animation:mReveal .25s ease}
+.m-cloudhead{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:14px}
+.m-cloudx{border:0;background:color-mix(in srgb,var(--m-text) 8%,transparent);color:var(--m-text);width:34px;height:34px;border-radius:12px;font-size:15px;cursor:pointer;flex:none}
+.m-cloudrow{display:flex;flex-direction:column;gap:5px;margin-bottom:10px}
+.m-cloudrow label{font-size:12px;font-weight:800;color:var(--m-muted)}
+.m-cloudrow input,.m-cloudrow select{width:100%}
+.m-cloudauto{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--m-muted);margin:6px 0 12px;font-weight:600}
+.m-cloudbtns{display:flex;gap:8px;flex-wrap:wrap}
+.m-cloudbtns .m-btn{padding:10px 15px;font-size:13px}
+.m-cloudmsg{margin:12px 0 0;font-size:12.5px;line-height:1.7;padding:10px 12px;border-radius:12px;background:color-mix(in srgb,var(--m-text) 5%,transparent);border:1px solid color-mix(in srgb,var(--m-text) 10%,transparent);color:var(--m-muted)}
+.m-cloudmsg.ok{color:#22c55e;border-color:color-mix(in srgb,#16a34a 30%,transparent);background:color-mix(in srgb,#16a34a 10%,transparent)}
+.m-cloudmsg.err{color:#f59e0b;border-color:color-mix(in srgb,#d97706 30%,transparent);background:color-mix(in srgb,#d97706 10%,transparent)}
+.m-cloudhelp{margin-top:10px;font-size:12px}
+.m-cloudhelp summary{cursor:pointer;font-weight:700;color:var(--m-muted)}
+.m-cloudpre{direction:ltr;text-align:left;background:color-mix(in srgb,#000 30%,var(--m-bg));color:var(--m-text);padding:10px 12px;border-radius:12px;font-size:11.5px;overflow:auto;white-space:pre;margin:8px 0;border:1px solid color-mix(in srgb,var(--m-text) 10%,transparent)}
+@media(max-width:680px){.m-cloudbtn span{display:none}.m-cloudbtn{padding:10px 12px;font-size:16px}.m-cloudcard{padding:16px;border-radius:18px}}
+`;
+}
+
 function maIntegrate(name, sections, frags, pal, opts){
   const game=!!(opts&&opts.game);
   let dhash=0; const dseed=String(name||'app')+'|'+String((sections&&sections[0]&&sections[0].title)||'');
@@ -10869,13 +11150,13 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
     +((isGame||isSpace)?'.m-hero{background-image:radial-gradient(2px 2px at 20% 30%,#ffffffaa,transparent),radial-gradient(1.5px 1.5px at 70% 60%,#ffffff88,transparent),radial-gradient(2px 2px at 40% 80%,#ffffff77,transparent),radial-gradient(1.5px 1.5px at 85% 25%,#ffffff99,transparent),linear-gradient(135deg,color-mix(in srgb,var(--m-accent) 30%,var(--m-card)),color-mix(in srgb,var(--m-accent2) 16%,var(--m-card)))}.m-card{box-shadow:0 0 0 1px color-mix(in srgb,var(--m-accent) 14%,transparent),0 10px 30px color-mix(in srgb,var(--m-accent2) 12%,transparent)}.m-btn{box-shadow:0 0 18px color-mix(in srgb,var(--m-accent) 38%,transparent)}@keyframes mGlow{0%,100%{opacity:.45}50%{opacity:1}}.m-hero::after{animation:mGlow 3.4s ease-in-out infinite}':'')
     +(isAi?'.m-hero{background-image:linear-gradient(to right,color-mix(in srgb,var(--m-accent) 9%,transparent) 1px,transparent 1px),linear-gradient(to bottom,color-mix(in srgb,var(--m-accent) 9%,transparent) 1px,transparent 1px),linear-gradient(135deg,color-mix(in srgb,var(--m-accent) 30%,var(--m-card)),color-mix(in srgb,var(--m-accent2) 22%,var(--m-card)));background-size:22px 22px,22px 22px,100% 100%}.m-card{backdrop-filter:blur(6px)}':'');
   if(game){
-    return '<!--NEXA_MA_V1--><!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"><title>'+maEsc(name)+'</title><style>'+css+motif+'</style></head><body class="m-game-body">\n'
+    return '<!--NEXA_MA_V1--><!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"><title>'+maEsc(name)+'</title><style>'+css+motif+maCloudCss()+'</style></head><body class="m-game-body">\n'
       +maHelperScript(dataKey)+'\n<header class="m-game-top"><span class="m-brand"><i></i>'+maEsc(name)+'</span></header>\n'
       +'<main class="m-game-main">'+views+'</main>\n'+gamebar+'\n'
       +'<div id="mToast" class="m-toast" role="status" aria-live="polite"></div>\n'
       +'<script>'+shell+'</script>\n</body></html>';
   }
-  return '<!--NEXA_MA_V1--><!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>'+maEsc(name)+'</title><style>'+css+motif+'</style></head><body>\n'
+  return '<!--NEXA_MA_V1--><!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>'+maEsc(name)+'</title><style>'+css+motif+maCloudCss()+'</style></head><body>\n'
     +maHelperScript(dataKey)+'\n<header class="m-appbar"><span class="m-brand"><i></i>'+maEsc(name)+'</span><nav class="m-tabs" role="tablist">'+tabs+'</nav></header>\n'
     +'<main class="m-main"><div class="m-hero"><div class="m-hero-badge">✦ صُمّم بواسطة NEXA</div><h1>'+maEsc(name)+'</h1><p>'+maEsc((sections[0]&&sections[0].goal)||sections.map(x=>x.title).slice(0,4).join(' · '))+'</p><div class="m-row" style="margin-top:16px">'+sections.slice(0,5).map(function(x,i){return '<span class="m-chip">'+(i===0?'● ':'')+maEsc(x.title)+'</span>';}).join('')+'</div></div>'+views+'<p class="m-foot">'+maEsc(name)+' · تجربة رقمية مصمّمة بعناية بواسطة NEXA</p></main>\n'
     +'<div id="mToast" class="m-toast" role="status" aria-live="polite"></div>\n'
@@ -10888,7 +11169,7 @@ function maCountSections(h){
 }
 async function multiAgentBuild(text, body, nameHint){
   const t0=Date.now();
-  const BUDGET=240000;
+  const BUDGET=205000;
   const remain=()=>Math.max(0,BUDGET-(Date.now()-t0));
   const status=h=>{ try{ if(body) body.innerHTML='<div class="bstemp"><span class="spin-dot"></span> '+esc(h)+'</div>'; }catch(e){} };
   let name=String(nameHint||String(text||'').slice(0,40)||'تطبيقي').replace(/[\r\n:：]+/g,' ').replace(/\s+/g,' ').trim().slice(0,48);
@@ -10897,11 +11178,12 @@ async function multiAgentBuild(text, body, nameHint){
   try{
     const domains=maDomains(text); const domain=domains[0];
     const gameReq=domains.includes('game')||/لعبة|محاكاة|فيزياء|\b3d\b|ثلاثي الأبعاد/i.test(String(text)); report.domain=domain;
+    const cloudReq=/supabase|firebase|فايربيس|فايربيز|سوبابيس|سوبا بيس|قاعدة بيانات سحابية|مزامنة سحابية|مزامنة.*سحاب|سحاب|cloud/i.test(String(text));
     /* 1) المخطط: تفكيك الطلب إلى أقسام (JSON صارم + خطة احتياطية) */
     status('🧭 المخطط: يفكك الطلب إلى أقسام...');
     let plan=null;
     try{
-      const out=await rawGen('أنت وكيل التخطيط في فريق بناء تطبيقات ويب. فكك طلب المستخدم إلى 3 إلى 5 أقسام (شاشات/تبويبات) لكل قسم عنوان قصير وجملة تهدف لوصف وظيفته الحقيقية. حدد إن كان يحتاج API خارجي ونوعه. إن كان الطلب لعبة أو محاكاة أو 3D: اجعل أول قسم «شاشة اللعبة» (اللعبة كاملة وممتعة) وقسماً أو قسمين فقط للنتيجة/الإعدادات، وضع "mode":"canvas"، ولا تضع حقول إدخال نصية أو قوائم عناصر داخل شاشة اللعبة. أعد JSON فقط دون أي شرح بهذا الشكل: {"name":"اسم التطبيق","sections":[{"title":"العنوان","goal":"ما يفعله القسم بدقة"}],"needApi":true,"api":"open-meteo|aladhan|alquran|restcountries|er-api|none"}\nالطلب: '+String(text).slice(0,1600), 480, {timeoutMs:Math.min(35000,Math.max(12000,remain())),retries:1,fast:true});
+      const out=await rawGen('أنت وكيل التخطيط في فريق بناء تطبيقات ويب. فكك طلب المستخدم إلى 3 إلى 4 أقسام (شاشات/تبويبات) لكل قسم عنوان قصير وجملة تهدف لوصف وظيفته الحقيقية. حدد إن كان يحتاج API خارجي ونوعه. إن كان الطلب لعبة أو محاكاة أو 3D: اجعل أول قسم «شاشة اللعبة» (اللعبة كاملة وممتعة) وقسماً أو قسمين فقط للنتيجة/الإعدادات، وضع "mode":"canvas"، ولا تضع حقول إدخال نصية أو قوائم عناصر داخل شاشة اللعبة. إن طلب المستخدم ربط قاعدة بيانات سحابية (Supabase/Firebase/مزامنة سحابية): اجعل أحد الأقسام «المزامنة السحابية» لإعداد الاتصال والمزامنة. أعد JSON فقط دون أي شرح بهذا الشكل: {"name":"اسم التطبيق","sections":[{"title":"العنوان","goal":"ما يفعله القسم بدقة"}],"needApi":true,"api":"open-meteo|aladhan|alquran|restcountries|er-api|none"}\nالطلب: '+String(text).slice(0,1600), 600, {timeoutMs:Math.min(20000,Math.max(9000,remain())),retries:1,fast:true});
       plan=maExtractJson(out);
     }catch(e){ log('plan-failed'); }
     if(plan && typeof plan.name==='string'){
@@ -10910,14 +11192,17 @@ async function multiAgentBuild(text, body, nameHint){
     }
     let sections=[];
     if(plan && Array.isArray(plan.sections)){
-      sections=plan.sections.slice(0,6).map(x=>{ if(typeof x==='string') return {title:x,goal:x}; x=x||{}; return {title:String(x.title||'').trim(),goal:String(x.goal||x.description||x.title||'').trim()}; })
+      sections=plan.sections.slice(0,5).map(x=>{ if(typeof x==='string') return {title:x,goal:x}; x=x||{}; return {title:String(x.title||'').trim(),goal:String(x.goal||x.description||x.title||'').trim()}; })
         .filter(x=>x.title).map(x=>({title:x.title.slice(0,46),goal:(x.goal||x.title).slice(0,150)}));
       const seen={}; sections=sections.filter(x=>{ const k=x.title.trim(); if(seen[k]) return false; seen[k]=1; return true; });
     }
     const fbPlan=maFallbackPlan(text);
     if(sections.length<2){ sections=fbPlan.slice(); log('plan-fallback'); }
     else if(sections.length<3){ sections=sections.concat(fbPlan.filter(f=>!sections.some(s=>s.title===f.title)).slice(0,3-sections.length)); }
-    sections=sections.slice(0,5);
+    sections=sections.slice(0,cloudReq?3:4);
+    const hasCloudSec=sections.some(s=>/سحاب|مزامنة|supabase|firebase|cloud/i.test(String(s.title)+' '+String(s.goal)));
+    if(cloudReq && !hasCloudSec){ sections.push({title:'المزامنة السحابية',goal:'ربط التطبيق بقاعدة بيانات Supabase أو Firebase ومزامنة البيانات'}); }
+    sections=sections.slice(0,4);
     const total=sections.length; report.sections=total;
     /* 2) الباحث: مصادر API الحقيقية */
     const API_HINTS={
@@ -10978,17 +11263,18 @@ async function multiAgentBuild(text, body, nameHint){
       +'اسم التطبيق: '+name+'\n'
       +(DESIGN[domain]?('اتجاه التصميم لهذا النوع: '+DESIGN[domain]+'\n'):'')
       +'الهوية البصرية متاحة كمتغيرات CSS: --m-bg '+pal.bg+' · --m-card '+pal.card+' · --m-text '+pal.text+' · --m-muted '+pal.muted+' · --m-accent '+pal.accent+' · --m-accent2 '+pal.accent2+' — استخدم var(--m-...) بدل الألوان الثابتة.\n'
-      +'دوال عالمية جاهزة يمكنك استخدامها مباشرة: NexaUI.toast(msg) و NexaUI.esc(s)؛ NexaStore.get(key,default) و NexaStore.set(key,val)؛ و NexaAPI: '
+      +'دوال عالمية جاهزة يمكنك استخدامها مباشرة: NexaUI.toast(msg) و NexaUI.esc(s)؛ NexaStore.get(key,default) و NexaStore.set(key,val)؛ و NexaCloud: NexaCloud.cfg()/configure({provider:"supabase",url,anonKey}|{provider:"firebase",apiKey,projectId,databaseURL})/test(cfg)/load()/save(data)/syncUp()/syncDown()/ready() — طبقة مزامنة سحابية مدمجة مع زر ☁️ عائم؛ استخدمها في أي قسم يحتاج حفظاً سحابياً أو قاعدة بيانات، ولا تكتب مفاتيح حقيقية في الكود؛ و NexaAPI: '
       +'NexaAPI.weather(city)→{place,country,current:{temperature,windspeed},daily:[{date,max,min}],humidity} · NexaAPI.prayer(city,country)→{timings:{Fajr,Sunrise,Dhuhr,Asr,Maghrib,Isha},hijri,gregorian} · NexaAPI.quran(n)→{name,numberOfAyahs,ayahs:[{numberInSurah,text}]} · NexaAPI.rates(base)→{rates:{USD:..}} · NexaAPI.countries(q)→[{name:{common},capital,population,flags:{svg}}] · NexaAPI.json(url).\n'
       +(apiCtx?('مصادر البيانات الحقيقية المطلوبة:\n'+apiCtx+'\n'):'')
       +'قواعد إلزامية:\n'
       +'1) أعد فقط مقتطف HTML واحد يبدأ بـ <div class="m-sec" data-msec="'+i+'"> وينتهي بـ </div> — بدون شرح ولا علامات ``` ولا <html> أو <body>.\n'
       +'2) ضع أي <style> خاص بك داخل المقتطف، وسمِّ كلاساتك ببادئة ms'+i+'- لتجنب التعارض.\n'
       +'3) ضع JavaScript داخل <script> في نهاية المقتطف داخل (function(){ ... })(); واستخدم addEventListener وليس onclick. اجعل كل معرفات العناصر تبدأ بـ s'+i+'_ (مثال id="s'+i+'_input").\n'
-      +'4) كل زر وحقل ونموذج يجب أن يعمل فعلياً: إضافة وحذف وتعديل وبحث/تصفية وحساب وحفظ في localStorage عبر try/catch ورسائل حالة. ممنوع أزرار شكلية.\n'
+      +'4) كل زر وحقل ونموذج يجب أن يعمل فعلياً: إضافة وحذف وتعديل وبحث/تصفية وحساب وحفظ عبر NexaStore.set/get أو NexaData (مهم للمزامنة السحابية) مع try/catch ورسائل حالة. ممنوع أزرار شكلية.\n'
       +'5) إن احتاج القسم بيانات خارجية استخدم NexaAPI أو fetch مع try/catch وحالة تحميل ورسالة خطأ واضحة. لا بيانات وهمية ثابتة إن وُجد API حقيقي.\n'
       +'6) استخدم كلاسات الهيكل المتاحة: .m-card للبطاقة و .m-btn (أو .m-btn.ghost) للأزرار و .m-row للصفوف و .m-grid للشبكة و .m-badge للشارات و .m-muted للنص الثانوي. تصميم عصري RTL بمسافات مريحة وحواف 12-16px.\n'
       +'6.1) مكوّنات جاهزة إضافية استخدمها بدل اختراع أنماط: .m-stat (بطاقة رقم)، .m-list-item (صف قائمة)، .m-avatar (دائرة أيقونة)، .m-seg (شريط تبديل)، .m-tag/.m-tag.ok/.m-tag.warn (شارات حالة)، .m-ring (حلقة تقدم مع --p)، .m-accordion (تفاصيل قابلة للطي)، .m-kpi-grid (شبكة مؤشرات)، .m-progress (شريط تقدم)، .m-empty (حالة فارغة)، .m-spin (محمّل)، .m-skel (هيكل تحميل)، .m-chip (شريحة قابلة للاختيار)، .m-field (حقل مع تسمية)، .m-switch (مفتاح تشغيل)، .m-table (جدول)، .m-divider (فاصل), .m-kicker (عنوان صغير)، .m-hero-badge (شارة الهيرو)، .m-stagger (ظهور متتابع)، وأصناف الأزرار .m-btn.sm/.lg/.block/.soft/.danger والبطاقات .m-card.soft/.glass.\n'
+      +'6.2) للحقول السحابية استخدم .m-cloudrow و .m-cloudmsg و .m-btn: نموذج المزامنة يجب أن يحتوي مزوّداً (Supabase/Firebase) وحقول URL/مفتاح ونموذج اختبار وحفظ ورفع/استرجاع فعلي عبر NexaCloud.\n'
       +'7) ممنوع TODO أو placeholder أو lorem ipsum أو "قريباً" أو قسم فارغ. المحتوى عربي واضح وذي قيمة.\n'
       +'8) الكود يجب أن يكون صالح الصياغة 100% (JavaScript ووسوم HTML متوازنة) لأنه سيعمل فوراً دون مراجعة بشرية.\n'
       +'9) التصميم متجاوب: أضف @media لعرض الهاتف (≤640px) واضبط الشبكات والخطوط والمساحات.\n'
@@ -11003,17 +11289,23 @@ async function multiAgentBuild(text, body, nameHint){
       await Promise.all(workers);
     };
     let doneN=0;
-    await runPool(sections.map((s,i)=>({sec:s,i:i})),3,async it=>{
+    await runPool(sections.map((s,i)=>({sec:s,i:i})),4,async it=>{
       const sec=it.sec, i=it.i;
+      if(maSectionKind(sec, domain)==='cloud'){
+        frags[i]=maFbCloud(i, sec.title, sec.goal);
+        log('built-cloud-native:'+i); doneN++;
+        status('👷 البنّاؤون: اكتمل '+doneN+' من '+total+' أقسام...');
+        return;
+      }
       let raw='';
-      const bt=Math.min(75000,Math.max(20000,remain()-90000));
-      try{ raw=await rawGen(promptFor(sec,i),2000,{timeoutMs:bt,retries:1,fast:true}); }catch(e){ raw=''; }
+      const bt=Math.min(105000,Math.max(40000,remain()-70000));
+      try{ raw=await rawGen(promptFor(sec,i),5200,{timeoutMs:bt,retries:1,fast:true}); }catch(e){ raw=''; }
       let c=maCleanFrag(raw,i);
-      if(!c.html && raw && String(raw).trim().length>80 && remain()>65000){
+      if(!c.html && raw && String(raw).trim().length>80 && remain()>55000){
         try{
           status('🔧 مُصلح الأقسام: يعيد كتابة قسم «'+sec.title+'»...');
-          const rt=Math.min(50000,Math.max(15000,remain()-40000));
-          const rep=await rawGen(maFixFragPrompt(raw,sec,i,c.reason,ctx),2000,{timeoutMs:rt,retries:1,fast:true});
+          const rt=Math.min(35000,Math.max(15000,remain()-40000));
+          const rep=await rawGen(maFixFragPrompt(raw,sec,i,c.reason,ctx),5200,{timeoutMs:rt,retries:1,fast:true});
           const c2=maCleanFrag(rep,i);
           if(c2.html){ report.repaired++; log('repaired:'+i+':'+c.reason); c=c2; }
         }catch(e){}
@@ -11043,7 +11335,7 @@ async function multiAgentBuild(text, body, nameHint){
       if(viewCount<sections.length){
         log('structure-guard:'+viewCount+'/'+sections.length);
         const ctx2={domain:domain,domains:domains,request:text,name:name,apiCtx:apiCtx,usedKinds:{}};
-        html=maIntegrate(name,sections,sections.map((sec2,i)=>maFallbackSection(i,sec2,ctx2)),pal);
+        html=maIntegrate(name,sections,sections.map((sec2,i)=>maFallbackSection(i,sec2,ctx2)),pal,{game:gameReq});
       }
     }catch(e){}
     /* 5.5) ضمان الميزات الجوهرية: إن غاب قلب الطلب أضف قسماً حتمياً يعمل فعلاً */
@@ -11062,6 +11354,15 @@ async function multiAgentBuild(text, body, nameHint){
         html=html.replace('</nav></header>', addTabs+'</nav></header>');
         html=html.replace('<p class="m-foot">', addViews+'<p class="m-foot">');
         log('essentials-guard:'+guard.length);
+      }
+      /* 5.55) حارس السحابة: قسم مزامنة حتمي عند طلب قاعدة بيانات سحابية وغياب قسم فعلي لها */
+      if(cloudReq && !gameReq && !/data-fb-cl/.test(html) && /<\/nav><\/header>/.test(html)){
+        const cIdx=(html.match(/data-mview="/g)||[]).length;
+        const cTitle='المزامنة السحابية';
+        const cBody=maFbCloud(cIdx,cTitle,'ربط التطبيق بقاعدة بيانات Supabase أو Firebase ومزامنة البيانات');
+        html=html.replace('</nav></header>','<button type="button" role="tab" aria-selected="false" class="m-tab" data-mtab="'+cIdx+'">'+maEsc(cTitle)+'</button></nav></header>');
+        html=html.replace('<p class="m-foot">','<section class="m-view" data-mview="'+cIdx+'" role="tabpanel">'+cBody+'</section><p class="m-foot">');
+        log('cloud-guard');
       }
       /* 5.6) حارس الألعاب: canvas + حلقة تشغيل + تحكم حقيقي (والتطبيقات الخدمية كما هي) */
       if(gameReq){
@@ -11091,7 +11392,7 @@ async function multiAgentBuild(text, body, nameHint){
       try{
         const prompt='أنت المصلح في فريق بناء تطبيقات. هذا كود تطبيق كامل يعمل داخل iframe:\n```html\n'+html.slice(0,110000)+'\n```\nالمشاكل المطلوب إصلاحها: '+probs.slice(0,8).join(' | ')+'\n'
           +'أعد ملف HTML كاملاً واحداً بعد الإصلاح، حافظ على وسم <!--NEXA_MA_V1--> في بداية الملف وعلى الأقسام والتبويبات وكل ما يعمل، وأكمل النواقص فعلياً. أعد الكود فقط داخل كتلة ```html ...```.';
-        const tms=Math.min(70000,Math.max(15000,remain()-20000));
+        const tms=Math.min(45000,Math.max(12000,remain()-18000));
         const raw=await rawGen(prompt,maxTokens||7000,{timeoutMs:tms,retries:1,fast:true});
         let nh='';
         const rawClean=String(raw||'').replace(/<think>[\s\S]*?<\/think>/gi,'');
@@ -11112,7 +11413,7 @@ async function multiAgentBuild(text, body, nameHint){
     };
     if(errors.length){
       status('🛠️ المصلح: يصلح '+errors.length+' خطأ تشغيل...');
-      await tryModelFix(errors.map(e=>'خطأ تشغيل: '+e),'fixed-runtime',7000);
+      await tryModelFix(errors.map(e=>'خطأ تشغيل: '+e),'fixed-runtime',6000);
     }
     /* 8) المراجع: فحص المطابقة والجودة */
     status('🔍 المراجع: يتحقق من المطابقة وجودة الأقسام...');
@@ -11163,9 +11464,11 @@ async function multiAgentBuild(text, body, nameHint){
       if(/fetch\s*\(/.test(html) && !/(m-spin|m-skel|skeleton|جارٍ|تحميل|loading|spin-dot)/i.test(html)) reviewProbs.push('لا توجد حالة تحميل مع طلبات الشبكة');
       if(!/(m-empty|حالة فارغة|لا توجد|لا يوجد)/.test(html)) reviewProbs.push('لا توجد حالة فارغة واضحة');
     }catch(e){}
-    if(reviewProbs.length && remain()>55000){
-      status('🛠️ المراجع: يكمل النواقص ('+reviewProbs.length+')...');
-      await tryModelFix(reviewProbs,'review-fixed',7000);
+    const critRe=/(شبه فارغة|مفقودة|فارغة|لا يوجد منطق|API حقيقي|ربط أحداث|مكررة|placeholder|TODO)/i;
+    const critProbs=reviewProbs.filter(p=>critRe.test(p));
+    if(critProbs.length && remain()>62000){
+      status('🛠️ المراجع: يكمل النواقص ('+critProbs.length+')...');
+      await tryModelFix(critProbs,'review-fixed',5000);
     }
     /* 9) ضمان البيانات الحية: ودجت حتمية إن لم يستخدمها التطبيق */
     try{
@@ -11190,6 +11493,17 @@ async function multiAgentBuild(text, body, nameHint){
       return maIntegrate(name,secs,secs.map((s,i)=>maFallbackSection(i,s,c2)),maPickPalette(text,dom),{game:dom==='game'});
     }catch(e2){ return ''; }
   }
+}
+
+function maInjectCloud(html){
+  let h=String(html||'');
+  if(/window\.NexaCloud\s*=/.test(h)) return h;
+  try{
+    if(/<\/head>/i.test(h)) h=h.replace(/<\/head>/i,'<style>'+maCloudCss()+'</style></head>');
+    const inject=maHelperScript('nexa_built_app');
+    if(/<body[^>]*>/i.test(h)) h=h.replace(/<body[^>]*>/i,m=>m+'\n'+inject); else h=inject+h;
+  }catch(e){}
+  return h;
 }
 
   function appCard(bubble, html, desc, ts, files){
