@@ -539,65 +539,91 @@
       <div class="scroll"><div class="oa-wrap">
         <div class="oa-head">
           <div class="oa-head-main">
-            <h1>مركز المالك <span class="oa-owner-badge">أدوات المنصة</span></h1>
-            <p class="lib-sub">كل أدوات NEXA في مكان واحد تُشغَّل مباشرةً — هذا القسم غير مربوط بالذكاء الاصطناعي.</p>
+            <h1>مركز المالك <span class="oa-owner-badge">كل أدوات المنصة · محادثة مدمجة</span></h1>
+            <p class="lib-sub">قسم خاص بالمالك — كل أدوات المنصة في مكان واحد: محادثة متكاملة، بناء تطبيقات احترافية، البحث، المتصفح، المكتبة، التعليم، التنزيلات، الجسر — وأي فعل تريده بنقرة واحدة.</p>
           </div>
           <div class="oa-account" id="oaAccount"></div>
         </div>
 
+        <div class="oa-chat" id="oaChat">
+          <div class="oa-chat-head">
+            <span>💬 مساعد المالك — محادثة متكاملة للمالك فقط</span>
+            <button type="button" class="oa-mini" id="oaFullChat">فتح المساعد الكامل ←</button>
+          </div>
+          <div class="oa-chat-log" id="oaChatLog">
+            <p class="oa-chat-hint">اكتب رسالة — استجابة فورية من المساعد بكل أدوات المنصة (بناء تطبيقات، بحث، تعليم، سحابة، تنزيل...).</p>
+          </div>
+          <div class="oa-chat-input">
+            <textarea id="oaChatQ" rows="1" placeholder="اطلب أي شيء — مثلاً: ابنِ تطبيقاً سحابياً للمهام الآن، ابحث عن آخر أخبار الذكاء الاصطناعي: ..."></textarea>
+            <button type="button" class="btn-dark" id="oaChatSend">إرسال</button>
+          </div>
+        </div>
+
         <div class="oa-toolsearch">
           <span class="oa-toolsearch-ic">🔎</span>
-          <input id="oaSearchQ" placeholder="ابحث في الويب عبر المتصفح… أو أدخل رابطاً مباشرة">
+          <input id="oaSearchQ" placeholder="اكتب ما تريد البحث عنه داخل المنصة — رابط URL أو عنوان أو سؤال">
           <button class="btn-dark" id="oaSearchGo">فتح في المتصفح</button>
         </div>
 
         <div class="oa-grid" id="oaGrid">
-          <div class="oa-card">
-            <div class="oa-card-ic">🌐</div>
-            <b>متصفح NEXA</b>
-            <p>تصفّح المواقع داخل المنصة مع وضع القارئ والرجوع والتقدّم وسجل التنقل.</p>
-            <button type="button" class="oa-mini" data-oago="browser">فتح المتصفح</button>
+          <div class="oa-card oa-card-feature">
+            <div class="oa-card-ic">🤖</div>
+            <b>محادثة المالك</b>
+            <p>كل أدوات المنصة عبر المحادثة — أرسل رسالة بالضبط كما لو كنت في الدردشة الرئيسية، لكن هذا القسم متاح للمالك فقط.</p>
+            <button type="button" class="oa-mini" data-oago="chat">فتح المحادثة</button>
           </div>
           <div class="oa-card">
-            <div class="oa-card-ic">🛠️</div>
-            <b>استوديو التطبيقات</b>
-            <p>ابنِ تطبيقات ومواقع كاملة بالذكاء الاصطناعي، أو من داخل المحادثة، مع معاينة وتحميل ZIP.</p>
+            <div class="oa-card-ic">🧠</div>
+            <b>بناء التطبيقات الاحترافية</b>
+            <p>استوديو NEXA للبناء — تطبيقات HTML+CSS+JS جاهزة بتصميم فاخر، معاينة فورية، تنزيل ZIP، وسحابة (Supabase/Firebase) مدمجة.</p>
             <button type="button" class="oa-mini" data-oago="studio">فتح الاستوديو</button>
           </div>
           <div class="oa-card">
-            <div class="oa-card-ic">🎨</div>
-            <b>إنشاء صورة</b>
-            <p>صِف الصورة وستُنشأ مباشرةً، وتُحفظ في مكتبتك مع إمكانية التنزيل.</p>
-            <button type="button" class="oa-mini" data-oago="image">بدء إنشاء صورة</button>
+            <div class="oa-card-ic">🖼️</div>
+            <b>إنشاء صور</b>
+            <p>توليد صور واقعية من النص — خيالي، واقعي، شعار، أو صورة توضيحية.</p>
+            <button type="button" class="oa-mini" data-oago="image">فتح مولّد الصور</button>
           </div>
           <div class="oa-card">
-            <div class="oa-card-ic">📚</div>
+            <div class="oa-card-ic">🔎</div>
+            <b>محرك البحث</b>
+            <p>بحث موثوق داخل الويب — مصادر موثوقة ومصادر حرة، مخصّص للمالك فقط.</p>
+            <button type="button" class="oa-mini" data-oago="search">فتح محرك البحث</button>
+          </div>
+          <div class="oa-card">
+            <div class="oa-card-ic">🧭</div>
+            <b>متصفح NEXA</b>
+            <p>افتح أي عنوان داخل NEXA — تصفّح متصل بأدوات المنصة مثل القراءة والبحث والحفظ.</p>
+            <button type="button" class="oa-mini" data-oago="browser">فتح المتصفح</button>
+          </div>
+          <div class="oa-card">
+            <div class="oa-card-ic">📦</div>
             <b>المكتبة</b>
-            <p>مشاريعك المحفوظة والصور التي أنشأتها وإحصاءات استخدامك.</p>
+            <p>حفظ التسجيلات، الإضافة، تصديرك للأرشيف، واستعادة أي نتيجة سابقة.</p>
             <button type="button" class="oa-mini" data-oago="library">فتح المكتبة</button>
           </div>
           <div class="oa-card">
-            <div class="oa-card-ic">🎓</div>
+            <div class="oa-card-ic">📚</div>
             <b>التعليم والاختبارات</b>
-            <p>شرح أي موضوع، بطاقات تعليمية، اختبارات تفاعلية، امتحانات ومؤقت تركيز.</p>
+            <p>تعلّم محتوى، اختبر نفسك، وابنِ التوثيق — كله مدمج في المنصة.</p>
             <button type="button" class="oa-mini" data-oago="learn">فتح التعليم</button>
           </div>
           <div class="oa-card">
-            <div class="oa-card-ic">📲</div>
+            <div class="oa-card-ic">📱</div>
             <b>تطبيقات NEXA</b>
-            <p>ثبّت المنصة على جهازك: نسخة Android ونسخة سطح المكتب بنفس التصميم وكل الميزات.</p>
-            <button type="button" class="oa-mini" data-oago="downloads">فتح صفحة التثبيت</button>
+            <p>تنزّل تطبيقات NEXA المبنية — APK لنظام Android وموقع Windows.</p>
+            <button type="button" class="oa-mini" data-oago="downloads">فتح التنزيلات</button>
           </div>
           <div class="oa-card">
             <div class="oa-card-ic">🖥️</div>
-            <b>ربط الحاسوب (جسر المهمة)</b>
-            <p>وضع «مهمة» يتحكم بجهازك، لذلك يتطلب جسراً محلياً متصلاً. اربط حاسوبك هنا أولاً.</p>
-            <button type="button" class="oa-mini" id="oaBridge">إعداد الاتصال</button>
+            <b>الجسر — التحكم بالكمبيوتر</b>
+            <p>جسر NEXA يسمح للمالك بفتح برامج، قراءة ملفات، تنفيذ أوامر، وأخذ لقطات شاشة بأذونات واضحة.</p>
+            <button type="button" class="oa-mini" id="oaBridge">فتح الجسر</button>
           </div>
           <div class="oa-card">
             <div class="oa-card-ic">⚙️</div>
             <b>الإعدادات</b>
-            <p>المظهر، النماذج، الحساب، الخصوصية، الأدوات والتخصيص.</p>
+            <p>إدارة الحساب، الرصيد، الخصوصية، الأدوات والتخصيص — الإعدادات الرئيسية للمالك.</p>
             <button type="button" class="oa-mini" data-oago="settings">فتح الإعدادات</button>
           </div>
         </div>

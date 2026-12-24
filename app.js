@@ -12269,11 +12269,38 @@ function maInjectCloud(html){
     try{ showView('owner'); }catch(e){}
     try{ closeMobile(); }catch(e){}
     renderAccount();
-    setTimeout(()=>{ try{ qIn&&qIn.focus(); }catch(e){} },80);
+    setTimeout(()=>{ try{ (document.getElementById('oaChatQ')&&document.getElementById('oaChatQ').focus())||(qIn&&qIn.focus()); }catch(e){} },80);
   }
   if(nav) nav.onclick=enter;
   setTimeout(()=>{ try{ if(nav&&!isOwner()) nav.style.display='none'; }catch(e){} },2000);
   renderAccount(); setInterval(renderAccount,15000);
+
+  /* ==================== OWNER_CHAT_V1 ==================== */
+  const chatQ=document.getElementById('oaChatQ');
+  const chatSend=document.getElementById('oaChatSend');
+  const chatLog=document.getElementById('oaChatLog');
+  const chatFull=document.getElementById('oaFullChat');
+  function scrollOA(){ try{ chatLog.scrollTop=chatLog.scrollHeight; }catch(e){} }
+  function fitOAQ(){ try{ chatQ.style.height='auto'; chatQ.style.height=Math.min(140, chatQ.scrollHeight)+'px'; }catch(e){} }
+  function openFullChat(){ try{ showView('chat'); }catch(e){} try{ closeMobile(); }catch(e){} try{ setTimeout(()=>{ try{ input.focus(); }catch(e){} },90); }catch(e){} }
+  async function ownerSay(){
+    const text=(chatQ&&chatQ.value||'').trim();
+    if(!text){ try{ chatQ&&chatQ.focus(); }catch(e){} return; }
+    if(!isOwner()){ try{ toast('🔒 هذا القسم خاص بالمالك'); }catch(e){} return; }
+    if(!chatLog) return;
+    const hint=chatLog.querySelector('.oa-chat-hint'); if(hint) hint.remove();
+    const u=document.createElement('div'); u.className='oa-chat-msg user'; u.textContent=text; chatLog.appendChild(u);
+    const a=document.createElement('div'); a.className='oa-chat-msg asst'; a.innerHTML='<span class="oa-chat-wait">…</span>'; chatLog.appendChild(a); scrollOA();
+    try{ chatQ.value=''; fitOAQ(); }catch(e){}
+    let out='';
+    try{ await apiReply(text,null,[],(tok)=>{ out+=String(tok||''); a.textContent=out; scrollOA(); },{fast:true}); if(!out.trim()) a.textContent='(لا يوجد رد)'; }
+    catch(e){ a.textContent='تعذّر: '+((e&&e.message)||'خطأ'); }
+    scrollOA();
+  }
+  if(chatQ) chatQ.addEventListener('input',fitOAQ);
+  if(chatSend) chatSend.onclick=ownerSay;
+  if(chatQ) chatQ.addEventListener('keydown',e=>{ if(e.key==='Enter'&&!e.shiftKey){ e.preventDefault(); ownerSay(); } });
+  if(chatFull) chatFull.onclick=openFullChat;
 
   function urlFrom(q){
     const t=String(q||'').trim();
@@ -12292,7 +12319,8 @@ function maInjectCloud(html){
     const b=e.target.closest('[data-oago]'); if(!b) return;
     const v=b.dataset.oago;
     try{
-      if(v==='browser') showView('browser');
+      if(v==='chat'){ openFullChat(); return; }
+      else if(v==='browser') showView('browser');
       else if(v==='studio') showView('studio');
       else if(v==='image'){ newChat(false); setMode('image'); showView('chat'); toast('صِف الصورة ثم أرسل'); }
       else if(v==='library') showView('library');
