@@ -3733,7 +3733,10 @@ function validateAppCode(code){
       let errors=[],text='';
       try{
         const win=ifr.contentWindow,doc=ifr.contentDocument;
-        const isGame=!!doc.querySelector('canvas')||/لعبة|game|3d/i.test(doc.title||'');
+        const __cv=doc.querySelector('canvas');
+        const __txtIn=!!doc.querySelector('input[type=text], input:not([type]), textarea');
+        const __cvBox=__cv?__cv.getBoundingClientRect():null;
+        const isGame=(/لعبة|لعبه|game\b|3d/i.test(doc.title||''))||(!!__cv && !__txtIn && !!__cvBox && __cvBox.width>=300 && __cvBox.height>=220);
         // interact like a user: press the visible controls and catch runtime errors
         const controls=[...doc.querySelectorAll('button, input[type=button], input[type=submit], [onclick]')].slice(0,24);
         if(!isGame){
@@ -3920,14 +3923,15 @@ const PLAN_SPECS={
 };
 async function aiGenerateApp(desc,tpl,priorHtml,instruction){
   const base='أنت مهندس منتج ومطور واجهات أمامية محترف. ';
+  const soloFast=!!window.__missionSoloFast;
   let prompt;
   if(priorHtml){
     prompt=base+'هذا كود التطبيق الحالي:\n```html\n'+String(priorHtml).slice(0,120000)+'\n```\nالمطلوب: '+(instruction||desc)+'\n\nإن احتاج التطبيق بيانات حية استخدم واجهات حقيقية: Open-Meteo للطقس، Aladhan للمواقيت، Alquran Cloud للقرآن، REST Countries للدول، open.er-api للعملات — بدل أي بيانات وهمية.\n\nقواعد التعديل:\n- أعد الملف HTML كاملاً بعد التعديل (ملف واحد).\n- حافظ على الميزات التي تعمل ولا تكسرها.\n- نفّذ المطلوب فعلياً في الواجهة والمنطق.\n- أصلح أي أخطاء واضحة تراها.\n- أعد الكود فقط داخل كتلة ```html ...```.';
   }else{
     const styleKey=$('#appStyle')?.value||'clean';
     const accent=$('#appColor')?.value||'#1c1c1c';
-    const proj=projectFiles(desc);
-    const multi=proj.files.length>1;
+    const proj=soloFast?{kind:'web',files:['index.html']}:projectFiles(desc);
+    const multi=soloFast?false:proj.files.length>1;
     const bp=buildBlueprint(desc,tpl);
     const checklist=qualityChecklist(desc);
     prompt=base+'ابنِ مشروعاً حقيقياً كاملاً من الصفر'+(multi?' (ملفات متعددة منظمة)':' (ملف HTML واحد فقط: HTML+CSS+JS مضمّنة)')+'.\n'
@@ -3961,8 +3965,16 @@ async function aiGenerateApp(desc,tpl,priorHtml,instruction){
       +'6) تعامل مع الأخطاء: تحقق من الإدخال، أظهر رسائل حالة، استخدم empty state، وامنع تعطل الواجهة.\n'
       +'7) اختبر ذهنياً: إضافة عنصر، حذف، بحث/فلترة، حفظ بعد إعادة تحميل، وتجربة جوال.\n'
       +'8) '+(multi?'أعد الملفات بهذه الصيغة بالضبط لكل ملف:\n### file: اسم/المسار\n```لغة\nالكود الكامل\n```\nولا تكتب أي شرح خارج الملفات.':'أعد الكود النهائي فقط داخل كتلة ```html ...``` بدون أي شرح خارجها.');
+    if(soloFast) prompt+='\n\nقيد السرعة (مهم جداً): تطبيق ملف واحد مدمج ومكثف (حتى نحو 480 سطراً) ينفّذ كل الميزات المطلوبة فعلياً، دون تكرار أو تزيين زائد، ويجب أن يكتمل حتى </html> داخل كتلة ```html واحدة.';
   }
-  let out=await rawGen(prompt);
+  /* NEXA_SOLO_FAST_V1: mission solo/fast builds use one bounded, low-reasoning call (no multi-minute continuation/repair loops). The mission layer validates and repairs with its own budget. */
+  let out=soloFast?await rawGen(prompt,6000,{timeoutMs:160000,retries:1,fast:true}):await rawGen(prompt);
+  if(soloFast){
+    let fc=extractAppCode(out);
+    if(fc)fc=postProcessApp(fc);
+    try{ window.__soloDebug={promptLen:prompt.length, rawLen:String(out||'').length, codeLen:String(fc||'').length, complete:/<\/html>/i.test(String(fc||'')), head:String(out||'').slice(0,90), tail:String(out||'').slice(-90)}; }catch(e){}
+    return (fc && /<\/html>/i.test(fc))?fc:'';
+  }
   const looksCut=txt=>txt&&((txt.match(/```/g)||[]).length%2===1||(/<html/i.test(txt)&&!/<\/html>/i.test(txt)));
   let contTries=0;
   while(looksCut(out)&&contTries<5){
@@ -7170,9 +7182,9 @@ async function execMissionTool(a,ctx){
         if(typeof aiGenerateApp!=='function') return '';
         try{
           const tpl=window.pickTpl?window.pickTpl(desc):'tools';
-          const prev=window.__buildFast; window.__buildFast=true;
+          const prev=window.__buildFast; const prevSolo=window.__missionSoloFast; window.__buildFast=true; window.__missionSoloFast=true;
           try{
-            const out=await aiGenerateApp(desc+cloudTxt, tpl);
+            const out=await aiGenerateApp(desc, tpl);
             let h=String(out||'');
             const m=h.match(/<!(?:DOCTYPE)[\s\S]*<\/html>/i)||h.match(/<html[\s\S]*<\/html>/i);
             if(m)h=m[0];
@@ -7180,7 +7192,7 @@ async function execMissionTool(a,ctx){
             if(window.normalizeResult){ try{ const n=window.normalizeResult(h); if(n)h=n; }catch(e){} }
             if(h && typeof maInjectCloud==='function'){ try{ h=maInjectCloud(h,nameHint); }catch(e){} }
             return h;
-          } finally { window.__buildFast=prev; }
+          } finally { window.__buildFast=prev; window.__missionSoloFast=prevSolo; }
         }catch(e){ return ''; }
       };
       const runMa=async()=>{
@@ -7210,7 +7222,9 @@ async function execMissionTool(a,ctx){
           let v=await validateAppCode(html);
           if(v&&v.errors&&v.errors.length && typeof aiGenerateApp==='function'){
             try{
-              const fixed=await aiGenerateApp('', 'tools', html, 'أصلح أخطاء التشغيل التالية دون حذف أي ميزة أو قسم: '+v.errors.slice(0,4).join(' | ')+' واحتفظ بكل الأقسام والتصميم كما هي.');
+              const ps=window.__missionSoloFast; window.__missionSoloFast=true;
+              let fixed='';
+              try{ fixed=await aiGenerateApp('', 'tools', html, 'أصلح أخطاء التشغيل التالية دون حذف أي ميزة أو قسم: '+v.errors.slice(0,4).join(' | ')+' واحتفظ بكل الأقسام والتصميم كما هي.'); } finally { window.__missionSoloFast=ps; }
               let nh=String(fixed||''); const fence=nh.match(/```(?:html)?\s*([\s\S]*?)```/i); if(fence)nh=fence[1].trim();
               if(/<html/i.test(nh)){
                 const v2=await validateAppCode(nh);
@@ -10855,7 +10869,7 @@ rates:async function(base){return await this.json('https://open.er-api.com/v6/la
 countries:async function(q){var u='https://restcountries.com/v3.1/'+(q?('name/'+encodeURIComponent(q)):'all')+'?fields=name,capital,population,flags,currencies,region';return await this.json(u)}
 };
 window.NexaUI={esc:function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})},
-toast:function(m){var t=document.getElementById('mToast');if(!t){t=document.createElement('div');t.id='mToast';t.className='m-toast';document.body.appendChild(t)}t.textContent=String(m);t.classList.add('on');clearTimeout(t._h);t._h=setTimeout(function(){t.classList.remove('on')},2600)}};
+toast:function(m){var t=document.getElementById('mToast');if(t&&!t.isConnected)t=null;if(!t){t=document.createElement('div');t.id='mToast';t.className='m-toast';document.body.appendChild(t)}t.textContent=String(m);t.classList.add('on');clearTimeout(t._h);t._h=setTimeout(function(){t.classList.remove('on')},2600)}};
 window.NexaCloud={
  key:'nexa_cloud_cfg',
  cfg:function(){try{return JSON.parse(localStorage.getItem(this.key)||'null')}catch(e){return null}},
@@ -10907,7 +10921,7 @@ syncUp:async function(){var snap=this.snapshot();var r=await this.save(null,{v:1
       }
     }catch(e){}
     try{
-      if(document.getElementById('mCloudModal'))return;
+      var _em=document.getElementById('mCloudModal');if(_em&&_em.isConnected)return;
       var b=document.createElement('button');b.type='button';b.className='m-cloudbtn';b.id='mCloudBtn';b.title='المزامنة السحابية (Supabase / Firebase)';b.innerHTML='☁️ <span>السحابة</span>';
       document.body.appendChild(b);
       var d=document.createElement('div');d.id='mCloudModal';d.className='m-cloudmodal';d.setAttribute('role','dialog');d.setAttribute('aria-modal','true');d.setAttribute('aria-label','المزامنة السحابية');
