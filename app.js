@@ -12292,6 +12292,10 @@ function maInjectCloud(html){
     const u=document.createElement('div'); u.className='oa-chat-msg user'; u.textContent=text; chatLog.appendChild(u);
     const a=document.createElement('div'); a.className='oa-chat-msg asst'; a.innerHTML='<span class="oa-chat-wait">…</span>'; chatLog.appendChild(a); scrollOA();
     try{ chatQ.value=''; fitOAQ(); }catch(e){}
+    if(text.charAt(0)==='/'&&window.__oaRunCommand){
+      try{ const tres=await window.__oaRunCommand(text); if(tres!=null){ a.textContent=tres; scrollOA(); return; } }
+      catch(err){ a.textContent='✗ '+((err&&err.message)||'خطأ'); scrollOA(); return; }
+    }
     let out='';
     try{ await apiReply(text,null,[],(tok)=>{ out+=String(tok||''); a.textContent=out; scrollOA(); },{fast:true}); if(!out.trim()) a.textContent='(لا يوجد رد)'; }
     catch(e){ a.textContent='تعذّر: '+((e&&e.message)||'خطأ'); }
@@ -12332,6 +12336,429 @@ function maInjectCloud(html){
   });
   const bridgeBtn=document.getElementById('oaBridge');
   if(bridgeBtn) bridgeBtn.onclick=()=>{ try{ openBridgeDialog(); }catch(e){} };
+})();
+
+/* ================= NEXA_OWNER_TOOLS_V1 =================
+   علبة أدوات الوكيل في قسم المالك: read/write/edit/glob/grep + question
+   + webfetch/websearch + shell + skill/subagent.
+   أدوات الملفات تعمل على جسر الكمبيوتر (NEXA-Projects) عند توفره،
+   وإلا على مساحة سحابية محلية في المتصفح (localStorage).            */
+(function(){
+  try{ if(typeof VIEW_IDS!=='undefined' && !VIEW_IDS.includes('owner')) VIEW_IDS.push('owner'); }catch(e){}
+  const toolsBox=document.getElementById('oaTools'); if(!toolsBox) return;
+  const runBox=document.getElementById('oaToolRun');
+  const runTitle=document.getElementById('oaToolRunTitle');
+  const runDesc=document.getElementById('oaToolRunDesc');
+  const runBody=document.getElementById('oaToolRunBody');
+  const runClose=document.getElementById('oaToolRunClose');
+  const targetEl=document.getElementById('oaToolTarget');
+
+  const TOOL_DESC={
+    read:'قراءة محتوى الملفات أو المجلدات',
+    write:'إنشاء ملفات جديدة أو استبدال محتوى ملفات موجودة',
+    edit:'تعديل دقيق للملفات عبر البحث والاستبدال بالنص',
+    glob:'البحث عن مسارات الملفات باستخدام أنماط glob',
+    grep:'البحث في محتويات الملفات باستخدام تعبير انتظامي أو نص حرفي',
+    question:'طرح أسئلة لجمع التفضيلات وتوضيح الغموض واتخاذ القرارات',
+    webfetch:'جلب محتوى من عنوان URL (نص، Markdown، HTML)',
+    websearch:'البحث على الويب عبر محرك البحث المدمج في المنصة',
+    shell:'تنفيذ أوامر PowerShell على جهاز المالك عبر الجسر المحلي',
+    skill:'تحميل مهارات متخصصة (Browser, OpenCode, Report)',
+    subagent:'إطلاق وكالات فرعية لأداء مهام (explore, general)'
+  };
+
+  /* ---------- المساحة السحابية (localStorage) ---------- */
+  const WS_KEY='nexa_ws_v1';
+  function wsNorm(p){ return String(p==null?'':p).replace(/\\/g,'/').replace(/^\/+/,'').replace(/\/+$/,'').trim(); }
+  function wsLoad(){ try{ const f=JSON.parse(localStorage.getItem(WS_KEY)||'null'); return (f&&typeof f==='object'&&!Array.isArray(f))?f:null; }catch(e){ return null; } }
+  function wsSave(f){ try{ localStorage.setItem(WS_KEY,JSON.stringify(f)); }catch(e){} }
+  function wsEnsure(){
+    let f=wsLoad();
+    if(!f){ f={ 'notes/hello.md':'# ملاحظات NEXA\n\nهذه مساحة العمل السحابية — تُحفظ في متصفحك وتعمل بدون كمبيوتر.\nشغّل الجسر لربطها بملفات كمبيوترك (NEXA-Projects).\n' }; wsSave(f); }
+    return f;
+  }
+
+  /* ---------- هدف أدوات الملفات/النظام ---------- */
+  async function wsTarget(){
+    let b=false;
+    try{ b=!!(await pcBridgeReady()); }catch(e){ b=false; }
+    if(targetEl) targetEl.textContent=b?'🖥 الهدف: جسر الكمبيوتر (NEXA-Projects)':'☁️ الهدف: مساحة سحابية في المتصفح';
+    return b?'pc':'cloud';
+  }
+
+  /* ---------- أدوات الملفات ---------- */
+  const TXT_EXT=/\.(txt|md|js|mjs|cjs|ts|json|html?|css|scss|xml|yml|yaml|csv|log|py|rb|go|java|cs|cpp|c|h|sh|ps1|bat|ini|toml|sql|vue|jsx|tsx)$/i;
+  async function opRead(p){
+    const k=wsNorm(p); if(!k) throw new Error('اكتب مسار الملف أولاً — مثال: notes/hello.md');
+    const t=await wsTarget();
+    if(t==='pc'){
+      const r=await pcFetch('/api/pc',{method:'POST',body:JSON.stringify({op:'read',path:k})});
+      return '📄 '+((r&&r.path)||k)+'\n\n'+String((r&&r.text)||'')+((r&&r.truncated)?'\n…(مقتطع — الملف أطول)':'');
+    }
+    const f=wsEnsure();
+    if(!(k in f)) throw new Error('الملف غير موجود في المساحة السحابية: '+k+' — جرّب /glob * لعرض الملفات');
+    return '📄 '+k+'\n\n'+f[k];
+  }
+  async function opWrite(p,content){
+    const k=wsNorm(p); if(!k) throw new Error('اكتب مسار الملف أولاً');
+    const t=await wsTarget();
+    if(t==='pc'){
+      const r=await pcFetch('/api/pc',{method:'POST',body:JSON.stringify({op:'write',path:k,content:String(content==null?'':content)})});
+      return '✓ '+((r&&r.path)||k)+' — '+(r&&r.bytes||0)+' bytes'+((r&&r.backup)?' · نسخة احتياطية: '+r.backup:'');
+    }
+    const f=wsEnsure(); const existed=(k in f);
+    f[k]=String(content==null?'':content); wsSave(f);
+    return (existed?'✓ استُبدل محتوى ':'✓ أُنشئ ')+k+' ('+f[k].length+' حرف)';
+  }
+  async function opEdit(p,find,replace){
+    const k=wsNorm(p); if(!k) throw new Error('اكتب مسار الملف أولاً');
+    if(!find) throw new Error('find مطلوب — النص المراد استبداله');
+    const t=await wsTarget();
+    if(t==='pc'){
+      const r=await pcFetch('/api/pc',{method:'POST',body:JSON.stringify({op:'edit',path:k,find:String(find),replace:String(replace==null?'':replace),all:true})});
+      return '✓ '+((r&&r.path)||k)+' — استبدلات: '+((r&&r.replaced)||0);
+    }
+    const f=wsEnsure();
+    if(!(k in f)) throw new Error('الملف غير موجود: '+k);
+    const n=f[k].split(String(find)).length-1;
+    if(!n) throw new Error('النص المراد استبداله غير موجود في الملف — اقرأه أولاً بـ read');
+    f[k]=f[k].split(String(find)).join(String(replace==null?'':replace)); wsSave(f);
+    return '✓ '+k+' — استبدلات: '+n;
+  }
+  function globToRe(g){
+    const s=String(g||'').trim().replace(/\\/g,'/');
+    if(!s) return null;
+    if(s.endsWith('/**')){
+      const base=s.slice(0,-3).replace(/[.+^${}()|[\]\\]/g,'\\$&');
+      try{ return new RegExp('^'+base+'(?:\\/.*)?$','i'); }catch(e){ return null; }
+    }
+    let re='',i=0;
+    while(i<s.length){
+      const c=s.charAt(i);
+      if(c==='*'){
+        let stars=0; while(s.charAt(i)==='*'){ stars++; i++; }
+        if(stars>=2){ if(s.charAt(i)==='/'){ i++; re+='(?:[^/]+\\/)*'; } else re+='.*'; }
+        else re+='[^/]*';
+      } else if(c==='?'){ re+='[^/]'; i++; }
+      else { re+=c.replace(/[.+^${}()|[\]\\]/g,'\\$&'); i++; }
+    }
+    try{ return new RegExp('^'+re+'$','i'); }catch(e){ return null; }
+  }
+  async function pcWalk(maxFiles){
+    const files=[]; const dirs=[''];
+    while(dirs.length&&files.length<maxFiles){
+      const d=dirs.shift();
+      let r=null;
+      try{ r=await pcFetch('/api/pc',{method:'POST',body:JSON.stringify({op:'list',path:d})}); }catch(e){ continue; }
+      const ents=(r&&r.entries)||[];
+      for(let j=0;j<ents.length;j++){
+        const e=ents[j]; if(!e||!e.name) continue;
+        const rel=d?(d+'/'+e.name):e.name;
+        if(e.dir){ if(rel.split('/').length<6) dirs.push(rel); }
+        else files.push({rel:rel,size:e.size||0});
+        if(files.length>=maxFiles) break;
+      }
+    }
+    return files;
+  }
+  async function opGlob(pattern){
+    const re=globToRe(pattern); if(!re) throw new Error('نمط glob مطلوب — مثال: *.md أو notes/**');
+    const t=await wsTarget();
+    let paths=[];
+    if(t==='pc'){ paths=(await pcWalk(400)).map(f=>f.rel); }
+    else { paths=Object.keys(wsEnsure()); }
+    const hasSlash=String(pattern||'').indexOf('/')>=0;
+    const hits=paths.filter(p=>re.test(p)||(!hasSlash&&re.test(p.split('/').pop())));
+    if(!hits.length) return '🗂 لا نتائج لـ «'+pattern+'» ('+paths.length+' ملفاً فحصتها)';
+    return '🗂 نتائج glob «'+pattern+'» ('+hits.length+' من '+paths.length+'):\n'+hits.slice(0,120).map(p=>'• '+p).join('\n');
+  }
+  async function opGrep(pattern){
+    const raw=String(pattern==null?'':pattern);
+    if(!raw.trim()) throw new Error('نمط البحث مطلوب');
+    let re=null;
+    try{ re=new RegExp(raw,'gi'); }catch(e){ try{ re=new RegExp(raw.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'gi'); }catch(e2){} }
+    if(!re) throw new Error('نمط غير صالح');
+    const t=await wsTarget();
+    const results=[];
+    if(t==='pc'){
+      const files=(await pcWalk(300)).filter(f=>TXT_EXT.test(f.rel)&&f.size<400000);
+      let scanned=0;
+      for(let i=0;i<files.length&&results.length<80;i++){
+        if(scanned>=40) break;
+        let r=null;
+        try{ r=await pcFetch('/api/pc',{method:'POST',body:JSON.stringify({op:'read',path:files[i].rel})}); }catch(e){ continue; }
+        scanned++;
+        const lines=String((r&&r.text)||'').split('\n');
+        for(let li=0;li<lines.length;li++){
+          re.lastIndex=0;
+          if(re.test(lines[li])){ results.push(files[i].rel+':'+(li+1)+': '+lines[li].trim().slice(0,160)); if(results.length>=80) break; }
+        }
+      }
+    } else {
+      const f=wsEnsure();
+      for(const k of Object.keys(f)){
+        const lines=String(f[k]).split('\n');
+        for(let li=0;li<lines.length;li++){ re.lastIndex=0; if(re.test(lines[li])) results.push(k+':'+(li+1)+': '+lines[li].trim().slice(0,160)); }
+      }
+    }
+    if(!results.length) return '🔎 لا نتائج لـ «'+raw+'»';
+    return '🔎 نتائج grep «'+raw+'» ('+results.length+'):\n'+results.join('\n');
+  }
+
+  /* ---------- أدوات النظام/الويب ---------- */
+  async function opShell(cmd){
+    const c=String(cmd==null?'':cmd).trim();
+    if(!c) throw new Error('اكتب الأمر أولاً — مثال: dir أو Get-Date');
+    const ok=await pcBridgeReady(true);
+    if(!ok) throw new Error('الجسر غير متصل — شغّل المنصة على كمبيوترك («تشغيل المنصة.bat») ثم اضغط «ربط الجسر» في الأسفل');
+    const r=await pcFetch('/api/pc',{method:'POST',body:JSON.stringify({op:'run',cmd:c,timeout:60000})});
+    if(r&&r.needsConfirm) throw new Error('أمر يتطلب تأكيداً صريحاً من الخادم — لم يُنفَّذ');
+    return 'exit '+(r&&r.code!=null?r.code:'?')+'\n'+String((r&&r.out)||'')+((r&&r.err)?'\n[stderr]\n'+String(r.err):'');
+  }
+  async function opWebfetch(url){
+    const u=String(url==null?'':url).trim();
+    if(!u) throw new Error('اكتب رابطاً يبدأ بـ https://');
+    if(!/^https?:\/\//i.test(u)) throw new Error('الرابط يجب أن يبدأ بـ http:// أو https://');
+    let r=null;
+    try{ r=await (await fetch('/api/readpage?url='+encodeURIComponent(u))).json(); }
+    catch(e){ throw new Error('تعذّر الوصول إلى خدمة الجلب'); }
+    if(r&&r.error) throw new Error(String(r.error));
+    return '🌐 '+String((r&&r.title)||(r&&r.url)||u)+'\nالمصدر: '+((r&&r.source==='reader')?'قارئ سحابي':'مباشر')+'\n\n'+String((r&&r.text)||'(لا نص)').slice(0,6000);
+  }
+  function opWebsearch(q){
+    const query=String(q==null?'':q).trim();
+    if(!query) throw new Error('اكتب كلمة البحث');
+    const el=document.getElementById('searchQ');
+    if(!el) throw new Error('محرك البحث غير متاح');
+    el.value=query;
+    try{ showView('search'); closeMobile(); }catch(e){}
+    try{ if(typeof doSearch==='function') doSearch(); }catch(e){}
+    return '🔎 فُتح بحث الويب «'+query+'» في محرك بحث المنصة.';
+  }
+
+  /* ---------- أداة question (معالج أسئلة) ---------- */
+  const Q_BANK=[
+    {match:/تطبيق|app|موقع|web|صفحة/i,qs:[
+      {q:'ما نوع المشروع؟',opts:['تطبيق مهام وإدارة','موقع عرض/تعريف','لعبة أو محاكاة','أداة صغيرة مساعدة']},
+      {q:'أين تعمل البيانات؟',opts:['سحابياً (Supabase/Firebase)','محلياً في المتصفح','كلاهما']},
+      {q:'ما الطابع البصري المفضل؟',opts:['داكن فاخر','فاتح أنيق','ألوان جريئة']}]},
+    {match:/بحث|search|أخبار|news/i,qs:[
+      {q:'ما مصدر النتائج المفضل؟',opts:['مصادر موثوقة فقط','كل الويب','أخبار فقط']},
+      {q:'بأي لغة تكون النتائج؟',opts:['العربية','الإنجليزية','كلاهما']},
+      {q:'كم نتيجة لكل طلب؟',opts:['5 نتائج','10 نتائج','20 نتيجة']}]},
+    {match:/لعبة|game|3D|ثلاثية/i,qs:[
+      {q:'ما نوع اللعبة؟',opts:['أكشن','ألغاز','محاكاة','سباق']},
+      {q:'أبعاد اللعبة؟',opts:['ثنائية 2D','ثلاثية 3D']},
+      {q:'نظام النقاط؟',opts:['نقاط مع أفضل نتيجة','مستويات تصاعدية','بدون نقاط']}]}
+  ];
+  const Q_DEFAULT=[
+    {q:'ما الهدف الأساسي من الطلب؟',opts:['الحصول على معلومات','بناء أداة','عمل إبداعي']},
+    {q:'ما الأسلوب المفضل في التنفيذ؟',opts:['مختصر ومباشر','مفصّل مع شرح','خطوات متدرجة']},
+    {q:'متى ننفّذ؟',opts:['الآن مباشرة','خطّط أولاً ثم اعرض','لا ننفّذ بعد']}
+  ];
+  function qSetFor(topic){
+    const t=String(topic||'');
+    for(const b of Q_BANK){ if(b.match.test(t)) return b.qs; }
+    return Q_DEFAULT;
+  }
+
+  /* ---------- واجهة تشغيل الأدوات ---------- */
+  function setOut(txt){ const o=runBody.querySelector('.oa-out'); if(o) o.textContent=txt; }
+  function busy(btn,on,label){
+    if(!btn) return;
+    if(on){ btn.disabled=true; btn.dataset.old=btn.textContent; btn.textContent=label||'…جارٍ التنفيذ'; }
+    else { btn.disabled=false; if(btn.dataset.old) btn.textContent=btn.dataset.old; }
+  }
+  async function runTool(btn,fn){
+    busy(btn,true); setOut('…جارٍ التنفيذ');
+    try{ setOut(String(await fn())); }
+    catch(e){ setOut('✗ '+((e&&e.message)||'خطأ غير متوقع')); }
+    finally{ busy(btn,false); }
+  }
+  const v=id=>{ const el=runBody.querySelector('#'+id); return el?el.value:''; };
+
+  function openTool(name,kind,task){
+    if(!runBox) return;
+    runBox.hidden=false;
+    if(runTitle) runTitle.textContent=name;
+    if(runDesc) runDesc.textContent=TOOL_DESC[name]||'';
+    runBody.innerHTML='';
+    wsTarget();
+    const mk=(html)=>{ const d=document.createElement('div'); d.innerHTML=html; while(d.firstChild) runBody.appendChild(d.firstChild); };
+    const outPre=()=>mk('<pre class="oa-out" dir="ltr"></pre>');
+
+    if(name==='read'||name==='write'||name==='edit'||name==='glob'||name==='grep'){
+      let h='<div class="oa-frow"><input class="oa-in" id="oaTPath" dir="ltr" placeholder="'+(name==='glob'?'النمط مثل: *.md أو notes/**':name==='grep'?'نمط أو نص البحث':'المسار مثل: notes/hello.md')+'"></div>';
+      if(name==='grep') h+='<div class="oa-frow"><span class="oa-note">يُبحث في الملفات النصية داخل مساحة العمل الحالية.</span></div>';
+      if(name==='write') h+='<textarea class="oa-ta" id="oaTContent" dir="ltr" placeholder="محتوى الملف..."></textarea>';
+      if(name==='edit') h+='<div class="oa-frow"><input class="oa-in" id="oaTFind" dir="ltr" placeholder="النص المراد استبداله (find)"></div><div class="oa-frow"><input class="oa-in" id="oaTRepl" dir="ltr" placeholder="النص البديل (replace)"></div>';
+      h+='<div class="oa-frow"><button type="button" class="btn-dark" id="oaTGo">تشغيل '+name+'</button><span class="oa-note">عبر '+(name==='shell'?'الجسر':'أدوات الملفات')+' — الهدف يظهر بالأعلى.</span></div>';
+      outPre();
+      mk(h);
+      const go=runBody.querySelector('#oaTGo');
+      go.onclick=()=>runTool(go,async()=>{
+        if(name==='read') return opRead(v('oaTPath'));
+        if(name==='write') return opWrite(v('oaTPath'),v('oaTContent'));
+        if(name==='edit') return opEdit(v('oaTPath'),v('oaTFind'),v('oaTRepl'));
+        if(name==='glob') return opGlob(v('oaTPath'));
+        if(name==='grep') return opGrep(v('oaTPath'));
+        return '';
+      });
+      const p=runBody.querySelector('#oaTPath'); if(p) setTimeout(()=>{ try{ p.focus(); }catch(e){} },60);
+      return;
+    }
+
+    if(name==='question'){
+      mk('<div class="oa-frow"><input class="oa-in" id="oaQTopic" placeholder="موضوع الطلب — مثال: أريد تطبيق مهام سحابي"><button type="button" class="btn-dark" id="oaQStart">ابدأ الأسئلة</button></div><div id="oaQZone"></div>');
+      const zone=runBody.querySelector('#oaQZone');
+      const start=runBody.querySelector('#oaQStart');
+      start.onclick=()=>{
+        const topic=(runBody.querySelector('#oaQTopic')||{}).value||'';
+        const qs=qSetFor(topic);
+        let idx=0; const answers=[];
+        const render=()=>{
+          zone.innerHTML='';
+          if(idx<qs.length){
+            const item=qs[idx];
+            const h=document.createElement('p'); h.className='oa-note'; h.style.fontWeight='700'; h.textContent=(idx+1)+'/'+qs.length+' — '+item.q; zone.appendChild(h);
+            const row=document.createElement('div'); row.className='oa-frow';
+            item.opts.forEach(op=>{
+              const b=document.createElement('button'); b.type='button'; b.className='oa-qopt'; b.textContent=op;
+              b.onclick=()=>{ answers.push(item.q+': '+op); idx++; render(); };
+              row.appendChild(b);
+            });
+            zone.appendChild(row);
+          } else {
+            const spec='مواصفات الجواب عن سؤال question لموضوع «'+(topic||'عام')+'»:\n'+answers.map(a=>'• '+a).join('\n');
+            const pre=document.createElement('pre'); pre.className='oa-out'; pre.style.direction='rtl'; pre.textContent=spec; zone.appendChild(pre);
+            const row=document.createElement('div'); row.className='oa-frow';
+            const send=document.createElement('button'); send.type='button'; send.className='btn-dark'; send.textContent='أرسلها إلى محادثة المالك ←';
+            send.onclick=()=>{ const cq=document.getElementById('oaChatQ'); if(cq){ cq.value=spec; try{ cq.focus(); }catch(e){} } try{ toast('نُقلت المواصفات إلى المحادثة — اضغط إرسال'); }catch(e){} };
+            const again=document.createElement('button'); again.type='button'; again.className='oa-mini'; again.textContent='إعادة الأسئلة';
+            again.onclick=()=>{ idx=0; answers.length=0; render(); };
+            row.appendChild(send); row.appendChild(again); zone.appendChild(row);
+          }
+        };
+        render();
+      };
+      return;
+    }
+
+    if(name==='webfetch'){
+      mk('<div class="oa-frow"><input class="oa-in" id="oaWUrl" dir="ltr" placeholder="https://example.com"><button type="button" class="btn-dark" id="oaWGo">جلب المحتوى</button><button type="button" class="oa-mini" id="oaWOpen">فتح في متصفح NEXA</button></div><p class="oa-note">يجلب النص عبر خدمة القراءة الآمنة في المنصة (مع بديل قارئ سحابي عند الحجب).</p>');
+      outPre();
+      const go=runBody.querySelector('#oaWGo');
+      go.onclick=()=>runTool(go,()=>opWebfetch(v('oaWUrl')));
+      runBody.querySelector('#oaWOpen').onclick=()=>{
+        const u=v('oaWUrl').trim(); if(!u) return;
+        try{ if(typeof NexaBrowser!=='undefined') NexaBrowser.open(u); showView('browser'); closeMobile(); }catch(e){}
+      };
+      return;
+    }
+
+    if(name==='websearch'){
+      mk('<div class="oa-frow"><input class="oa-in" id="oaSq" placeholder="كلمة البحث — مثال: الذكاء الاصطناعي في الطب"><button type="button" class="btn-dark" id="oaSGo">بحث</button></div><p class="oa-note">يفتح محرك بحث المنصة ويشغّل البحث تلقائياً داخل قسم البحث.</p>');
+      const go=runBody.querySelector('#oaSGo');
+      go.onclick=()=>runTool(go,()=>opWebsearch(v('oaSq')));
+      return;
+    }
+
+    if(name==='shell'){
+      mk('<div class="oa-frow"><input class="oa-in" id="oaShCmd" dir="ltr" placeholder="PowerShell — مثال: Get-Date أو dir"><button type="button" class="btn-dark" id="oaShGo">تنفيذ</button><button type="button" class="oa-mini" id="oaShBridge">ربط الجسر</button></div><p class="oa-note">⚙️ تُنفَّذ الأوامر على جهاز المالك نفسه عبر الجسر المحلي (PowerShell). لا تعمل من هاتف إلا إذا كان الجسر مفعلاً.</p>');
+      outPre();
+      const go=runBody.querySelector('#oaShGo');
+      go.onclick=()=>runTool(go,()=>opShell(v('oaShCmd')));
+      runBody.querySelector('#oaShBridge').onclick=()=>{ try{ openBridgeDialog(); }catch(e){} };
+      return;
+    }
+
+    if(name==='skill'){
+      mk('<p class="oa-note">المهارات المتخصصة المتاحة على المنصة — اختر مهارة لتحميلها (فتحها):</p>'
+        +'<div class="oa-frow"><button type="button" class="oa-qopt" data-skill="browser">🧭 Browser — متصفح NEXA المتصل</button>'
+        +'<button type="button" class="oa-qopt" data-skill="opencode">🤖 OpenCode — المساعد الكامل</button>'
+        +'<button type="button" class="oa-qopt" data-skill="report">📚 Report — المكتبة والأرشيف</button></div>'
+        +'<pre class="oa-out" dir="rtl"></pre>');
+      runBody.querySelectorAll('[data-skill]').forEach(b=>{
+        b.onclick=()=>{
+          const s=b.dataset.skill;
+          try{
+            if(s==='browser'){ showView('browser'); }
+            else if(s==='opencode'){ showView('chat'); }
+            else if(s==='report'){ showView('library'); }
+            closeMobile();
+            setOut('✓ حُمِّلت المهارة: '+s);
+          }catch(e){ setOut('✗ '+((e&&e.message)||'خطأ')); }
+        };
+      });
+      return;
+    }
+
+    if(name==='subagent'){
+      mk('<div class="oa-frow"><select class="oa-in" id="oaSubKind"><option value="explore">explore — وكيل استكشاف</option><option value="general">general — وكيل عام</option></select></div>'
+        +'<textarea class="oa-ta" id="oaSubTask" placeholder="مهمة الوكيل الفرعي — مثال (explore): افحص ملفات notes وأعد ملخصاً"></textarea>'
+        +'<div class="oa-frow"><button type="button" class="btn-dark" id="oaSubGo">أطلق الوكيل</button><span class="oa-note">يعمل الوكيل في الخلفية عبر المحادثة وتظهر النتيجة هنا.</span></div>');
+      outPre();
+      const kindSel=runBody.querySelector('#oaSubKind');
+      if(kind&&kindSel) kindSel.value=(kind==='explore'||kind==='general')?kind:'general';
+      const taskEl=runBody.querySelector('#oaSubTask');
+      if(task&&taskEl) taskEl.value=task;
+      const go=runBody.querySelector('#oaSubGo');
+      go.onclick=()=>runTool(go,async()=>{
+        const task=(taskEl&&taskEl.value||'').trim();
+        if(!task) throw new Error('اكتب مهمة الوكيل أولاً');
+        const kind=(kindSel&&kindSel.value)||'general';
+        const prefix=kind==='explore'
+          ?'أنت وكيل استكشاف (explore): افحص المهمة بدقة وقدّم خلاصة منظمة بنقاط مختصرة.\nالمهمة: '
+          :'أنت وكيل عام (general): نفّذ المهمة خطوة بخطوة وقدّم نتيجة جاهزة للاستخدام.\nالمهمة: ';
+        let out='';
+        await apiReply(prefix+task,null,[],(tok)=>{ out+=String(tok||''); setOut(out||'…'); },{fast:true});
+        return out.trim()||'(لا يوجد رد)';
+      });
+      return;
+    }
+  }
+
+  toolsBox.addEventListener('click',e=>{
+    const c=e.target.closest('.oa-chip'); if(!c) return;
+    try{ openTool(c.dataset.tool); }catch(e){}
+  });
+  if(runClose) runClose.onclick=()=>{ try{ runBox.hidden=true; }catch(e){} };
+
+  /* ---------- أوامر الشات: /read ... /tools ---------- */
+  window.__oaRunCommand=async function(text){
+    const t=String(text==null?'':text).trim();
+    if(t.charAt(0)!=='/') return null;
+    const m=t.match(/^\/([A-Za-z_]+)\s*([\s\S]*)$/); if(!m) return null;
+    const cmd=m[1].toLowerCase(); const args=m[2]||'';
+    switch(cmd){
+      case 'read': return await opRead(args.trim());
+      case 'write': { const i=args.indexOf('|'); if(i<0) return 'الصيغة: /write <مسار> | <المحتوى>'; return await opWrite(args.slice(0,i).trim(),args.slice(i+1)); }
+      case 'edit': { const parts=args.split('|'); if(parts.length<3) return 'الصيغة: /edit <مسار> | <النص> | <البديل>'; return await opEdit(parts[0].trim(),parts[1].trim(),parts.slice(2).join('|').trim()); }
+      case 'glob': return await opGlob(args.trim());
+      case 'grep': return await opGrep(args.trim());
+      case 'webfetch': return await opWebfetch(args.trim());
+      case 'websearch': case 'search': return opWebsearch(args.trim());
+      case 'shell': case 'run': return await opShell(args.trim());
+      case 'question': openTool('question'); return '💬 فُتحت أداة question — أجب عن الأسئلة القصيرة وسأجهّز لك المواصفات.';
+      case 'skills': case 'skill': openTool('skill'); return '🧩 فُتحت قائمة المهارات — اختر مهارة لتحميلها.';
+      case 'subagent': { const i=args.indexOf('|'); const kind=(i<0?args:args.slice(0,i)).trim().toLowerCase(); const task=i<0?'':args.slice(i+1).trim(); openTool('subagent',kind,task); return '🧩 فُتحت أداة subagent'+(kind?' ('+kind+')':'')+' — اكتب المهمة ثم اضغط «أطلق الوكيل».'; }
+      case 'tools': return '🧰 أدوات الوكيل المتاحة:\n'
+        +'• /read <مسار> — قراءة ملف\n• /write <مسار> | <محتوى> — إنشاء/استبدال\n• /edit <مسار> | <نص> | <بديل> — تعديل دقيق\n'
+        +'• /glob <نمط> — مسارات الملفات\n• /grep <نمط> — البحث في المحتويات\n• /question <موضوع> — أسئلة تفاعلية\n'
+        +'• /webfetch <رابط> — جلب محتوى\n• /websearch <كلمة> — بحث ويب\n• /shell <أمر> — PowerShell على جهازك\n'
+        +'• /skill — المهارات · /subagent <explore|general> | <مهمة> — وكلاء فرعية';
+      default: return 'أمر غير معروف: /'+cmd+' — اكتب /tools لعرض كل الأوامر.';
+    }
+  };
+
+  /* تحديث مؤشر الهدف عند دخول قسم المالك */
+  setInterval(()=>{
+    try{
+      const ov=document.getElementById('ownerView');
+      if(ov&&ov.classList.contains('active')) wsTarget();
+    }catch(e){}
+  },15000);
+  setTimeout(()=>{ try{ wsTarget(); }catch(e){} },1200);
 })();
 
 function nexaSecretPrompt(label){

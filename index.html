@@ -551,11 +551,57 @@
             <button type="button" class="oa-mini" id="oaFullChat">فتح المساعد الكامل ←</button>
           </div>
           <div class="oa-chat-log" id="oaChatLog">
-            <p class="oa-chat-hint">اكتب رسالة — استجابة فورية من المساعد بكل أدوات المنصة (بناء تطبيقات، بحث، تعليم، سحابة، تنزيل...).</p>
+            <p class="oa-chat-hint">اكتب رسالة عادية، أو شغّل أدوات الوكيل مباشرة بأمر يبدأ بـ <bdi dir="ltr">/</bdi> — مثل: <bdi dir="ltr">/read notes.md</bdi> أو <bdi dir="ltr">/grep NEXA</bdi> أو <bdi dir="ltr">/shell dir</bdi> أو <bdi dir="ltr">/tools</bdi> لعرض كل الأوامر.</p>
           </div>
           <div class="oa-chat-input">
-            <textarea id="oaChatQ" rows="1" placeholder="اطلب أي شيء — مثلاً: ابنِ تطبيقاً سحابياً للمهام الآن، ابحث عن آخر أخبار الذكاء الاصطناعي: ..."></textarea>
+            <textarea id="oaChatQ" rows="1" placeholder="اطلب أي شيء — أو استخدم أدوات الوكيل: /read /write /edit /glob /grep /question /webfetch /websearch /shell /skill /subagent"></textarea>
             <button type="button" class="btn-dark" id="oaChatSend">إرسال</button>
+          </div>
+        </div>
+
+        <div class="oa-tools" id="oaTools">
+          <div class="oa-tools-head">
+            <div>
+              <b>🧰 أدوات المنصة — المنصة تُدار عبر أدوات الوكيل</b>
+              <p>كل أدوات الوكيل مفعّلة هنا: قراءة/كتابة/تعديل ملفات، بحث بأنماط، أسئلة تفاعلية، جلب وبحث على الويب، أوامر النظام على جهازك، مهارات ووكلاء فرعية. شغّل أي أداة من الزر، أو اكتب أمرها في محادثة المالك يبدأ بـ <bdi dir="ltr">/</bdi>.</p>
+            </div>
+            <span class="oa-tools-target" id="oaToolTarget" title="الهدف الحالي لأدوات الملفات والنظام">…</span>
+          </div>
+          <div class="oa-tgroups">
+            <div class="oa-tgroup">
+              <span class="oa-tg-t">📁 أدوات الملفات</span>
+              <button type="button" class="oa-chip" data-tool="read"><b dir="ltr">read</b><small>قراءة محتوى الملفات أو المجلدات</small></button>
+              <button type="button" class="oa-chip" data-tool="write"><b dir="ltr">write</b><small>إنشاء ملفات جديدة أو استبدال المحتوى</small></button>
+              <button type="button" class="oa-chip" data-tool="edit"><b dir="ltr">edit</b><small>تعديل دقيق بالبحث والاستبدال</small></button>
+              <button type="button" class="oa-chip" data-tool="glob"><b dir="ltr">glob</b><small>البحث عن مسارات الملفات بأنماط</small></button>
+              <button type="button" class="oa-chip" data-tool="grep"><b dir="ltr">grep</b><small>البحث في المحتويات بنمط أو نص</small></button>
+            </div>
+            <div class="oa-tgroup">
+              <span class="oa-tg-t">💬 التفاعل مع المستخدم</span>
+              <button type="button" class="oa-chip" data-tool="question"><b dir="ltr">question</b><small>أسئلة لجمع التفضيلات واتخاذ القرارات</small></button>
+            </div>
+            <div class="oa-tgroup">
+              <span class="oa-tg-t">🌐 أدوات الويب</span>
+              <button type="button" class="oa-chip" data-tool="webfetch"><b dir="ltr">webfetch</b><small>جلب محتوى أي رابط (نص / Markdown)</small></button>
+              <button type="button" class="oa-chip" data-tool="websearch"><b dir="ltr">websearch</b><small>البحث على الويب عبر محرك المنصة</small></button>
+            </div>
+            <div class="oa-tgroup">
+              <span class="oa-tg-t">⚙️ أدوات النظام</span>
+              <button type="button" class="oa-chip" data-tool="shell"><b dir="ltr">shell</b><small>تنفيذ أوامر PowerShell على جهازك (عبر الجسر)</small></button>
+            </div>
+            <div class="oa-tgroup">
+              <span class="oa-tg-t">🧩 المهارات والوكلاء</span>
+              <button type="button" class="oa-chip" data-tool="skill"><b dir="ltr">skill</b><small>تحميل مهارات متخصصة (Browser, OpenCode, Report)</small></button>
+              <button type="button" class="oa-chip" data-tool="subagent"><b dir="ltr">subagent</b><small>إطلاق وكلاء فرعية في الخلفية (explore, general)</small></button>
+            </div>
+          </div>
+          <div class="oa-toolrun" id="oaToolRun" hidden>
+            <div class="oa-toolrun-head">
+              <b id="oaToolRunTitle" dir="ltr"></b>
+              <span id="oaToolRunDesc"></span>
+              <button type="button" class="oa-mini" id="oaToolRunClose" aria-label="إغلاق الأداة">✕ إغلاق</button>
+            </div>
+            <div class="oa-toolrun-body" id="oaToolRunBody"></div>
           </div>
         </div>
 
