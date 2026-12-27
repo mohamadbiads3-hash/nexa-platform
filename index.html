@@ -83,7 +83,33 @@
           <p class="greet-sub">كيف أقدر أساعدك اليوم؟</p>
           <div class="mission-hero" id="missionHero" hidden>
             <h2 class="mh-title">ابتكر أي شيء يمكنك تخيّله</h2>
-            <p class="mh-sub">وكيل NEXA ينفّذ المهمة على جهازك خطوة بخطوة — ملفات وأوامر وتطبيقات وبحث وتنظيم، مع خطة وتحقّق حتى الاكتمال. اختر نوع المهمة أو اكتب مهمتك في الأسفل.</p>
+            <p class="mh-sub">وكيل NEXA ينفّذ المهمة خطوة بخطوة — ملفات وأوامر وتطبيقات وبحث وتنظيم، مع خطة وتحقّق حتى الاكتمال. أولاً اختر أين تُنفَّذ المهمة:</p>
+            <div class="mtarget" role="group" aria-label="مكان تنفيذ المهمة">
+              <button type="button" class="mtarget-opt" data-mtarget="cloud">
+                <span class="mtarget-ic">☁️</span>
+                <span><b>مهمة سحابية</b><small>تعمل هنا داخل المنصة حتى لو كان كمبيوترك مطفأ — متصفح المنصة، بناء التطبيقات، والبحث والسحابة.</small></span>
+                <span class="mtarget-check">✓</span>
+              </button>
+              <button type="button" class="mtarget-opt" data-mtarget="pc" id="mtargetPc">
+                <span class="mtarget-ic">🖥️</span>
+                <span><b>على كمبيوتري</b><small>تحكم كامل بجهازك: ملفات حقيقية وأوامر ونوافذ وفأرة ولوحة مفاتيح — عبر الجسر المحلي.</small></span>
+                <span class="mtarget-check">✓</span>
+              </button>
+            </div>
+            <div class="mbridge-bar" id="mBridgeBar" hidden>
+              <span id="mBridgeStatus">…</span>
+              <button type="button" class="btn-dark small" id="mBridgeBtn">ربط الجسر</button>
+              <button type="button" class="oa-mini" id="mBridgeTest">فحص الاتصال</button>
+            </div>
+            <div class="mpc-actions" id="mpcActions" hidden>
+              <span class="mpc-lbl">تحكم سريع بالكمبيوتر:</span>
+              <button type="button" data-mpc="اعرض حالة الجسر ومساحة عمل NEXA-Projects على كمبيوتري">حالة الجسر</button>
+              <button type="button" data-mpc="التقط لقطة شاشة لكمبيوتري الحالية وصف ما تراه فيها">لقطة شاشة</button>
+              <button type="button" data-mpc="اعرض النوافذ المفتوحة حالياً على كمبيوتري مع أسماء برامجها">النوافذ المفتوحة</button>
+              <button type="button" data-mpc="اعرض محتويات مجلد مشاريعي NEXA-Projects مرتبة">مشاريعي</button>
+              <button type="button" data-mpc="رتّب مجلد التنزيلات على كمبيوتري: انقل ملفاته إلى مجلدات حسب النوع ثم اعرض النتيجة">تنظيم التنزيلات</button>
+              <button type="button" data-mpc="افتح المفكرة على كمبيوتري واكتب فيها رسالة ترحيب قصيرة ثم أخبرني بما فعلت">افتح المفكرة واكتب</button>
+            </div>
             <div class="mh-grid">
               <button type="button" class="mh-card" data-mprompt="أنشئ في مجلد NEXA-Projects ملف README.md يعرّف بمشروعي وفكرته وخطوات تشغيله">
                 <span class="mh-art">

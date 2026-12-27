@@ -1219,6 +1219,26 @@ mark.cf-hit.cur{background:#ff9f1c;color:#111;box-shadow:0 0 0 2px #ff9f1c66}
 .mh-pen{stroke:#2563eb;stroke-width:2.2;stroke-linecap:round;fill:none}
 .mh-ring{stroke:var(--faint);fill:none;stroke-width:2.2;stroke-dasharray:3 4}
 .mh-dot{fill:#f59e0b}
+.mtarget{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:0 0 12px}
+.mtarget-opt{display:flex;gap:10px;align-items:flex-start;text-align:start;border:1.5px solid var(--border);background:var(--panel);border-radius:16px;padding:13px 15px;cursor:pointer;font:inherit;color:var(--text);transition:.15s}
+.mtarget-opt:hover{border-color:color-mix(in srgb,var(--text) 30%,var(--border))}
+.mtarget-opt.on{border-color:#f59e0b;background:color-mix(in srgb,#f59e0b 8%,var(--panel));box-shadow:0 0 0 3px #f59e0b22}
+.mtarget-opt:disabled{opacity:.55;cursor:not-allowed}
+.mtarget-ic{font-size:20px;line-height:1.35;flex:none}
+.mtarget-opt b{display:block;font-size:14px}
+.mtarget-opt small{display:block;color:var(--muted);font-size:11.5px;line-height:1.75;margin-top:3px}
+.mtarget-check{margin-inline-start:auto;flex:none;font-weight:800;color:#f59e0b;opacity:0;transition:.15s}
+.mtarget-opt.on .mtarget-check{opacity:1}
+.mbridge-bar{display:flex;align-items:center;gap:9px;flex-wrap:wrap;border:1px dashed var(--border);border-radius:14px;padding:10px 14px;margin-bottom:12px;background:var(--bg);font-size:12.5px;color:var(--muted)}
+#mBridgeStatus{flex:1;min-width:180px}
+#mBridgeStatus.ok{color:#16a34a;font-weight:700}
+#mBridgeStatus.bad{color:#dc2626}
+.mbridge-bar .btn-dark.small{border-radius:10px;padding:7px 14px;font-size:12.5px}
+.mpc-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 14px}
+.mpc-lbl{font-size:12px;font-weight:800;color:var(--muted)}
+.mpc-actions button{border:1px solid var(--border);background:var(--panel);color:var(--text);border-radius:99px;padding:6px 13px;cursor:pointer;font:inherit;font-size:12.5px;transition:.15s}
+.mpc-actions button:hover{background:var(--hover);border-color:color-mix(in srgb,var(--text) 25%,var(--border))}
+@media (max-width:640px){.mtarget{grid-template-columns:1fr}}
 @media (max-width:640px){.mh-grid{grid-template-columns:repeat(2,1fr)}.mh-sub{font-size:13px}}
 @media (max-width:420px){.mh-grid{grid-template-columns:1fr}}
 

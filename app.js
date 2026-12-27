@@ -1153,21 +1153,63 @@ function isPhoneDevice(){
     return window.matchMedia('(max-width:640px)').matches;
   }catch(e){ return false; }
 }
-function setMode(m, _forced){
-  if(m==='mission'&&!_forced){
-    if(isPhoneDevice()||window.__pcBridgeOK===true){ /* phones run the mission in cloud mode; desktops use the bridge when known */ }
-    else{
-      pcBridgeReady().then(ok=>{ window.__pcBridgeOK=ok; if(ok) setMode('mission',true); else openBridgeDialog(); });
-      return;
+function missionTarget(){
+  if(isPhoneDevice())return 'cloud';
+  let v=''; try{ v=localStorage.getItem('nexa2_mission_target')||''; }catch(e){}
+  if(v==='cloud'||v==='pc')return v;
+  return 'pc';
+}
+function updateMissionTargetUI(){
+  const t=missionTarget();
+  $$('#missionHero [data-mtarget]').forEach(b=>{
+    const pc=b.dataset.mtarget==='pc';
+    b.classList.toggle('on',b.dataset.mtarget===t);
+    if(pc){
+      const dis=isPhoneDevice();
+      b.disabled=dis;
+      if(dis)b.title='التحكم بالكمبيوتر يحتاج جهاز كمبيوتر يشغّل المنصة والجسر — من الهاتف نفّذ المهام سحابياً';
     }
+  });
+  const bar=document.getElementById('mBridgeBar'); if(bar)bar.hidden=t!=='pc';
+  const acts=document.getElementById('mpcActions'); if(acts)acts.hidden=t!=='pc';
+  if(mode==='mission')input.placeholder=t==='pc'
+    ?'🖥️ مهمة على كمبيوترك... مثال: افتح المفكرة واكتب رسالة، ثم احفظها في مشاريعي'
+    :'☁️ مهمة سحابية... مثال: ابنِ تطبيق مهام مع حفظ سحابي واختبره في المتصفح';
+}
+function setMissionTarget(t){
+  t=(t==='pc'&&!isPhoneDevice())?'pc':'cloud';
+  try{ localStorage.setItem('nexa2_mission_target',t); }catch(e){}
+  updateMissionTargetUI();
+  if(t==='pc')refreshBridgeStatus();
+  return t;
+}
+async function refreshBridgeStatus(){
+  const el=document.getElementById('mBridgeStatus'); if(!el)return false;
+  const local=/^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+  if(local){ el.className='ok'; el.textContent='✓ تعمل على هذا الجهاز نفسه — الجسر المحلي مباشر دون مفتاح'; return true; }
+  if(!localStorage.getItem('nexa2_bridge_key')){ el.className='bad'; el.textContent='الجسر غير مربوط بعد — اضغط «ربط الجسر» والصق المفتاح من كمبيوترك'; window.__pcBridgeOK=false; return false; }
+  el.className=''; el.textContent='جارٍ فحص اتصال الجسر…';
+  const ok=await pcBridgeReady(true);
+  if(ok){
+    let ws=''; try{ const r=await pcFetch('/api/pc',{method:'POST',body:JSON.stringify({op:'env'})}); ws=(r&&r.workspace)||''; }catch(e){}
+    el.className='ok'; el.textContent='✓ الجسر متصل — التحكم بكمبيوترك جاهز'+(ws?' · '+ws:'');
+  }else{
+    el.className='bad'; el.textContent='الجسر غير متصل حالياً — شغّل المنصة على كمبيوترك («تشغيل المنصة.bat») ثم اضغط «فحص الاتصال»';
   }
+  return ok;
+}
+function setMode(m, _forced){
   mode=m;
   try{ const _mh=document.getElementById('missionHero'); if(_mh)_mh.hidden=m!=='mission'; const _es=document.getElementById('emptyState'); if(_es)_es.classList.toggle('mission-on',m==='mission'); }catch(e){}
   $$('#modePills .pill[data-mode]').forEach(b=>b.classList.toggle('on',b.dataset.mode===m));
   $('#imgRatioRow').hidden=m!=='image';
   input.placeholder=PLACEHOLDERS[m]||PLACEHOLDERS.chat;
   const mp=document.querySelector('#modePills .pill[data-mode="mission"]');if(mp)mp.classList.remove('armed');
-  if(m==='mission')toast(isPhoneDevice()?'⚡ وضع المهمة (سحابي): سأنفّذ المهمة عبر متصفح المنصة وأدواتها':'⚡ وضع المهمة: اكتب المهمة وسينفّذها NEXA على جهازك خطوة بخطوة حتى الاكتمال');
+  if(m==='mission'){
+    updateMissionTargetUI();
+    if(missionTarget()==='pc')refreshBridgeStatus();
+    toast(missionTarget()==='pc'?'🖥️ وضع المهمة (على كمبيوترك) — اربط الجسر من الأعلى إن احتجت':'☁️ وضع المهمة (سحابي) — يعمل حتى مع إطفاء جهازك');
+  }
   input.focus();
 }
 let imgRatio='wide';
@@ -1180,6 +1222,16 @@ $('#imgRatioRow').addEventListener('click',e=>{
 $$('#modePills .pill[data-mode]').forEach(b=>b.onclick=()=>setMode(mode===b.dataset.mode?'chat':b.dataset.mode));
 /* Mission start cards (Z.ai-style hero): fill the task prompt, keep user edit */
 $$('#missionHero [data-mprompt]').forEach(b=>b.onclick=()=>{ try{ input.value=b.dataset.mprompt; autoResize(); }catch(e){} try{ input.focus(); input.setSelectionRange(input.value.length,input.value.length); }catch(e){} });
+/* Mission target choice: cloud vs my PC + visible bridge connect */
+$$('#missionHero [data-mtarget]').forEach(b=>b.onclick=()=>{
+  const t=setMissionTarget(b.dataset.mtarget);
+  toast(t==='pc'?'🖥️ المهمة ستُنفَّذ على كمبيوترك عبر الجسر':'☁️ المهمة ستُنفَّذ سحابياً داخل المنصة');
+  if(t==='pc'&&!/^(localhost|127\.0\.0\.1)$/.test(location.hostname)&&!localStorage.getItem('nexa2_bridge_key')){ try{ openBridgeDialog(); }catch(e){} }
+});
+try{ const _bb=document.getElementById('mBridgeBtn'); if(_bb)_bb.onclick=()=>{ try{ openBridgeDialog(); }catch(e){} }; }catch(e){}
+try{ const _bt=document.getElementById('mBridgeTest'); if(_bt)_bt.onclick=async()=>{ const ok=await refreshBridgeStatus(); toast(ok?'✓ الجسر متصل ويعمل':'✗ الجسر غير متصل — راجِع الخطوات في «ربط الجسر»'); }; }catch(e){}
+$$('#missionHero [data-mpc]').forEach(b=>b.onclick=()=>{ try{ input.value=b.dataset.mpc; autoResize(); }catch(e){} try{ input.focus(); input.setSelectionRange(input.value.length,input.value.length); }catch(e){} });
+try{ updateMissionTargetUI(); }catch(e){}
 /* toggles: deep thinking + deep research */
 let thinkOn = localStorage.getItem('nexa2_think') !== '0';
 let deepOn = localStorage.getItem('nexa2_deep') === '1';
@@ -2495,7 +2547,7 @@ async function pcFetch(pathname,opts){
   const base=pcBase();
   if(!base)return apiFetch(pathname,opts);
   const key=localStorage.getItem('nexa2_bridge_key')||'';
-  if(!key)throw new Error('لم يُعدّ الجسر المحلي بعد — من لوحة الأوامر: «إعداد الجسر المحلي» ثم شغّل المنصة على كمبيوترك');
+  if(!key)throw new Error('الجسر المحلي غير مربوط بعد — افتح وضع «مهمة» واختر «على كمبيوتري» ثم اضغط زر «ربط الجسر» (أعلى شاشة البداية)، وشغّل المنصة على كمبيوترك');
   const o=opts||{};
   const r=await fetch(base+pathname,{...o,headers:{...(o.headers||{}),'x-bridge-key':key,...(o.body?{'Content-Type':'application/json'}:{})}});
   if(!r.ok){
@@ -7072,6 +7124,7 @@ function renderMissionCard(card,mission){
   if(mission.round&&st==='run')meta.push('الجولة '+mission.round+' من '+MISSION_MAX_ROUNDS);
   if(real)meta.push(real+' خطوة');
   if(mission.ms&&st!=='run')meta.push(fmtMs(mission.ms));
+  if(mission.target)meta.push(mission.target==='pc'?'على الكمبيوتر':'سحابي');
   if(mission.model)meta.push(mission.model);
   card.className='mission-card st-'+st;
   card.dataset.status=st;
@@ -7743,9 +7796,14 @@ async function runMission(chat,text,askText,tStart,attachImgs){
   let confirmAll=/(^|\s)(أؤكد|اؤكد|أوافق|اوفق|وافق|confirm)(\s|$|:|،)/i.test(String(askText||''));
   const mission={status:'run',steps:[],ms:0,model:modelLbl,round:0};
   renderMissionCard(card,mission);
+  const _mt=missionTarget();
   let env=null;
-  try{ env=await pcFetch('/api/pc',{method:'POST',body:JSON.stringify({op:'env'})}); }catch(e){ env=null; }
-  const cloudMode=!env||!env.ok||isPhoneDevice();
+  if(_mt==='pc'){ try{ env=await pcFetch('/api/pc',{method:'POST',body:JSON.stringify({op:'env'})}); }catch(e){ env=null; } }
+  const cloudMode=_mt!=='pc'||!env||!env.ok;
+  mission.target=cloudMode?'cloud':'pc';
+  if(_mt==='pc'&&cloudMode)mission.steps.push({note:'تعذّر الاتصال بجسر الحاسوب حالياً — سأكمل المهمة سحابياً. للتحكم الكامل بجهازك: شغّل المنصة على كمبيوترك واربط الجسر من زر «ربط الجسر» في شاشة بداية المهمة'});
+  if(!cloudMode&&env&&env.workspace)mission.steps.push({note:'🖥️ وضع الكمبيوتر: الجسر متصل — مساحة العمل '+(env.workspace||'')+(env.host?' · الجهاز '+(env.host):'')});
+  renderMissionCard(card,mission);
   const sys=cloudMode?missionCloudSysPrompt():missionSysPrompt(env);
   if(!cloudMode&&env&&env.workspace){
     try{
@@ -12309,39 +12367,53 @@ async function pcBridgeReady(force){
 }
 function openBridgeDialog(){
   const old=document.getElementById('bridgeDlg'); if(old) old.remove();
+  const localHost=/^(localhost|127\.0\.0\.1)$/.test(location.hostname);
   const d=document.createElement('div'); d.id='bridgeDlg'; d.className='bridge-ov';
   d.innerHTML='<div class="bridge-box">'
     +'<div class="bridge-head"><b>ربط الحاسوب (جسر المهمة)</b><button type="button" class="bridge-x" aria-label="إغلاق">✕</button></div>'
-    +'<p class="bridge-note">وضع «مهمة» يتحكم بجهازك، لذلك لا يعمل إلا بجسر محلي متصل. شغّل NEXA على حاسوبك («تشغيل المنصة.bat») ثم أدخل العنوان والمفتاح:</p>'
+    +'<p class="bridge-note">للتحكم بكمبيوترك من وضع «مهمة» اختر «على كمبيوتري» أولاً، ثم:</p>'
+    +'<p class="bridge-note"><b>1)</b> شغّل المنصة على حاسوبك («تشغيل المنصة.bat»).<br><b>2)</b> انسخ قيمة <bdi dir="ltr">NEXA_BRIDGE_KEY</bdi> من ملف <bdi dir="ltr">.env</bdi> في مجلد المنصة على حاسوبك.<br><b>3)</b> الصقها هنا واضغط «اتصال وتحقق».'
+    +(localHost?'<br>أنت تعمل على الجهاز نفسه — الجسر المحلي جاهز مباشرة دون مفتاح.':'<br>من هاتف أو جهاز آخر ضع عنوان حاسوبك على الشبكة مثل <bdi dir="ltr">http://192.168.1.20:8000</bdi>.')
+    +'</p>'
+    +'<p class="bridge-out" id="bridgeState">الحالة الحالية: …</p>'
     +'<label class="bridge-lbl">عنوان المنصة على حاسوبك</label>'
     +'<input id="bridgeUrl" class="bridge-in" placeholder="http://localhost:8000" dir="ltr">'
     +'<label class="bridge-lbl">مفتاح الجسر (NEXA_BRIDGE_KEY)</label>'
-    +'<input id="bridgeKey" class="bridge-in" placeholder="المفتاح الموجود في .env أو عند تشغيل المنصة" dir="ltr">'
-    +'<div class="bridge-row"><button type="button" class="btn-dark" id="bridgeConn">اتصال وتحقق</button><span id="bridgeOut" class="bridge-out"></span></div>'
+    +'<input id="bridgeKey" type="password" class="bridge-in" placeholder="الصق المفتاح من ملف .env على حاسوبك" dir="ltr" autocomplete="off">'
+    +'<div class="bridge-row"><button type="button" class="btn-dark" id="bridgeConn">اتصال وتحقق</button><button type="button" class="oa-mini" id="bridgeForget">إزالة المفتاح المحفوظ</button><span id="bridgeOut" class="bridge-out"></span></div>'
     +'</div>';
   document.body.appendChild(d);
   d.querySelector('#bridgeUrl').value=localStorage.getItem('nexa2_bridge_url')||'http://localhost:8000';
   d.querySelector('#bridgeKey').value=localStorage.getItem('nexa2_bridge_key')||'';
-  const close=()=>d.remove();
+  const close=()=>{ d.remove(); try{ refreshBridgeStatus(); }catch(e){} };
   d.querySelector('.bridge-x').onclick=close;
   d.addEventListener('click',e=>{ if(e.target===d) close(); });
+  d.querySelector('#bridgeForget').onclick=()=>{ localStorage.removeItem('nexa2_bridge_key'); localStorage.removeItem('nexa2_bridge_url'); d.querySelector('#bridgeKey').value=''; d.querySelector('#bridgeOut').textContent='أُزيل المفتاح المحفوظ — أعد الربط عند الحاجة'; try{ refreshBridgeStatus(); }catch(e){} };
+  (async()=>{
+    const st=d.querySelector('#bridgeState'); if(!st)return;
+    if(localHost){ st.textContent='الحالة الحالية: ✓ تعمل على هذا الجهاز نفسه'; return; }
+    if(!localStorage.getItem('nexa2_bridge_key')){ st.textContent='الحالة الحالية: غير مربوط بعد'; return; }
+    st.textContent='الحالة الحالية: جارٍ فحص…';
+    const ok=await pcBridgeReady(true);
+    st.textContent=ok?'الحالة الحالية: ✓ متصل':'الحالة الحالية: غير متصل — شغّل المنصة على حاسوبك ثم أعد المحاولة';
+  })();
   d.querySelector('#bridgeConn').onclick=async()=>{
     const url=d.querySelector('#bridgeUrl').value.trim()||'http://localhost:8000';
     const key=d.querySelector('#bridgeKey').value.trim();
     const out=d.querySelector('#bridgeOut');
-    if(!key){ out.textContent='أدخل مفتاح الجسر أولاً'; return; }
+    if(!key&&!localHost){ out.textContent='الصق مفتاح الجسر أولاً (من .env على حاسوبك)'; return; }
     localStorage.setItem('nexa2_bridge_url',url.replace(/\/+$/,''));
-    localStorage.setItem('nexa2_bridge_key',key);
+    if(key)localStorage.setItem('nexa2_bridge_key',key);
     out.textContent='أتحقق…';
     const ok=await pcBridgeReady(true);
     if(ok){
       out.textContent='✓ متصل';
-      setTimeout(()=>{ close(); try{ toast('تم ربط الحاسوب ✓'); setMode('mission'); }catch(e){} },400);
+      setTimeout(()=>{ close(); try{ setMissionTarget('pc'); toast('تم ربط الحاسوب ✓ — وضع «على كمبيوتري» جاهز'); if(mode!=='mission')setMode('mission',true); refreshBridgeStatus(); }catch(e){} },400);
     }else{
-      out.textContent='✗ تعذّر الاتصال — تأكد أن المنصة تعمل على حاسوبك وأن المفتاح صحيح';
+      out.textContent='✗ تعذّر الاتصال — تأكد أن المنصة تعمل على حاسوبك، والعنوان والمفتاح صحيحان، والجهازان على الشبكة نفسها';
     }
   };
-  setTimeout(()=>{ try{ d.querySelector('#bridgeKey').focus(); }catch(e){} },60);
+  setTimeout(()=>{ try{ (d.querySelector('#bridgeKey')||d.querySelector('#bridgeUrl')).focus(); }catch(e){} },60);
 }
 
 /* project file splitter (global) */
