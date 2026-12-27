@@ -3830,11 +3830,43 @@ function appRepairAcceptable(oldHtml, oldErrs, newHtml, newErrs, isGame){
   }catch(e){ return false; }
 }
 function appScore(html,desc){
+  html=String(html||'');
   const au=auditApp(html);
   const design=designChecks(html).length;
   const struct=structureChecks(html).length;
   const missing=missingFeatures(html,desc||'').length;
-  return au.score - design*10 - struct*10 - missing*5 + Math.min(25,Math.round(html.length/500));
+  let score=au.score - design*10 - struct*10 - missing*5 + Math.min(15,Math.round(html.length/2000));
+  try{
+    // requested-keyword coverage: the strongest completeness signal
+    const words=[...new Set(String(desc||'').split(/[^\u0600-\u06FF\w]+/).filter(w=>w.length>3&&!STOP.has(w.toLowerCase())))];
+    if(words.length>=4){ const cov=words.filter(w=>html.includes(w)).length/words.length; score+=Math.round(cov*40); if(cov<0.6)score-=15; }
+    // truncation / placeholders are fatal quality defects
+    if(!/<\/html>/i.test(html))score-=120;
+    const ph=(html.match(/TODO|Lorem ipsum|\{\{/g)||[]).length; if(ph)score-=Math.min(50,ph*10);
+    // dead buttons: present but never wired to any handler
+    const btns=[...html.matchAll(/<button\b[^>]*>([\s\S]*?)<\/button>/gi)];
+    let dead=0;
+    for(const b of btns){
+      const tag=b[0];
+      if(/onclick\s*=|data-action|data-mview|data-tab/i.test(tag))continue;
+      const id=(tag.match(/\sid=["']([^"']+)["']/i)||[])[1];
+      if(id&&(html.split(id).length-1)>1)continue;
+      dead++;
+    }
+    if(dead)score-=Math.min(30,dead*6);
+    // interactivity richness
+    const listeners=(html.match(/addEventListener\s*\(/g)||[]).length;
+    score+=Math.min(10,listeners);
+    const views=(html.match(/data-mview=|<section\b/gi)||[]).length;
+    score+=Math.min(10,views*2);
+  }catch(e){}
+  return score;
+}
+function appQualityScore(html,desc,errCount){
+  try{
+    if(!html||!/<html/i.test(String(html)))return -999;
+    return appScore(String(html),desc||'')-(+errCount||0)*35;
+  }catch(e){ return -999; }
 }
 function postProcessApp(code){
   let out=code;
@@ -4020,13 +4052,19 @@ async function aiGenerateApp(desc,tpl,priorHtml,instruction){
       +'6) تعامل مع الأخطاء: تحقق من الإدخال، أظهر رسائل حالة، استخدم empty state، وامنع تعطل الواجهة.\n'
       +'7) اختبر ذهنياً: إضافة عنصر، حذف، بحث/فلترة، حفظ بعد إعادة تحميل، وتجربة جوال.\n'
       +'8) '+(multi?'أعد الملفات بهذه الصيغة بالضبط لكل ملف:\n### file: اسم/المسار\n```لغة\nالكود الكامل\n```\nولا تكتب أي شرح خارج الملفات.':'أعد الكود النهائي فقط داخل كتلة ```html ...``` بدون أي شرح خارجها.');
-    if(soloFast) prompt+='\n\nقيد السرعة (مهم جداً): تطبيق ملف واحد مدمج ومكثف (حتى نحو 480 سطراً) ينفّذ كل الميزات المطلوبة فعلياً، دون تكرار أو تزيين زائد، ويجب أن يكتمل حتى </html> داخل كتلة ```html واحدة.';
+    if(soloFast) prompt+='\n\nقيد السرعة والاكتمال (مهم جداً): تطبيق ملف واحد كامل غني ينفّذ كل ميزة مطلوبة أعلاه فعلياً بواجهة ومنطق وحفظ بيانات — الاكتمال قبل الاختصار: إن ضاقت المساحة اختصر الزخارف والتعليقات لا الميزات، ولا تترك أي قسم أو زر بلا وظيفة. تصميم فاخر متسق: ترويسة واضحة، بطاقات بظلال وحواف مستديرة، مسافات منتظمة، حالات فارغة، وانتقالات ناعمة. يجب أن يكتمل حتى </html> داخل كتلة ```html واحدة.';
   }
   /* NEXA_SOLO_FAST_V1: mission solo/fast builds use one bounded, low-reasoning call (no multi-minute continuation/repair loops). The mission layer validates and repairs with its own budget. */
-  let out=soloFast?await rawGen(prompt,6000,{timeoutMs:160000,retries:1,fast:true}):await rawGen(prompt);
+  let out=soloFast?await rawGen(prompt,7500,{timeoutMs:210000,retries:1,fast:true}):await rawGen(prompt);
   if(soloFast){
     let fc=extractAppCode(out);
     if(fc)fc=postProcessApp(fc);
+    if(fc&&!/<\/html>/i.test(fc)&&fc.length>6000){
+      try{
+        const cont=await rawGen('أكمل هذا التطبيق من حيث توقف بالضبط حتى </html> دون إعادة أي جزء أو شرح. آخر ما كُتب:\n'+String(out||'').slice(-5000),4000,{timeoutMs:150000,retries:1,fast:true});
+        if(cont){ const merged=String(out||'')+'\n'+String(cont); let fc2=extractAppCode(merged); if(fc2)fc2=postProcessApp(fc2); if(fc2&&/<\/html>/i.test(fc2))fc=fc2; }
+      }catch(e){}
+    }
     try{ window.__soloDebug={promptLen:prompt.length, rawLen:String(out||'').length, codeLen:String(fc||'').length, complete:/<\/html>/i.test(String(fc||'')), head:String(out||'').slice(0,90), tail:String(out||'').slice(-90)}; }catch(e){}
     return (fc && /<\/html>/i.test(fc))?fc:'';
   }
@@ -7278,7 +7316,7 @@ async function execMissionTool(a,ctx){
           const tpl=window.pickTpl?window.pickTpl(desc):'tools';
           const prev=window.__buildFast; const prevSolo=window.__missionSoloFast; window.__buildFast=true; window.__missionSoloFast=true;
           try{
-            const out=await aiGenerateApp(desc, tpl);
+            const out=await aiGenerateApp(strong, tpl);
             let h=String(out||'');
             const m=h.match(/<!(?:DOCTYPE)[\s\S]*<\/html>/i)||h.match(/<html[\s\S]*<\/html>/i);
             if(m)h=m[0];
@@ -7294,44 +7332,89 @@ async function execMissionTool(a,ctx){
         try{
           window.__maReport=null;
           const prev=window.__buildFast; window.__buildFast=true;
-          try{ const out=await maFn(desc, document.createElement('div'), nameHint); return String(out||''); }
+          try{ const out=await maFn(strong, document.createElement('div'), nameHint); return String(out||''); }
           finally{ window.__buildFast=prev; }
         }catch(e){ return ''; }
       };
       let html='';
       const t0=Date.now();
-      if(preferMa){
-        html=await runMa();
-        if(!html||html.length<3000) html=await runSolo();
-        if((!html||html.length<3000)&&maFn&&mode==='solo') html=await runMa();
+      let maRep=null;
+      const Q_MIN=90;
+      const cands=[];
+      const consider=(h,src)=>{ if(!h||!/<html/i.test(String(h)))return false; const s=String(h); cands.push({html:s,src:src||'solo',score:appQualityScore(s,desc,0)}); return true; };
+      const bestNow=()=>cands.reduce((a,c)=>Math.max(a,c.score),-1e9);
+      const wantMa=mode==='ma'||(mode!=='fast'&&mode!=='solo'&&!!maFn&&/متعدد الملفات|نظام متكامل ضخم|عدة ملفات|منصة متكاملة بملفات/i.test(desc));
+      if(wantMa){
+        consider(await runMa(),'ma'); maRep=window.__maReport||null;
+        const fb=maRep&&maRep.fallbacks;
+        if(!cands.length||bestNow()<Q_MIN||fb) consider(await runSolo(),'solo');
+      }else if(mode==='fast'||mode==='solo'){
+        consider(await runSolo(),'solo');
+        if(!cands.length&&maFn&&mode!=='fast'){ consider(await runMa(),'ma'); maRep=window.__maReport||null; }
       }else{
-        html=await runSolo();
-        if(!html||html.length<3000) html=await runMa();
+        consider(await runSolo(),'solo');
+        if((!cands.length||bestNow()<Q_MIN)&&maFn){ consider(await runMa(),'ma'); maRep=window.__maReport||null; }
       }
-      if(!html) return {ok:false,out:'تعذّر بناء التطبيق. جرّب وصفاً أوضح.',brief:'فشل البناء'};
+      if(!cands.length) return {ok:false,out:'تعذّر بناء التطبيق. جرّب وصفاً أوضح.',brief:'فشل البناء'};
+      cands.sort((a,b)=>b.score-a.score);
+      html=cands[0].html;
+      let chosenSrc=cands[0].src;
       try{ if(typeof maInjectCloud==='function' && !/window\.NexaCloud\s*=/.test(html)) html=maInjectCloud(html,nameHint); }catch(e){}
       let vinfo='';
       try{
         if(typeof validateAppCode==='function'){
           let v=await validateAppCode(html);
-          if(v&&v.errors&&v.errors.length && typeof aiGenerateApp==='function'){
+          const probsOf=(h,vv)=>{
+            const arr=[]; ((vv&&vv.errors)||[]).forEach(e=>arr.push('خطأ تشغيل: '+e));
+            try{ if(typeof missingFeatures==='function')missingFeatures(h,desc).forEach(m=>arr.push('ميزة ناقصة: '+m)); }catch(e){}
+            try{ if(typeof designChecksPlus==='function')designChecksPlus(h).forEach(d=>arr.push('التصميم: '+d)); }catch(e){}
+            try{ if(typeof structureChecks==='function')structureChecks(h).forEach(s=>arr.push('البنية: '+s)); }catch(e){}
+            return arr;
+          };
+          if(v&&v.errors&&v.errors.length&&cands.length>1){
+            for(let ci=1;ci<cands.length;ci++){
+              const cv=await validateAppCode(cands[ci].html);
+              const better=((cv.errors||[]).length<(v.errors||[]).length)||appQualityScore(cands[ci].html,desc,((cv&&cv.errors)||[]).length)>appQualityScore(html,desc,((v&&v.errors)||[]).length);
+              if(better){ html=cands[ci].html; chosenSrc=cands[ci].src; v=cv; break; }
+            }
+          }
+          if(v&&v.errors&&v.errors.length&&cands.length<2&&maFn){
+            try{
+              const rescue=await runMa(); maRep=window.__maReport||null;
+              if(rescue&&/<html/i.test(String(rescue))){
+                const rc={html:String(rescue),src:'ma',score:appQualityScore(String(rescue),desc,0)};
+                cands.push(rc);
+                const rv=await validateAppCode(rc.html);
+                const better=((rv.errors||[]).length<(v.errors||[]).length)||appQualityScore(rc.html,desc,((rv&&rv.errors)||[]).length)>appQualityScore(html,desc,((v&&v.errors)||[]).length);
+                if(better){ html=rc.html; chosenSrc='ma'; v=rv; }
+              }
+            }catch(e){}
+          }
+          let problems=probsOf(html,v);
+          if(problems.length && typeof aiGenerateApp==='function'){
             try{
               const ps=window.__missionSoloFast; window.__missionSoloFast=true;
               let fixed='';
-              try{ fixed=await aiGenerateApp('', 'tools', html, 'أصلح أخطاء التشغيل التالية دون حذف أي ميزة أو قسم: '+v.errors.slice(0,4).join(' | ')+' واحتفظ بكل الأقسام والتصميم كما هي.'); } finally { window.__missionSoloFast=ps; }
+              let lineCtx='';
+              try{ const _lines=String(html).split('\n'); ((v&&v.errors)||[]).forEach(e=>{ const mm=String(e).match(/@(\d+)/); if(mm){ const ln=+mm[1]; lineCtx+='\nحول السطر '+ln+' (تقريباً):\n'+_lines.slice(Math.max(0,ln-5),ln+3).join('\n'); } }); }catch(e){}
+              try{ fixed=await aiGenerateApp('', 'tools', html, 'أصلح المشاكل التالية دون حذف أي ميزة عاملة أو قسم، وأضف كل ميزة ناقصة كاملة بواجهة ومنطق فعليين وربط كل زر، وحسّن التصميم باتساق (نظام ألوان :root ومسافات وبطاقات وظلال ووضع داكن): '+problems.slice(0,8).join(' | ')+lineCtx.slice(0,3000)); } finally { window.__missionSoloFast=ps; }
               let nh=String(fixed||''); const fence=nh.match(/```(?:html)?\s*([\s\S]*?)```/i); if(fence)nh=fence[1].trim();
               if(/<html/i.test(nh)){
+                try{ if(typeof maInjectCloud==='function'&&!/window\.NexaCloud\s*=/.test(nh)) nh=maInjectCloud(nh,nameHint); }catch(e){}
                 const v2=await validateAppCode(nh);
-                if(appRepairAcceptable(html,(v&&v.errors)||[],nh,(v2&&v2.errors)||[],gameReq)){ html=nh; v=v2||v; }
+                const oldSc=appQualityScore(html,desc,((v&&v.errors)||[]).length);
+                const newSc=appQualityScore(nh,desc,((v2&&v2.errors)||[]).length);
+                if(((v2&&v2.errors)||[]).length<((v&&v.errors)||[]).length||newSc>oldSc){ if(nh.length>=html.length*0.5){ html=nh; chosenSrc='repair'; v=v2||v; problems=probsOf(nh,v2); } }
               }
             }catch(e){}
           }
           vinfo=(v&&v.errors&&v.errors.length)?('\n⚠️ فحص التشغيل وجد أخطاء: '+v.errors.slice(0,3).join(' | ')+' — اطلب إصلاحها ببناء جديد يذكرها.'):'\nفحص التشغيل: سليم ✓';
+          if(problems.length&&!(v&&v.errors&&v.errors.length))vinfo+='\nتنبيه جودة متبقٍ: '+problems.slice(0,3).join(' | ');
         }
       }catch(e){}
       try{ if(typeof maInjectCloud==='function' && !/window\.NexaCloud\s*=/.test(html)) html=maInjectCloud(html,nameHint); }catch(e){}
       const cl=NexaCloudReadyInfo();
-      const rep2=window.__maReport||null;
+      const rep2=(chosenSrc==='ma')?(maRep||null):null;
       let info='';
       try{ if(rep2){ info+='\nفريق الوكلاء: '+String(rep2.sections||'?')+' أقسام'+(rep2.fallbacks?(' · '+rep2.fallbacks+' احتياطي'):'')+(rep2.repaired?(' · '+rep2.repaired+' مُصلح'):'')+' · '+Math.round((rep2.ms||0)/1000)+' ثانية'; } }catch(e){}
       info+='\nالمزامنة السحابية (Supabase/Firebase): '+(cl.ready?('مفعّلة وجاهزة ('+cl.provider+') — يمكن للمستخدم الرفع والاسترجاع من زر ☁️.'):'مدمجة في التطبيق — افتح زر ☁️ لإدخال بيانات Supabase أو Firebase والاتصال.');
@@ -10672,7 +10755,7 @@ function maFbCloud(idx, title, goal){
     function fill(){var c=NexaCloud.cfg()||{};prov.value=c.provider||'supabase';q('[data-fb-cl-url]').value=c.url||'';q('[data-fb-cl-anon]').value=c.anonKey||'';q('[data-fb-cl-pid]').value=c.projectId||'';q('[data-fb-cl-apikey]').value=c.apiKey||'';q('[data-fb-cl-db]').value=c.databaseURL||'';q('[data-fb-cl-auto]').checked=c.auto!==false;syncProv();paint()}
     async function act(kind,btn){ btn.disabled=true; try{
       if(kind==='save'){var c=collect();if(c.provider==='supabase'&&(!c.url||!c.anonKey)){say('أدخل Supabase URL و anon key.',false);return}if(c.provider==='firebase'&&!c.databaseURL&&(!c.apiKey||!c.projectId)){say('أدخل apiKey و projectId (أو databaseURL).',false);return}NexaCloud.configure(c);say('جارٍ اختبار الاتصال...',null);var t=await NexaCloud.test(c);say('✅ '+t.msg+' — حُفظت الإعدادات.',true);paint()}
-      else if(kind==='up'){if(!NexaCloud.ready()){say('احفظ بيانات الاتصال أولاً.',false);return}say('جارٍ الرفع...',null);var u=await NexaCloud.syncUp();say('✅ '+u.msg,true)}
+      else if(kind==='up'){if(!NexaCloud.ready()){say('احفظ بيانات الاتصال أولاً.',false);return}say('جارٍ الرفع...',null);var u=await NexaCloud.syncUp();say((u.ok===false?'⚠️ ':'✅ ')+u.msg,u.ok!==false)}
       else if(kind==='down'){if(!NexaCloud.ready()){say('احفظ بيانات الاتصال أولاً.',false);return}say('جارٍ الاسترجاع...',null);var d=await NexaCloud.syncDown();say('✅ '+d.msg,true);if(d.restored)setTimeout(function(){try{location.reload()}catch(e){}},700)}
     }catch(e){say('⚠️ '+String((e&&e.message)||e).slice(0,220),false)} finally{btn.disabled=false} }
     prov.addEventListener('change',syncProv);
@@ -10974,12 +11057,12 @@ window.NexaCloud={
  _sb:function(c,path,opt){opt=opt||{};var h={'apikey':c.anonKey,'Authorization':'Bearer '+c.anonKey,'Accept':'application/json'};if(opt.body)h['Content-Type']='application/json';if(opt.prefer)h['Prefer']=opt.prefer;return fetch(String(c.url||'').replace(/\\/+$/,'')+path,{method:opt.method||'GET',headers:h,body:opt.body?JSON.stringify(opt.body):undefined}).then(function(r){return r.text().then(function(t){var j=null;try{j=t?JSON.parse(t):null}catch(e){}if(!r.ok){var msg=(j&&(j.message||j.hint||j.error_description||j.error))||('HTTP '+r.status);throw new Error(msg)}return j})})},
  _fb:function(c,path,opt){opt=opt||{};var u='https://firestore.googleapis.com/v1/projects/'+encodeURIComponent(c.projectId)+'/databases/(default)/documents/'+path+'?key='+encodeURIComponent(c.apiKey)+(opt.q?('&'+opt.q):'');var o={method:opt.method||'GET',headers:{'Accept':'application/json'}};if(opt.body){o.headers['Content-Type']='application/json';o.body=JSON.stringify(opt.body)}return fetch(u,o).then(function(r){return r.text().then(function(t){var j=null;try{j=t?JSON.parse(t):null}catch(e){}if(r.status===404&&opt.allow404)return null;if(!r.ok){var msg=(j&&j.error&&(j.error.message||j.error.status))||('HTTP '+r.status);throw new Error(msg)}return j})})},
  _rt:function(c,path,opt){opt=opt||{};var base=String(c.databaseURL||'').replace(/\\/+$/,'');var u=base+'/'+path+'.json';var o={method:opt.method||'GET',headers:{'Accept':'application/json'}};if(opt.body){o.headers['Content-Type']='application/json';o.body=JSON.stringify(opt.body)}return fetch(u,o).then(function(r){return r.text().then(function(t){var j=null;try{j=t?JSON.parse(t):null}catch(e){}if(!r.ok){var msg=(j&&j.error)||('HTTP '+r.status);throw new Error(String(msg).slice(0,140))}return j})})},
- load:async function(ws,c){c=c||this.cfg();if(!c)throw new Error('لم تُهيأ قاعدة البيانات السحابية');var w=this.workspace(ws);
+ load:async function(ws,c){c=c||this.cfg();if(!this.ready())return {ok:false,skipped:true,data:null,msg:'القاعدة السحابية غير مهيأة — العمل محلي فقط'};var w=this.workspace(ws);
    if(c.provider==='supabase'){var rows=await this._sb(c,'/rest/v1/nexa_docs?workspace=eq.'+encodeURIComponent(w)+'&select=data,updated_at&limit=1');var row=rows&&rows[0];return row?{ok:true,data:row.data,updatedAt:row.updated_at,workspace:w}:{ok:true,data:null,workspace:w}}
    if(c.provider==='firebase'){ if(c.databaseURL){ var v=await this._rt(c,'nexa_apps/'+w,{}); if(!v)return {ok:true,data:null,workspace:w}; return {ok:true,data:(v.data!=null?v.data:v),updatedAt:v.updatedAt||null,workspace:w}; }
      var doc=await this._fb(c,'nexa_apps/'+w,{allow404:true}); if(!doc||!doc.fields)return {ok:true,data:null,workspace:w}; var raw=doc.fields.json&&doc.fields.json.stringValue; var val=null; try{val=raw?JSON.parse(raw):null}catch(e){} return {ok:true,data:val,updatedAt:(doc.fields.updatedAt&&doc.fields.updatedAt.timestampValue)||null,workspace:w} }
    throw new Error('مزود غير مدعوم'); },
- save:async function(ws,data,c){c=c||this.cfg();if(!c)throw new Error('لم تُهيأ قاعدة البيانات السحابية');var w=this.workspace(ws);var ts=new Date().toISOString();
+ save:async function(ws,data,c){c=c||this.cfg();if(!this.ready())return {ok:false,skipped:true,msg:'القاعدة السحابية غير مهيأة — حُفظت البيانات محلياً فقط'};var w=this.workspace(ws);var ts=new Date().toISOString();
    if(c.provider==='supabase'){await this._sb(c,'/rest/v1/nexa_docs?on_conflict=workspace',{method:'POST',prefer:'resolution=merge-duplicates,return=minimal',body:{workspace:w,data:data,updated_at:ts}});return {ok:true,updatedAt:ts,workspace:w}}
    if(c.provider==='firebase'){ if(c.databaseURL){await this._rt(c,'nexa_apps/'+w,{method:'PUT',body:{data:data,updatedAt:ts}});return {ok:true,updatedAt:ts,workspace:w}}
      await this._fb(c,'nexa_apps/'+w,{method:'PATCH',body:{fields:{json:{stringValue:JSON.stringify(data)},updatedAt:{timestampValue:ts}}}});return {ok:true,updatedAt:ts,workspace:w} }
@@ -10991,8 +11074,8 @@ window.NexaCloud={
    throw new Error('مزود غير مدعوم'); },
  snapshot:function(){var o={},ks=[],self=this;try{ks=JSON.parse(localStorage.getItem('nexa_store_keys')||'[]')||[]}catch(e){ks=[]}if(Object.prototype.toString.call(ks)!=='[object Array]')ks=[];var dk=(window.NexaData&&window.NexaData.key)||'';var want=function(k){if(!k||k===self.key||k==='nexa_store_keys')return false;if(ks.indexOf(k)>=0)return true;if(dk&&k===dk)return true;if(k.indexOf('nexa_ma_')===0||k.indexOf('nexa_app_')===0)return true;return false};try{for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);if(want(k))o[k]=localStorage.getItem(k)}}catch(e){}try{for(var j=0;j<ks.length;j++){var kk=ks[j];if(want(kk)&&o[kk]==null){var vv=localStorage.getItem(kk);if(vv!=null)o[kk]=vv}}}catch(e){}return o},
 restore:function(o){if(!o||typeof o!=='object')return 0;var n=0,self=this,ks=[],dk=(window.NexaData&&window.NexaData.key)||'',wrote=[];try{ks=JSON.parse(localStorage.getItem('nexa_store_keys')||'[]')||[]}catch(e){ks=[]}if(Object.prototype.toString.call(ks)!=='[object Array]')ks=[];var block=function(k){if(k===self.key||k==='nexa_store_keys')return true;if(k.indexOf('nexa2_')===0)return true;if(k.indexOf('nexa_')===0){if(k==='nexa_cloud_cfg'||k==='nexa_auth'||k==='nexa_user'||k==='nexa_unlocked'||k==='nexa_guess_best'||k.indexOf('nexa_cloud_')===0||k.indexOf('nexa_session')===0||k.indexOf('nexa_token')===0)return true;if(k===dk||k.indexOf('nexa_ma_')===0||k.indexOf('nexa_app_')===0||ks.indexOf(k)>=0)return false;return true}return false};try{Object.keys(o).forEach(function(k){if(typeof o[k]!=='string'||block(k))return;try{localStorage.setItem(k,o[k]);wrote.push(k);n++}catch(e){}})}catch(e){}try{if(wrote.length){for(var w=0;w<wrote.length;w++){if(ks.indexOf(wrote[w])<0)ks.push(wrote[w])}localStorage.setItem('nexa_store_keys',JSON.stringify(ks))}}catch(e){}try{window.dispatchEvent(new CustomEvent('nexa:data'))}catch(e){}return n},
-syncUp:async function(){var snap=this.snapshot();var r=await this.save(null,{v:1,ts:Date.now(),app:(document.title||''),data:snap});return {ok:true,msg:'رُفعت بيانات التطبيق إلى السحابة ('+Object.keys(snap).length+' مفتاح)',updatedAt:r.updatedAt}},
- syncDown:async function(){var r=await this.load(null);var payload=r&&r.data;var snap=payload&&payload.data?payload.data:(payload&&typeof payload==='object'&&payload.v==null?payload:null);if(!snap)return {ok:true,empty:true,msg:'لا توجد بيانات محفوظة في السحابة بعد'};var n=this.restore(snap);return {ok:true,restored:n,msg:'استُعيدت البيانات من السحابة ('+n+' مفتاح)'}}
+syncUp:async function(){if(!this.ready())return {ok:false,msg:'القاعدة السحابية غير مهيأة بعد — افتح زر السحابة لإدخال البيانات'};var snap=this.snapshot();var r=await this.save(null,{v:1,ts:Date.now(),app:(document.title||''),data:snap});if(r&&r.ok===false)return r;return {ok:true,msg:'رُفعت بيانات التطبيق إلى السحابة ('+Object.keys(snap).length+' مفتاح)',updatedAt:r.updatedAt}},
+ syncDown:async function(){var r=await this.load(null);if(r&&r.skipped)return {ok:false,msg:r.msg||'القاعدة السحابية غير مهيأة بعد'};var payload=r&&r.data;var snap=payload&&payload.data?payload.data:(payload&&typeof payload==='object'&&payload.v==null?payload:null);if(!snap)return {ok:true,empty:true,msg:'لا توجد بيانات محفوظة في السحابة بعد'};var n=this.restore(snap);return {ok:true,restored:n,msg:'استُعيدت البيانات من السحابة ('+n+' مفتاح)'}}
 };
 (function(){
   var HELP_SB='<pre dir="ltr" class="m-cloudpre">create table if not exists public.nexa_docs (\\n  workspace text primary key,\\n  data jsonb not null default \\'{}\\'::jsonb,\\n  updated_at timestamptz default now()\\n);\\nalter table public.nexa_docs enable row level security;\\ncreate policy "nexa_docs_all" on public.nexa_docs\\n  for all using (true) with check (true);</pre><div class="m-muted" style="font-size:12px">نفّذ SQL في Supabase ← SQL Editor ثم الصق URL و anon key. للحماية الأقوى أضف مصادقة و RLS مناسباً.</div>';
@@ -11057,7 +11140,7 @@ syncUp:async function(){var snap=this.snapshot();var r=await this.save(null,{v:1
             var r=await NexaCloud.test(c);say('✅ '+r.msg+' — الإعدادات محفوظة.',true);paintBtn();
           }else if(act==='up'){
             if(!NexaCloud.ready()){say('احفظ بيانات الاتصال أولاً.',false);return}
-            say('جارٍ رفع البيانات...',null);var r2=await NexaCloud.syncUp();say('✅ '+r2.msg,true);
+            say('جارٍ رفع البيانات...',null);var r2=await NexaCloud.syncUp();say((r2.ok===false?'⚠️ ':'✅ ')+r2.msg,r2.ok!==false);
           }else if(act==='down'){
             if(!NexaCloud.ready()){say('احفظ بيانات الاتصال أولاً.',false);return}
             if(typeof confirm==='function'&&!confirm('سيتم استبدال البيانات المحلية ببيانات السحابة. متابعة؟'))return;
@@ -11755,7 +11838,24 @@ function maInjectCloud(html){
       const __useMA=(localStorage.getItem('nexa2_multiagent')!=='0' && typeof multiAgentBuild==='function');
       const __sections=String(text).split(/\n|،|\.|؛/).map(x=>x.trim()).filter(x=>x.length>12);
       const __baseAsk=(!__useMA && __sections.length>6) ? (desc.slice(0,900)+' | المطلوب الآن: الأساس فقط (هيكل التطبيق والتبويبات الرئيسية مع أول ميزتين تعملان)، بلا تفاصيل إضافية.') : desc;
-      const raw=__useMA ? await multiAgentBuild(__baseAsk, body, appName(text)) : await aiGenerateApp(__baseAsk,tpl);
+      let raw=null;
+      if(__useMA){
+        raw=await multiAgentBuild(__baseAsk, body, appName(text));
+        const __maHtml=normalizeResult(raw);
+        const __sc=__maHtml?appQualityScore(__maHtml,__baseAsk,0):-999;
+        const __fb=window.__maReport&&window.__maReport.fallbacks;
+        if(!__maHtml||__sc<90||__fb){
+          try{
+            const __ps=window.__missionSoloFast; window.__missionSoloFast=true;
+            let __solo=null;
+            try{ __solo=await aiGenerateApp(__baseAsk,tpl); } finally { window.__missionSoloFast=__ps; }
+            const __soloHtml=normalizeResult(__solo);
+            if(__soloHtml&&appQualityScore(__soloHtml,__baseAsk,0)>__sc) raw=__solo;
+          }catch(e){}
+        }
+      }else{
+        raw=await aiGenerateApp(__baseAsk,tpl);
+      }
       rawOut=raw;
       html=normalizeResult(raw);
     }catch(e){}
