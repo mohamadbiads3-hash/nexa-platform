@@ -7072,12 +7072,13 @@ function missionToolInput(a){
   }catch(e){}
   return '';
 }
-function missionCat(s){ const t=String((s&&s.tool)||''); if(t==='read'||t==='list')return 'view'; if(t==='write'||t==='edit'||t==='diff'||t==='zip'||t==='undo')return 'write'; if(t==='run')return 'run'; return 'other'; }
+function missionCat(s){ const t=String((s&&s.tool)||''); if(t==='build')return 'build'; if(t==='read'||t==='list')return 'view'; if(t==='write'||t==='edit'||t==='diff'||t==='zip'||t==='undo')return 'write'; if(t==='run')return 'run'; return 'other'; }
 function missionArCount(n,one,two,few,many){ if(n===1)return one; if(n===2)return two; if(n>=3&&n<=10)return n+' '+few; return n+' '+many; }
 function missionRunSummaryHtml(run){
-  const cats={view:0,write:0,run:0,other:0}; let fail=0,pending=0;
+  const cats={view:0,write:0,run:0,other:0,build:0}; let fail=0,pending=0;
   run.forEach(s=>{ if(s.ok===false)fail++; else if(s.ok===true)cats[missionCat(s)]++; else pending++; });
   const parts=[];
+  if(cats.build)parts.push('تم إنشاء '+missionArCount(cats.build,'تطبيق واحد','تطبيقان','تطبيقات','تطبيقاً'));
   if(cats.view)parts.push('تم استعراض '+missionArCount(cats.view,'ملف واحد','ملفين','ملفات','ملفاً'));
   if(cats.write)parts.push('تمت كتابة '+missionArCount(cats.write,'ملف واحد','ملفين','ملفات','ملفاً'));
   if(cats.run)parts.push('تم تشغيل '+missionArCount(cats.run,'أمر واحد','أمرين','أوامر','أمراً'));
@@ -7095,13 +7096,21 @@ function missionTimelineHtml(steps){
   let out='',run=[];
   const flush=()=>{ if(run.length){ out+=missionRunSummaryHtml(run)+run.map(missionStepHtml).join(''); run=[]; } };
   for(const s of steps){
-    if(s&&!s.think&&!s.note)run.push(s);
+    if(s&&!s.think&&!s.note&&!s.thinkDone)run.push(s);
     else { flush(); out+=missionStepHtml(s); }
   }
   flush();
   return out;
 }
+function missionThinkDone(step,streamBuf){
+  if(!step)return;
+  const secs=Math.max(1,Math.round((Date.now()-(step._t0||Date.now()))/1000));
+  step.thinkDone=secs;
+  step.thinkDetail=String(streamBuf||step.think||'').replace(/\s+/g,' ').slice(-400);
+  delete step.think;
+}
 function missionStepHtml(s){
+  if(s.thinkDone)return '<div class="mstep think-done"><span class="mstep-ico">✦</span><div class="mstep-main"><details class="mt-think"><summary>فكّر لمدة '+esc(String(s.thinkDone))+' ثانية</summary>'+(s.thinkDetail?'<p dir="auto">'+esc(s.thinkDetail)+'</p>':'')+'</details></div></div>';
   if(s.think)return '<div class="mstep think"><span class="mstep-ico">✦</span><div class="mstep-lbl">'+esc(s.think)+'</div></div>';
   if(s.note)return '<p class="mt-note">'+esc(s.note)+'</p>';
   const ico=s.ok===true?'✓':s.ok===false?'✗':'…';
@@ -7110,7 +7119,7 @@ function missionStepHtml(s){
   const shot=s.shot?'<a class="mstep-shot-link" href="'+esc(s.shot)+'" target="_blank" rel="noopener" title="فتح اللقطة بالحجم الكامل"><img class="mstep-shot" src="'+esc(s.shot)+'" alt="لقطة الشاشة" loading="lazy"></a>':'';
   const shots=((s.shotBefore||s.shotAfter)?'<div class="mstep-shots">'+(s.shotBefore?'<a href="'+esc(s.shotBefore)+'" target="_blank" rel="noopener">قبل</a>':'')+(s.shotAfter?'<a href="'+esc(s.shotAfter)+'" target="_blank" rel="noopener">بعد</a>':'')+'</div>':'');
   const undo=(s.ok===true&&s.path&&(s.tool==='write'||s.tool==='edit'))?'<button type="button" class="mstep-undo" data-mundo1="'+esc(s.path)+'">↩ تراجع عن هذه الخطوة</button>':'';
-  return '<div class="mstep '+cls+'"><span class="mstep-ico">'+ico+'</span><div class="mstep-main"><div class="mstep-lbl">'+esc(s.label||s.tool||'')+(s.ms?' <span class="mstep-ms">'+esc(fmtMs(s.ms))+'</span>':'')+'</div>'+(s.input?'<div class="mstep-in" dir="auto">'+esc(s.input)+'</div>':'')+out+shot+shots+undo+'</div></div>';
+  return '<div class="mstep '+cls+'"><span class="mstep-ico">'+ico+'</span><div class="mstep-main"><div class="mstep-lbl">'+esc(s.label||s.tool||'')+(s.ms?' <span class="mstep-ms">'+esc(fmtMs(s.ms))+'</span>':'')+'</div>'+(s.brief?'<div class="mstep-brief">'+esc(s.brief)+'</div>':'')+(s.input?'<div class="mstep-in" dir="auto">'+esc(s.input)+'</div>':'')+out+shot+shots+undo+'</div></div>';
 }
 
 function missionCardEl(mission){const d=document.createElement('div');d.className='mission-card';renderMissionCard(d,mission);return d}
@@ -7891,7 +7900,7 @@ async function runMission(chat,text,askText,tStart,attachImgs){
   while(round<maxR){
     if(stopFlag)break;
     round++; mission.round=round;
-    const thinkStep={think:'🧠 النموذج يفكّر في الجولة '+round+' من '+maxR+'...'};
+    const thinkStep={think:'🧠 النموذج يفكّر في الجولة '+round+' من '+maxR+'...',_t0:Date.now()};
     mission.steps.push(thinkStep);renderMissionCard(card,mission);scrollDown();
     let raw=null;
     const hadAttach=!!(pendingAttach&&pendingAttach.length);
@@ -7912,7 +7921,7 @@ async function runMission(chat,text,askText,tStart,attachImgs){
     finally{ window.__reasoningSink=prevSink; }
     const visionFailed=hadAttach&&missionVisionDown;
     if(pendingAttach){ pendingAttach=null; if(!raw){ try{ raw=await missionModelCall(sys,convo,null); }catch(e){ raw=null; } } }
-    const ti=mission.steps.indexOf(thinkStep); if(ti>=0)mission.steps.splice(ti,1);
+    missionThinkDone(thinkStep,streamBuf);
     if(stopFlag){renderMissionCard(card,mission);break;}
     if(!raw||!String(raw).trim()){ mission.status='error'; finalText='⚠️ لم يُرجع النموذج أي استجابة. تحقق من اتصال النموذج في الإعدادات ثم أعد المحاولة.'; break; }
     raw=String(raw);
