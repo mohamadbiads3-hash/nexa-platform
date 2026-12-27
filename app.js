@@ -7130,11 +7130,9 @@ function renderMissionCard(card,mission){
   const opened=(st==='run'||st==='blocked'||st==='error');
   const real=steps.filter(s=>!s.think&&!s.note).length;
   const meta=[];
-  if(mission.round&&st==='run')meta.push('الجولة '+mission.round+' من '+MISSION_MAX_ROUNDS);
-  if(real)meta.push(real+' خطوة');
+  if(real)meta.push(missionArCount(real,'خطوة واحدة','خطوتان','خطوات','خطوة'));
   if(mission.ms&&st!=='run')meta.push(fmtMs(mission.ms));
-  if(mission.target)meta.push(mission.target==='pc'?'على الكمبيوتر':'سحابي');
-  if(mission.model)meta.push(mission.model);
+  if(mission.model){ let mm=String(mission.model).replace(/^nvidia\//,''); if(mm.length>30)mm=mm.slice(0,28)+'…'; meta.push(mm); }
   card.className='mission-card st-'+st;
   card.dataset.status=st;
   const plan=(mission.plan||[]).filter(x=>x&&x.text);
@@ -7153,8 +7151,9 @@ function renderMissionCard(card,mission){
   const actHtml=acts.length?'<div class="mission-actions">'+acts.join('')+'</div>':'';
   const sess=(mission.session||[]);
   const sessHtml=sess.length?'<details class="mission-session"><summary>🎬 جلسة المهمة ('+sess.length+' جولة)</summary><div class="ms-timeline">'+sess.map(r=>'<div class="ms-round"><div class="ms-round-h">الجولة '+esc(String(r.round||''))+' · '+esc((r.tools||[]).join(' · '))+'</div>'+(r.text?'<div class="ms-round-t">'+esc(String(r.text).slice(0,280))+'</div>':'')+((r.shots||[]).length?'<div class="ms-shots">'+r.shots.map(x=>(x.a?'<a href="'+esc(x.a)+'" target="_blank" rel="noopener"><img src="'+esc(x.a)+'" alt="" loading="lazy"></a>':(x.b?'<a href="'+esc(x.b)+'" target="_blank" rel="noopener"><img src="'+esc(x.b)+'" alt="" loading="lazy"></a>':''))).join('')+'</div>':'')+'</div>').join('')+'</div></details>':'';
-  card.innerHTML='<div class="mission-head"><span class="mission-ico">⚡</span><div class="mission-hd-txt"><div class="mission-title">مهمة NEXA</div><div class="mission-sub">'+esc(meta.join(' · ')||'يخطط، ينفّذ، يتحقق')+'</div></div><span class="mission-badge '+badge[0]+'">'+badge[1]+'</span></div>'
-    +planHtml+progHtml+confirmHtml
+  const targetChip=mission.target?'<span class="mtarget-chip '+mission.target+'">'+(mission.target==='pc'?'على الكمبيوتر':'سحابي')+'</span>':'';
+  card.innerHTML='<div class="mission-head"><span class="mission-ico">⚡</span><div class="mission-hd-txt"><div class="mission-title">مهمة NEXA'+targetChip+'</div><div class="mission-sub">'+esc(meta.join(' · ')||'يخطط، ينفّذ، يتحقق')+'</div></div><span class="mission-badge '+badge[0]+'"><i class="mdot"></i>'+badge[1]+'</span></div>'
+    +progHtml+planHtml+confirmHtml
     +(steps.length?'<div class="mission-log">'+missionTimelineHtml(steps)+'</div>':'')
     +actHtml+sessHtml;
 }
@@ -9129,37 +9128,32 @@ async function summarizeChatNow(){
     const wrap=card.querySelector('.mission-head'); if(!wrap)return;
     const maxR=S.active&&S.maxR?S.maxR:(isPremiumUser()?40:MISSION_MAX_ROUNDS);
     const real=(mission.steps||[]).filter(s=>!s.note&&!s.think);
-    const meta=document.createElement('div'); meta.className='mission-extra';
+    const meta=document.createElement('div'); meta.className='mission-stats';
     let chips='';
     if(st==='run'){
-      chips+='<span class="mchip mchip-live"><span class="dotst"></span> الجولة '+(mission.round||1)+' / '+maxR+'</span>';
-      chips+='<span class="mchip mission-elapsed" data-start="'+(S.start||Date.now())+'">⏱️ '+fmtMs(Math.max(0,Date.now()-(S.start||Date.now())))+'</span>';
-      chips+='<span class="mchip">≈ '+(S.tokens||0)+' توكن</span>';
+      chips+='<span class="mstat mstat-live"><span class="dotst"></span>الجولة '+(mission.round||1)+' من '+maxR+'</span>';
+      chips+='<span class="mstat mission-elapsed" data-start="'+(S.start||Date.now())+'">'+fmtMs(Math.max(0,Date.now()-(S.start||Date.now())))+'</span>';
+      chips+='<span class="mstat">≈ '+(S.tokens||0)+' توكن</span>';
     } else {
-      if(mission.ms)chips+='<span class="mchip">⏱️ '+fmtMs(mission.ms)+'</span>';
-      if(real.length)chips+='<span class="mchip">✅ '+real.filter(s=>s.ok).length+' / '+real.length+' خطوة</span>';
-      const fail=real.filter(s=>s.ok===false).length; if(fail)chips+='<span class="mchip mchip-fail">⚠️ '+fail+' فشلت</span>';
+      if(mission.ms)chips+='<span class="mstat">'+fmtMs(mission.ms)+'</span>';
+      if(real.length)chips+='<span class="mstat">'+real.filter(s=>s.ok).length+' من '+real.length+' خطوة ناجحة</span>';
+      const fail=real.filter(s=>s.ok===false).length; if(fail)chips+='<span class="mstat mstat-fail">'+fail+' فشلت</span>';
     }
-    if(S.active&&scopeActive())chips+='<span class="mchip mchip-scope" title="نطاق المهمة الحالي">🛡️ '+esc(scopeLabel())+'</span>';
+    if(S.active&&scopeActive())chips+='<span class="mstat mstat-scope" title="نطاق المهمة الحالي">النطاق: '+esc(scopeLabel())+'</span>';
     meta.innerHTML=chips;
     wrap.insertAdjacentElement('afterend',meta);
-    if(st==='run'){
-      const bar=document.createElement('div'); bar.className='m-progress';
-      bar.innerHTML='<i style="width:'+Math.min(100,Math.max(3,Math.round((mission.round||1)/maxR*100)))+'%"></i>';
-      meta.insertAdjacentElement('afterend',bar);
-    }
     const tools=document.createElement('div'); tools.className='mission-tools';
     if(st==='run'){
-      tools.innerHTML='<button type="button" class="mt-btn" data-mact="pause" title="إيقاف مؤقت بعد الخطوة الحالية">'+(S.paused?'▶️ متابعة':'⏸️ إيقاف مؤقت')+'</button>'
-        +'<button type="button" class="mt-btn danger" data-mact="stop" title="إيقاف المهمة الآن">⏹️ إيقاف</button>'
+      tools.innerHTML='<button type="button" class="mt-btn" data-mact="pause" title="إيقاف مؤقت بعد الخطوة الحالية">'+(S.paused?'▶ متابعة':'❚❚ إيقاف مؤقت')+'</button>'
+        +'<button type="button" class="mt-btn danger" data-mact="stop" title="إيقاف المهمة الآن">✕ إيقاف</button>'
         +'<span class="fe-sp"></span>'
-        +'<button type="button" class="mt-btn" data-mact="copy" title="نسخ تقرير المهمة">📋</button>'
-        +'<button type="button" class="mt-btn" data-mact="md" title="تنزيل التقرير Markdown">⬇️</button>';
+        +'<button type="button" class="mt-btn" data-mact="copy" title="نسخ تقرير المهمة">نسخ التقرير</button>'
+        +'<button type="button" class="mt-btn" data-mact="md" title="تنزيل التقرير Markdown">Markdown</button>';
     } else {
-      tools.innerHTML='<button type="button" class="mt-btn" data-mact="copy" title="نسخ التقرير">📋 نسخ التقرير</button>'
-        +'<button type="button" class="mt-btn" data-mact="md" title="تنزيل التقرير Markdown">⬇️ Markdown</button>'
-        +'<button type="button" class="mt-btn" data-mact="save" title="حفظ التقرير في NEXA-Projects على الكمبيوتر">💾 حفظ في مشاريعي</button>'
-        +'<button type="button" class="mt-btn" data-mact="rerun" title="تشغيل المهمة نفسها مرة أخرى">🔁 إعادة التشغيل</button>';
+      tools.innerHTML='<button type="button" class="mt-btn" data-mact="copy" title="نسخ التقرير">نسخ التقرير</button>'
+        +'<button type="button" class="mt-btn" data-mact="md" title="تنزيل التقرير Markdown">تنزيل Markdown</button>'
+        +'<button type="button" class="mt-btn" data-mact="save" title="حفظ التقرير في NEXA-Projects على الكمبيوتر">حفظ في مشاريعي</button>'
+        +'<button type="button" class="mt-btn" data-mact="rerun" title="تشغيل المهمة نفسها مرة أخرى">إعادة التشغيل</button>';
     }
     card.appendChild(tools);
   }
@@ -9301,11 +9295,11 @@ async function summarizeChatNow(){
   setInterval(()=>{
     document.querySelectorAll('.mission-elapsed[data-start]').forEach(el=>{
       const s=+el.dataset.start; if(!s)return;
-      el.textContent='⏱️ '+fmtMs(Math.max(0,Date.now()-s));
+      el.textContent=fmtMs(Math.max(0,Date.now()-s));
     });
     const maxR=S.active&&S.maxR?S.maxR:(isPremiumUser()?40:MISSION_MAX_ROUNDS);
     document.querySelectorAll('.mission-card.st-run').forEach(c=>{
-      const i=c.querySelector('.m-progress i'); if(!i||!c._mission)return;
+      const i=c.querySelector('.mp-bar i'); if(!i||!c._mission)return;
       i.style.width=Math.min(100,Math.max(3,Math.round((c._mission.round||1)/maxR*100)))+'%';
     });
   },1000);

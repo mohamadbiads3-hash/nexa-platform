@@ -1136,15 +1136,24 @@ mark.cf-hit.cur{background:#ff9f1c;color:#111;box-shadow:0 0 0 2px #ff9f1c66}
 .pill.mission-pill.on{background:linear-gradient(135deg,#f59e0b,#ea580c);color:#fff;border-color:transparent}
 .pill.mission-pill.on svg{color:#fff}
 .mission-card{margin:2px 0 16px;background:transparent;border:0;max-width:820px;color:var(--text)}
-.mission-head{display:flex;align-items:center;gap:9px;padding:2px 0 6px}
-.mission-ico{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;font-size:13px;background:linear-gradient(135deg,#f59e0b,#ea580c);color:#fff;flex:none}
+.mission-head{display:flex;align-items:center;gap:11px;padding:4px 0 2px}
+.mission-ico{width:34px;height:34px;border-radius:11px;display:grid;place-items:center;font-size:16px;background:linear-gradient(135deg,#fbbf24,#ea580c);color:#fff;flex:none;box-shadow:0 6px 16px #f59e0b40}
+.mtarget-chip{font-size:10.5px;font-weight:700;padding:2px 9px;border-radius:99px;border:1px solid;vertical-align:2px;margin-inline-start:8px;white-space:nowrap}
+.mtarget-chip.cloud{color:#0369a1;background:#0ea5e914;border-color:#0ea5e933}
+.mtarget-chip.pc{color:#b45309;background:#f59e0b1a;border-color:#f59e0b44}
+:root.dark .mtarget-chip.cloud{color:#7dd3fc}
+:root.dark .mtarget-chip.pc{color:#fbbf24}
 @keyframes mpulse2{0%,100%{opacity:.35}50%{opacity:1}}
 .mission-card.st-run .mission-ico{animation:mpulse 1.3s ease-in-out infinite}
 @keyframes mpulse{0%,100%{box-shadow:0 0 0 0 #f59e0b66}50%{box-shadow:0 0 0 7px #f59e0b00}}
 .mission-hd-txt{flex:1;min-width:0}
-.mission-title{font-weight:700;font-size:14.5px}
-.mission-sub{font-size:11.5px;color:var(--muted);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.mission-badge{font-size:11.5px;font-weight:700;padding:4px 10px;border-radius:99px;white-space:nowrap;flex:none}
+.mission-title{font-weight:800;font-size:15px;letter-spacing:-.1px;display:flex;align-items:center;flex-wrap:wrap}
+.mission-sub{font-size:11.5px;color:var(--muted);margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums}
+.mission-badge{display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:700;padding:5px 12px;border-radius:99px;white-space:nowrap;flex:none;border:1px solid transparent}
+.mission-badge .mdot{width:7px;height:7px;border-radius:50%;background:currentColor;flex:none}
+.mission-badge.run .mdot{animation:mpulse2 1.2s ease-in-out infinite}
+.mission-badge.ok .mdot{background:#16a34a}
+.mission-badge.fail .mdot{background:#ef4444}
 .mission-badge.ok{background:#16a34a1f;color:#16a34a}
 .mission-badge.warn{background:#f59e0b26;color:#b45309}
 .mission-badge.fail{background:#ef44441f;color:#ef4444}
@@ -1471,18 +1480,17 @@ html.lite{--shadow:none}
 .todo-foot .btn-ghost{font-size:12.5px;padding:7px 11px;border:1px solid var(--border);border-radius:10px}
 
 /* mission v4 */
-.mission-extra{display:flex;flex-wrap:wrap;gap:6px;padding:8px 12px 2px}
-.mchip{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:600;color:var(--muted);background:var(--hover);border:1px solid var(--border);border-radius:99px;padding:2px 9px;white-space:nowrap}
-.mchip-live{color:var(--text)}
-.mchip-live .dotst{width:7px;height:7px}
-.mchip-fail{color:#b45309}
-.mchip-scope{color:#0369a1;background:#0ea5e91a;border-color:#0ea5e955}
-:root.dark .mchip-scope{color:#7dd3fc}
-.m-progress{height:5px;border-radius:99px;background:var(--hover);margin:7px 12px 3px;overflow:hidden}
-.m-progress i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#22c55e,#0d9488);transition:width .4s ease}
-.mission-tools{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:8px 12px 10px;border-top:1px dashed var(--border);margin-top:8px}
-.mt-btn{font:inherit;font-size:12px;font-weight:600;color:var(--text);background:var(--panel);border:1px solid var(--border);border-radius:9px;padding:5px 10px;line-height:1.5;white-space:nowrap}
-.mt-btn:hover{background:var(--hover)}
+.mission-stats{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;padding:1px 0 3px;font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.mstat{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.mstat+.mstat::before{content:'•';color:var(--faint);font-size:9px;margin-inline-end:10px}
+.mstat-live{color:var(--text);font-weight:700}
+.mstat-fail{color:#dc2626;font-weight:700}
+.mstat-scope{color:#0369a1}
+:root.dark .mstat-scope{color:#7dd3fc}
+.mission-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px 0 2px;border-top:1px solid var(--border);margin-top:12px}
+.mt-btn{font:inherit;font-size:12px;font-weight:600;color:var(--text);background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:6px 13px;line-height:1.5;white-space:nowrap;transition:.15s;cursor:pointer}
+.mt-btn:hover{background:var(--hover);transform:translateY(-1px);border-color:color-mix(in srgb,var(--text) 30%,var(--border))}
+.mt-btn.danger:hover{background:#ef444412}
 .mt-btn.danger{color:#dc2626;border-color:#dc262655}
 .mt-btn:disabled{opacity:.5;cursor:progress}
 .scope-chip{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;font-weight:600;color:#0369a1;background:#0ea5e914;border:1px solid #0ea5e944;border-radius:11px;padding:5px 10px;margin-bottom:8px}
@@ -1545,7 +1553,7 @@ body{overscroll-behavior:none}
   .gal-box{max-height:88dvh!important}
   .mm-stage{padding:4px}
   .mstep-out{max-width:100%}
-  .mission-head{padding:10px 11px}
+  .mission-head{padding:2px 0}
   .mission-title{font-size:13.5px}
   .mission-tools{padding:8px 10px 10px}
   .mt-btn{font-size:11.5px;padding:5px 8px}
@@ -2293,10 +2301,10 @@ body{overscroll-behavior:none}
 .dl-ic-badge{position:absolute;bottom:-5px;inset-inline-end:-5px;width:22px;height:22px;border-radius:50%;background:var(--bg);border:1px solid var(--border);display:grid;place-items:center;font-size:11px;line-height:1}
 
 /* ===== Mission upgrades: progress, elapsed, actions ===== */
-.mission-prog{display:flex;align-items:center;gap:10px;padding:6px 0 2px}
-.mission-prog .mp-bar{flex:1;height:6px;border-radius:99px;background:var(--hover);overflow:hidden}
-.mission-prog .mp-bar i{display:block;height:100%;background:var(--text);border-radius:99px;transition:width .4s}
-.mission-prog .mp-elapsed{font-size:11.5px;color:var(--muted);white-space:nowrap}
+.mission-prog{display:flex;align-items:center;gap:12px;padding:9px 0 4px}
+.mission-prog .mp-bar{flex:1;height:4px;border-radius:99px;background:var(--hover);overflow:hidden}
+.mission-prog .mp-bar i{display:block;height:100%;background:linear-gradient(90deg,#f59e0b,#ea580c);border-radius:99px;box-shadow:0 0 10px #f59e0b55;transition:width .5s ease}
+.mission-prog .mp-elapsed{font-size:11px;color:var(--faint);white-space:nowrap;font-variant-numeric:tabular-nums;min-width:36px;text-align:end}
 .mission-actions{display:flex;gap:8px;flex-wrap:wrap;padding:10px 0 2px}
 .ma-btn{font:inherit;font-size:12.5px;padding:6px 12px;border-radius:10px;border:1px solid var(--border);background:var(--bg);color:var(--text);cursor:pointer}
 .ma-btn:hover{background:var(--hover)}
