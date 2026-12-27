@@ -1135,10 +1135,10 @@ mark.cf-hit.cur{background:#ff9f1c;color:#111;box-shadow:0 0 0 2px #ff9f1c66}
 .pill.mission-pill:hover{background:#f59e0b1a;border-color:#f59e0b}
 .pill.mission-pill.on{background:linear-gradient(135deg,#f59e0b,#ea580c);color:#fff;border-color:transparent}
 .pill.mission-pill.on svg{color:#fff}
-.mission-card{margin-bottom:12px;border:1px solid var(--border);border-radius:16px;background:var(--side);overflow:hidden;max-width:760px}
-.mission-card.st-run{border-color:#f59e0b99}
-.mission-head{display:flex;align-items:center;gap:10px;padding:11px 14px}
-.mission-ico{width:32px;height:32px;border-radius:10px;display:grid;place-items:center;font-size:16px;background:linear-gradient(135deg,#f59e0b,#ea580c);color:#fff;flex:none}
+.mission-card{margin:2px 0 16px;background:transparent;border:0;max-width:820px;color:var(--text)}
+.mission-head{display:flex;align-items:center;gap:9px;padding:2px 0 6px}
+.mission-ico{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;font-size:13px;background:linear-gradient(135deg,#f59e0b,#ea580c);color:#fff;flex:none}
+@keyframes mpulse2{0%,100%{opacity:.35}50%{opacity:1}}
 .mission-card.st-run .mission-ico{animation:mpulse 1.3s ease-in-out infinite}
 @keyframes mpulse{0%,100%{box-shadow:0 0 0 0 #f59e0b66}50%{box-shadow:0 0 0 7px #f59e0b00}}
 .mission-hd-txt{flex:1;min-width:0}
@@ -1150,20 +1150,21 @@ mark.cf-hit.cur{background:#ff9f1c;color:#111;box-shadow:0 0 0 2px #ff9f1c66}
 .mission-badge.fail{background:#ef44441f;color:#ef4444}
 .mission-badge.run{background:#f59e0b26;color:#b45309}
 :root.dark .mission-badge.warn,:root.dark .mission-badge.run{color:#fbbf24}
-.mission-steps{border-top:1px solid var(--border)}
-.mission-steps>summary{cursor:pointer;list-style:none;padding:9px 14px;font-size:12.5px;font-weight:600;color:var(--muted);display:flex;align-items:center;gap:6px;user-select:none}
-.mission-steps>summary::-webkit-details-marker{display:none}
-.mission-steps>summary::before{content:'▸';font-size:11px;transition:transform .15s;display:inline-block}
-.mission-steps[open]>summary::before{transform:rotate(90deg)}
-.mission-log{padding:2px 14px 12px;display:flex;flex-direction:column;gap:7px;max-height:420px;overflow:auto}
-.mstep{display:flex;gap:9px;align-items:flex-start;font-size:13px;background:var(--panel);border:1px solid var(--border);border-radius:11px;padding:8px 10px}
-.mstep.think,.mstep.note{background:transparent;border-style:dashed;color:var(--muted)}
-.mstep.think .mstep-lbl{color:var(--muted);font-weight:600}
-.mstep.fail{border-color:#ef444466}
-.mstep.run{border-color:#f59e0b99}
-.mstep-ico{flex:none;width:20px;text-align:center;line-height:1.5}
+.mission-log{padding:2px 0 4px;display:flex;flex-direction:column;gap:2px;max-height:560px;overflow:auto}
+.mstep{display:flex;gap:8px;align-items:flex-start;font-size:12.5px;padding:2.5px 0;color:var(--muted)}
+.mstep.think{color:var(--faint);font-size:12px}
+.mstep.think .mstep-ico{color:#f59e0b}
+.mstep-ico{flex:none;width:16px;text-align:center;line-height:1.7;font-size:12.5px;color:var(--faint)}
+.mstep.ok .mstep-ico{color:#16a34a}
+.mstep.fail .mstep-ico{color:#ef4444;font-weight:800}
+.mstep.run .mstep-ico{color:#f59e0b;animation:mpulse2 1.2s ease-in-out infinite;font-weight:800}
 .mstep-main{flex:1;min-width:0}
-.mstep-lbl{font-weight:700;font-size:12.5px;line-height:1.6}
+.mstep-lbl{font-weight:500;font-size:12.5px;line-height:1.7;color:var(--muted)}
+.mstep.fail .mstep-lbl{color:#dc2626}
+.mt-note{margin:8px 0 3px;font-size:13.5px;line-height:1.95;color:var(--text);white-space:pre-wrap}
+.mt-summary{display:flex;align-items:center;gap:7px;margin:7px 0 1px;font-size:12.5px;color:var(--muted)}
+.mt-summary .mt-ico{display:inline-flex;color:var(--faint);flex:none}
+.mt-summary.has-fail{color:#dc2626}
 .mstep-ms{font-weight:500;color:var(--faint);font-size:11px;margin-inline-start:6px}
 .mstep-in{font-family:ui-monospace,'Cascadia Mono',Consolas,monospace;font-size:12px;color:var(--muted);margin-top:3px;word-break:break-word;white-space:pre-wrap;max-height:110px;overflow:auto}
 .mstep-det{margin-top:6px}
@@ -1172,12 +1173,12 @@ mark.cf-hit.cur{background:#ff9f1c;color:#111;box-shadow:0 0 0 2px #ff9f1c66}
 .mstep-shot{display:block;margin-top:8px;max-width:min(100%,360px);max-height:220px;border-radius:8px;border:1px solid var(--border);object-fit:cover;object-position:top}
 
 /* ===== Mission v2 extras: plan, confirm, queue ===== */
-.mission-plan{border-top:1px solid var(--border);padding:8px 14px 10px}
-.mission-plan>summary{cursor:pointer;list-style:none;font-size:12.5px;font-weight:700;color:var(--muted);display:flex;gap:6px;align-items:center;user-select:none}
+.mission-plan{display:block;width:min(430px,100%);margin:2px 0 6px;border:1px solid var(--border);border-radius:12px;background:var(--panel)}
+.mission-plan>summary{cursor:pointer;list-style:none;font-size:12.5px;color:var(--text);display:flex;gap:14px;align-items:center;justify-content:space-between;padding:9px 14px;user-select:none}
 .mission-plan>summary::-webkit-details-marker{display:none}
-.mission-plan>summary::before{content:'▸';font-size:11px;transition:transform .15s;display:inline-block}
-.mission-plan[open]>summary::before{transform:rotate(90deg)}
-.mp-list{margin-top:8px;display:flex;flex-direction:column;gap:5px}
+.mp-sum-t{font-weight:700}
+.mp-sum-n{color:var(--muted);font-size:11.5px}
+.mp-list{padding:2px 14px 10px;display:flex;flex-direction:column;gap:5px}
 .mp-item{display:flex;gap:8px;align-items:flex-start;font-size:12.5px;line-height:1.6;color:var(--text)}
 .mp-item.done{color:var(--muted)}
 .mp-item.done .mp-text{text-decoration:line-through;opacity:.8}
@@ -1194,7 +1195,32 @@ mark.cf-hit.cur{background:#ff9f1c;color:#111;box-shadow:0 0 0 2px #ff9f1c66}
 .mq-item b{color:#f59e0b}
 .mq-item button{border:0;background:transparent;color:var(--muted);cursor:pointer;font-size:14px;line-height:1;padding:0 2px}
 .mq-item button:hover{color:#ef4444}
-.mstep.think .mstep-lbl{font-family:ui-monospace,'Cascadia Mono',Consolas,monospace;font-size:11.5px}
+.mstep.think .mstep-lbl{font-size:12px}
+
+/* ===== Mission start hero (NEXA_MISSION_UI_V2) ===== */
+.empty.mission-on h1,.empty.mission-on .greet-sub{display:none}
+.empty.mission-on .quick-prompts{display:none}
+.mission-hero{margin:4px 0 26px;text-align:start}
+.mh-title{font-size:clamp(22px,3.4vw,30px);font-weight:700;margin:0 0 8px;letter-spacing:-.2px}
+.mh-sub{color:var(--muted);font-size:14px;line-height:1.9;margin:0 0 20px;max-width:660px}
+.mh-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.mh-card{border:1px solid var(--border);background:var(--panel);border-radius:18px;padding:12px;cursor:pointer;font:inherit;color:var(--text);display:flex;flex-direction:column;gap:8px;text-align:center;transition:.15s}
+.mh-card:hover{transform:translateY(-2px);box-shadow:0 10px 26px rgba(0,0,0,.08);border-color:color-mix(in srgb,var(--text) 28%,var(--border))}
+.mh-art{display:block;background:var(--bg);border-radius:12px;padding:10px 8px 4px;overflow:hidden}
+.mh-art svg{width:100%;height:62px;display:block}
+.mh-card>span:last-child{font-size:13px;font-weight:600;padding-top:2px}
+.mh-doc{fill:var(--panel);stroke:var(--border);stroke-width:1.4}
+.mh-doc2{fill:var(--side);stroke:var(--border);stroke-width:1.4}
+.mh-slide{fill:#171717;stroke:#000;stroke-width:1.2}
+.mh-slide-t{fill:#fff;font-size:10px;font-weight:700}
+.mh-line{stroke:var(--faint);stroke-width:2.4;stroke-linecap:round;fill:none}
+.mh-line2{stroke:var(--border);stroke-width:2.2;stroke-linecap:round;fill:none}
+.mh-chart{stroke:#3b82f6;stroke-width:2.4;fill:none;stroke-linejoin:round;stroke-linecap:round}
+.mh-pen{stroke:#2563eb;stroke-width:2.2;stroke-linecap:round;fill:none}
+.mh-ring{stroke:var(--faint);fill:none;stroke-width:2.2;stroke-dasharray:3 4}
+.mh-dot{fill:#f59e0b}
+@media (max-width:640px){.mh-grid{grid-template-columns:repeat(2,1fr)}.mh-sub{font-size:13px}}
+@media (max-width:420px){.mh-grid{grid-template-columns:1fr}}
 
 /* ===== PIN lock / lite mode / focus accessibility ===== */
 #pinLockOverlay{position:fixed;inset:0;z-index:99999;background:rgba(10,14,22,.86);backdrop-filter:blur(10px);display:grid;place-items:center}
@@ -2239,11 +2265,11 @@ body{overscroll-behavior:none}
 .dl-ic-badge{position:absolute;bottom:-5px;inset-inline-end:-5px;width:22px;height:22px;border-radius:50%;background:var(--bg);border:1px solid var(--border);display:grid;place-items:center;font-size:11px;line-height:1}
 
 /* ===== Mission upgrades: progress, elapsed, actions ===== */
-.mission-prog{display:flex;align-items:center;gap:10px;padding:8px 14px;border-top:1px solid var(--border)}
+.mission-prog{display:flex;align-items:center;gap:10px;padding:6px 0 2px}
 .mission-prog .mp-bar{flex:1;height:6px;border-radius:99px;background:var(--hover);overflow:hidden}
 .mission-prog .mp-bar i{display:block;height:100%;background:var(--text);border-radius:99px;transition:width .4s}
 .mission-prog .mp-elapsed{font-size:11.5px;color:var(--muted);white-space:nowrap}
-.mission-actions{display:flex;gap:8px;flex-wrap:wrap;padding:8px 14px 12px;border-top:1px solid var(--border)}
+.mission-actions{display:flex;gap:8px;flex-wrap:wrap;padding:10px 0 2px}
 .ma-btn{font:inherit;font-size:12.5px;padding:6px 12px;border-radius:10px;border:1px solid var(--border);background:var(--bg);color:var(--text);cursor:pointer}
 .ma-btn:hover{background:var(--hover)}
 

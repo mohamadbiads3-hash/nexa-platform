@@ -1162,6 +1162,7 @@ function setMode(m, _forced){
     }
   }
   mode=m;
+  try{ const _mh=document.getElementById('missionHero'); if(_mh)_mh.hidden=m!=='mission'; const _es=document.getElementById('emptyState'); if(_es)_es.classList.toggle('mission-on',m==='mission'); }catch(e){}
   $$('#modePills .pill[data-mode]').forEach(b=>b.classList.toggle('on',b.dataset.mode===m));
   $('#imgRatioRow').hidden=m!=='image';
   input.placeholder=PLACEHOLDERS[m]||PLACEHOLDERS.chat;
@@ -1177,6 +1178,8 @@ $('#imgRatioRow').addEventListener('click',e=>{
   $$('#imgRatioRow .pill').forEach(x=>x.classList.toggle('on',x===b));
 });
 $$('#modePills .pill[data-mode]').forEach(b=>b.onclick=()=>setMode(mode===b.dataset.mode?'chat':b.dataset.mode));
+/* Mission start cards (Z.ai-style hero): fill the task prompt, keep user edit */
+$$('#missionHero [data-mprompt]').forEach(b=>b.onclick=()=>{ try{ input.value=b.dataset.mprompt; autoResize(); }catch(e){} try{ input.focus(); input.setSelectionRange(input.value.length,input.value.length); }catch(e){} });
 /* toggles: deep thinking + deep research */
 let thinkOn = localStorage.getItem('nexa2_think') !== '0';
 let deepOn = localStorage.getItem('nexa2_deep') === '1';
@@ -7017,22 +7020,51 @@ function missionToolInput(a){
   }catch(e){}
   return '';
 }
+function missionCat(s){ const t=String((s&&s.tool)||''); if(t==='read'||t==='list')return 'view'; if(t==='write'||t==='edit'||t==='diff'||t==='zip'||t==='undo')return 'write'; if(t==='run')return 'run'; return 'other'; }
+function missionArCount(n,one,two,few,many){ if(n===1)return one; if(n===2)return two; if(n>=3&&n<=10)return n+' '+few; return n+' '+many; }
+function missionRunSummaryHtml(run){
+  const cats={view:0,write:0,run:0,other:0}; let fail=0,pending=0;
+  run.forEach(s=>{ if(s.ok===false)fail++; else if(s.ok===true)cats[missionCat(s)]++; else pending++; });
+  const parts=[];
+  if(cats.view)parts.push('تم استعراض '+missionArCount(cats.view,'ملف واحد','ملفين','ملفات','ملفاً'));
+  if(cats.write)parts.push('تمت كتابة '+missionArCount(cats.write,'ملف واحد','ملفين','ملفات','ملفاً'));
+  if(cats.run)parts.push('تم تشغيل '+missionArCount(cats.run,'أمر واحد','أمرين','أوامر','أمراً'));
+  if(cats.other)parts.push('تم تنفيذ '+missionArCount(cats.other,'أداة واحدة','أداتين','أدوات','أداة'));
+  if(fail)parts.push('تعثّر '+missionArCount(fail,'خطوة واحدة','خطوتين','خطوات','خطوة'));
+  if(pending&&!parts.length)parts.push('جارٍ التنفيذ…');
+  const ico=cats.write&&!cats.view&&!cats.run&&!cats.other
+    ? '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l1-4L16.5 4.5a2.12 2.12 0 013 3L8 19l-4 1z"/></svg>'
+    : (cats.run>=cats.view&&cats.run>=cats.write&&cats.run>0)
+      ? '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 6l6 6-6 6M13 19h6"/></svg>'
+      : '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></svg>';
+  return '<div class="mt-summary'+(fail?' has-fail':'')+'"><span class="mt-ico">'+ico+'</span><span>'+esc(parts.join('، '))+'</span></div>';
+}
+function missionTimelineHtml(steps){
+  let out='',run=[];
+  const flush=()=>{ if(run.length){ out+=missionRunSummaryHtml(run)+run.map(missionStepHtml).join(''); run=[]; } };
+  for(const s of steps){
+    if(s&&!s.think&&!s.note)run.push(s);
+    else { flush(); out+=missionStepHtml(s); }
+  }
+  flush();
+  return out;
+}
 function missionStepHtml(s){
-  if(s.think)return '<div class="mstep think"><span class="mstep-ico">🧠</span><div class="mstep-main"><div class="mstep-lbl">'+esc(s.think)+'</div></div></div>';
-  if(s.note)return '<div class="mstep note"><span class="mstep-ico">💬</span><div class="mstep-main"><div class="mstep-in" dir="auto">'+esc(s.note)+'</div></div></div>';
-  const ico=s.ok===true?'✅':s.ok===false?'⚠️':'⏳';
+  if(s.think)return '<div class="mstep think"><span class="mstep-ico">✦</span><div class="mstep-lbl">'+esc(s.think)+'</div></div>';
+  if(s.note)return '<p class="mt-note">'+esc(s.note)+'</p>';
+  const ico=s.ok===true?'✓':s.ok===false?'✗':'…';
   const cls=s.ok===true?'ok':s.ok===false?'fail':'run';
   const out=s.out?'<details class="mstep-det"'+(s.ok===false?' open':'')+'><summary>عرض التفاصيل</summary><pre class="mstep-out" dir="auto">'+esc(s.out)+'</pre></details>':'';
   const shot=s.shot?'<a class="mstep-shot-link" href="'+esc(s.shot)+'" target="_blank" rel="noopener" title="فتح اللقطة بالحجم الكامل"><img class="mstep-shot" src="'+esc(s.shot)+'" alt="لقطة الشاشة" loading="lazy"></a>':'';
   const shots=((s.shotBefore||s.shotAfter)?'<div class="mstep-shots">'+(s.shotBefore?'<a href="'+esc(s.shotBefore)+'" target="_blank" rel="noopener">قبل</a>':'')+(s.shotAfter?'<a href="'+esc(s.shotAfter)+'" target="_blank" rel="noopener">بعد</a>':'')+'</div>':'');
-  const undo=(s.ok===true&&s.path&&(s.tool==='write'||s.tool==='edit'))?'<button type="button" class="mstep-undo" data-mundo1="'+esc(s.path)+'">↩️ تراجع عن هذه الخطوة</button>':'';
+  const undo=(s.ok===true&&s.path&&(s.tool==='write'||s.tool==='edit'))?'<button type="button" class="mstep-undo" data-mundo1="'+esc(s.path)+'">↩ تراجع عن هذه الخطوة</button>':'';
   return '<div class="mstep '+cls+'"><span class="mstep-ico">'+ico+'</span><div class="mstep-main"><div class="mstep-lbl">'+esc(s.label||s.tool||'')+(s.ms?' <span class="mstep-ms">'+esc(fmtMs(s.ms))+'</span>':'')+'</div>'+(s.input?'<div class="mstep-in" dir="auto">'+esc(s.input)+'</div>':'')+out+shot+shots+undo+'</div></div>';
 }
 
 function missionCardEl(mission){const d=document.createElement('div');d.className='mission-card';renderMissionCard(d,mission);return d}
 function renderMissionCard(card,mission){
   const st=mission.status||'run';
-  const badge=st==='done'?['ok','✅ تمت المهمة']:st==='stopped'?['warn','⏹️ توقفت']:st==='blocked'?['warn','🔒 تنتظر تأكيدك']:st==='max'?['warn','⏱️ حد الخطوات']:st==='error'?['fail','⚠️ تعذّر الإكمال']:['run','⚙️ قيد التنفيذ'];
+  const badge=st==='done'?['ok','تمت المهمة']:st==='stopped'?['warn','توقفت']:st==='blocked'?['warn','تنتظر تأكيدك']:st==='max'?['warn','حد الخطوات']:st==='error'?['fail','تعذّر الإكمال']:['run','جارٍ التنفيذ'];
   const steps=mission.steps||[];
   const opened=(st==='run'||st==='blocked'||st==='error');
   const real=steps.filter(s=>!s.think&&!s.note).length;
@@ -7045,7 +7077,7 @@ function renderMissionCard(card,mission){
   card.dataset.status=st;
   const plan=(mission.plan||[]).filter(x=>x&&x.text);
   const planDone=plan.filter(x=>x.done).length;
-  const planHtml=plan.length?'<details class="mission-plan" open><summary>📋 الخطة ('+planDone+'/'+plan.length+')</summary><div class="mp-list">'+plan.map(x=>'<div class="mp-item'+(x.done?' done':'')+'"><span class="mp-mark">'+(x.done?'✔':'○')+'</span><span class="mp-text">'+esc(x.text)+'</span></div>').join('')+'</div></details>':'';
+  const planHtml=plan.length?'<details class="mission-plan"><summary><span class="mp-sum-t">☰ الخطة</span><span class="mp-sum-n">'+planDone+' من '+plan.length+' مكتملة</span></summary><div class="mp-list">'+plan.map(x=>'<div class="mp-item'+(x.done?' done':'')+'"><span class="mp-mark">'+(x.done?'✓':'○')+'</span><span class="mp-text">'+esc(x.text)+'</span></div>').join('')+'</div></details>':'';
   const confirmTxt=mission._gateStep?'🐢 خطوة بخطوة: هل أنفّذ هذه الخطوة الآن؟':'🔒 هذا الإجراء خطير ويتطلب موافقتك الصريحة';
   const confirmHtml=(mission._live&&st==='blocked')?'<div class="mission-confirm"><span class="mc-txt">'+confirmTxt+'</span><button class="mc-yes" data-mconfirm="yes">'+(mission._gateStep?'نفّذ':'أؤكد التنفيذ')+'</button><button class="mc-no" data-mconfirm="no">'+(mission._gateStep?'تخطَّ':'إلغاء')+'</button></div>':'';
   const progHtml=st==='run'?'<div class="mission-prog"><div class="mp-bar"><i style="width:'+Math.min(100,Math.round(((+mission.round||0)/MISSION_MAX_ROUNDS)*100))+'%"></i></div><span class="mp-elapsed" data-mission-elapsed>'+fmtMs(mission.ms||0)+'</span></div>':'';
@@ -7059,9 +7091,10 @@ function renderMissionCard(card,mission){
   const actHtml=acts.length?'<div class="mission-actions">'+acts.join('')+'</div>':'';
   const sess=(mission.session||[]);
   const sessHtml=sess.length?'<details class="mission-session"><summary>🎬 جلسة المهمة ('+sess.length+' جولة)</summary><div class="ms-timeline">'+sess.map(r=>'<div class="ms-round"><div class="ms-round-h">الجولة '+esc(String(r.round||''))+' · '+esc((r.tools||[]).join(' · '))+'</div>'+(r.text?'<div class="ms-round-t">'+esc(String(r.text).slice(0,280))+'</div>':'')+((r.shots||[]).length?'<div class="ms-shots">'+r.shots.map(x=>(x.a?'<a href="'+esc(x.a)+'" target="_blank" rel="noopener"><img src="'+esc(x.a)+'" alt="" loading="lazy"></a>':(x.b?'<a href="'+esc(x.b)+'" target="_blank" rel="noopener"><img src="'+esc(x.b)+'" alt="" loading="lazy"></a>':''))).join('')+'</div>':'')+'</div>').join('')+'</div></details>':'';
-  card.innerHTML='<div class="mission-head"><span class="mission-ico">⚡</span><div class="mission-hd-txt"><div class="mission-title">مهمة NEXA — وكيل التحكم بالكمبيوتر</div><div class="mission-sub">'+esc(meta.join(' · ')||'وكيل حي: يخطط، ينفّذ، يرى، يتحقق')+'</div></div><span class="mission-badge '+badge[0]+'">'+badge[1]+'</span></div>'
-    +planHtml+progHtml+confirmHtml+actHtml+sessHtml
-    +(steps.length?'<details class="mission-steps"'+(opened?' open':'')+'><summary>خطوات التنفيذ ('+steps.length+')</summary><div class="mission-log">'+steps.map(missionStepHtml).join('')+'</div></details>':'');
+  card.innerHTML='<div class="mission-head"><span class="mission-ico">⚡</span><div class="mission-hd-txt"><div class="mission-title">مهمة NEXA</div><div class="mission-sub">'+esc(meta.join(' · ')||'يخطط، ينفّذ، يتحقق')+'</div></div><span class="mission-badge '+badge[0]+'">'+badge[1]+'</span></div>'
+    +planHtml+progHtml+confirmHtml
+    +(steps.length?'<div class="mission-log">'+missionTimelineHtml(steps)+'</div>':'')
+    +actHtml+sessHtml;
 }
 function missionConfirmChoice(card,mission){
   return new Promise(resolve=>{
