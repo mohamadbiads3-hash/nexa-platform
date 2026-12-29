@@ -7170,7 +7170,7 @@ function renderMissionCard(card,mission){
   const meta=[];
   if(real)meta.push(missionArCount(real,'خطوة واحدة','خطوتان','خطوات','خطوة'));
   if(mission.ms&&st!=='run')meta.push(fmtMs(mission.ms));
-  if(mission.model){ let mm=String(mission.model).replace(/^nvidia\//,''); if(mm.length>30)mm=mm.slice(0,28)+'…'; meta.push(mm); }
+  if(mission.model){ let mm=String(mission.model).replace(/^nvidia\//,''); const knownMm={'nemotron-3.5-super-vl-120b-a12b':'Nemotron Super VL','nemotron-3-nano-omni-30b-a3b-reasoning':'Nemotron Nano Omni','nemotron-3-ultra-550b-a55b':'Nemotron Ultra'}; mm=knownMm[mm]||mm.replace(/-a\d+b$/,'').replace(/-reasoning$/,''); if(mm.length>22)mm=mm.slice(0,20)+'…'; meta.push(mm); }
   card.className='mission-card st-'+st;
   card.dataset.status=st;
   const plan=(mission.plan||[]).filter(x=>x&&x.text);
@@ -7178,13 +7178,13 @@ function renderMissionCard(card,mission){
   const planHtml=plan.length?'<details class="mission-plan"><summary><span class="mp-sum-t">☰ الخطة</span><span class="mp-sum-n">'+planDone+' من '+plan.length+' مكتملة</span></summary><div class="mp-list">'+plan.map(x=>'<div class="mp-item'+(x.done?' done':'')+'"><span class="mp-mark">'+(x.done?'✓':'○')+'</span><span class="mp-text">'+esc(x.text)+'</span></div>').join('')+'</div></details>':'';
   const confirmTxt=mission._gateStep?'🐢 خطوة بخطوة: هل أنفّذ هذه الخطوة الآن؟':'🔒 هذا الإجراء خطير ويتطلب موافقتك الصريحة';
   const confirmHtml=(mission._live&&st==='blocked')?'<div class="mission-confirm"><span class="mc-txt">'+confirmTxt+'</span><button class="mc-yes" data-mconfirm="yes">'+(mission._gateStep?'نفّذ':'أؤكد التنفيذ')+'</button><button class="mc-no" data-mconfirm="no">'+(mission._gateStep?'تخطَّ':'إلغاء')+'</button></div>':'';
-  const progHtml=st==='run'?'<div class="mission-prog"><div class="mp-bar"><i style="width:'+Math.min(100,Math.round(((+mission.round||0)/MISSION_MAX_ROUNDS)*100))+'%"></i></div><span class="mp-elapsed" data-mission-elapsed>'+fmtMs(mission.ms||0)+'</span></div>':'';
+  const progHtml=st==='run'?'<div class="mission-prog"><div class="mp-bar"><i style="width:'+Math.min(100,Math.round(((+mission.round||0)/MISSION_MAX_ROUNDS)*100))+'%"></i></div></div>':'';
   const acts=[];
-  if(st==='run') acts.push('<button type="button" class="ma-btn" data-mstepmode="1">🐢 خطوة بخطوة: '+(mission._stepMode?'مفعّل':'متوقف')+'</button>');
+  if(st==='run') acts.push('<button type="button" class="ma-btn" data-mstepmode="1">خطوة بخطوة: '+(mission._stepMode?'مفعّل':'متوقف')+'</button>');
   if(st!=='run'&&st!=='blocked'){
-    if((mission.touched||[]).length)acts.push('<button type="button" class="ma-btn" data-mundo="1">↩️ تراجع عن تغييرات المهمة ('+mission.touched.length+' ملف)</button>');
-    if(st==='error'||st==='max'||st==='stopped')acts.push('<button type="button" class="ma-btn" data-mresume="1">▶️ استئناف المهمة</button>');
-    if(mission.gitStart&&mission.gitEnd)acts.push('<button type="button" class="ma-btn" data-mgit="1">🧾 تغييرات Git ('+esc(mission.gitStart)+' → '+esc(mission.gitEnd)+')</button>');
+    if((mission.touched||[]).length)acts.push('<button type="button" class="ma-btn" data-mundo="1">تراجع عن تغييرات المهمة ('+mission.touched.length+' ملف)</button>');
+    if(st==='error'||st==='max'||st==='stopped')acts.push('<button type="button" class="ma-btn" data-mresume="1">استئناف المهمة</button>');
+    if(mission.gitStart&&mission.gitEnd)acts.push('<button type="button" class="ma-btn" data-mgit="1">تغييرات Git ('+esc(mission.gitStart)+' ← '+esc(mission.gitEnd)+')</button>');
   }
   const actHtml=acts.length?'<div class="mission-actions">'+acts.join('')+'</div>':'';
   const sess=(mission.session||[]);
@@ -7982,14 +7982,14 @@ async function runMission(chat,text,askText,tStart,attachImgs){
   while(round<maxR){
     if(stopFlag)break;
     round++; mission.round=round;
-    const thinkStep={think:'🧠 النموذج يفكّر في الجولة '+round+' من '+maxR+'...',_t0:Date.now()};
+    const thinkStep={think:'يفكّر الآن…',_t0:Date.now()};
     mission.steps.push(thinkStep);renderMissionCard(card,mission);scrollDown();
     let raw=null;
     const hadAttach=!!(pendingAttach&&pendingAttach.length);
     let streamBuf='',lastPaint=0;
     const paintStream=()=>{
       const now=Date.now(); if(now-lastPaint<350)return; lastPaint=now;
-      thinkStep.think='🧠 يفكّر ويكتب… '+streamBuf.replace(/\s+/g,' ').slice(-170)+' ('+streamBuf.length+' حرف)';
+      thinkStep.think='يفكّر الآن…';
       renderMissionCard(card,mission);
     };
     const prevSink=window.__reasoningSink;
