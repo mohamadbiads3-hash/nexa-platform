@@ -2343,3 +2343,79 @@ body{overscroll-behavior:none}
 .cv-row{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;color:var(--muted)}
 .cv-row button{font:inherit;font-size:11.5px;padding:3px 10px;border-radius:99px;border:1px solid var(--border);background:var(--bg);color:var(--text);cursor:pointer}
 
+/* ===== NEXA DS V110 — unified clean light design system (Z.ai-inspired) ===== */
+:root{
+  --bg:#ffffff; --side:#f7f7f8; --text:#18181b; --muted:#71717a; --faint:#a1a1aa;
+  --border:#e9e9ec; --hover:#f1f1f3; --bubble:#f1f1f3; --panel:#ffffff;
+  --btn:#18181b; --btn-text:#ffffff; --code:#161618; --code-head:#232326;
+  --shadow:0 12px 40px rgba(24,24,27,.10),0 2px 8px rgba(24,24,27,.05);
+}
+:root.dark{
+  --bg:#1b1b1e; --side:#141416; --text:#f4f4f5; --muted:#a1a1aa; --faint:#71717a;
+  --border:#2e2e33; --hover:#27272b; --bubble:#27272b; --panel:#222226;
+  --btn:#f4f4f5; --btn-text:#18181b;
+  --shadow:0 12px 40px rgba(0,0,0,.45),0 2px 8px rgba(0,0,0,.25);
+}
+body{-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+::selection{background:color-mix(in srgb,var(--text) 16%,transparent)}
+button:focus-visible,a:focus-visible{outline:2px solid color-mix(in srgb,var(--text) 35%,transparent);outline-offset:2px;border-radius:8px}
+::-webkit-scrollbar{width:8px;height:8px}
+::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--text) 16%,transparent);border-radius:99px;border:2px solid transparent;background-clip:padding-box}
+::-webkit-scrollbar-thumb:hover{background:color-mix(in srgb,var(--text) 26%,transparent);background-clip:padding-box}
+::-webkit-scrollbar-track{background:transparent}
+
+/* sidebar */
+.sidebar{background:var(--side);border-inline-end:1px solid var(--border);padding:16px 12px}
+.brand{letter-spacing:-.2px}
+.brand-mark{border-radius:10px;background:linear-gradient(135deg,color-mix(in srgb,var(--text) 88%,#fff),var(--text));box-shadow:0 4px 12px rgba(24,24,27,.18)}
+:root.dark .brand-mark{background:linear-gradient(135deg,#fafafa,#d4d4d8);color:#18181b}
+.new-chat{border:1px solid var(--border);background:var(--panel);border-radius:12px;box-shadow:0 1px 3px rgba(24,24,27,.04)}
+.new-chat:hover{box-shadow:0 4px 14px rgba(24,24,27,.07)}
+.side-search{border-radius:12px;background:var(--panel)}
+.side-nav button,.side-item,.hist-item{border-radius:10px}
+.side-nav button:hover,.side-item:hover,.hist-item:hover{background:var(--hover)}
+.hist-item.active{background:var(--hover)}
+.user-row{border-radius:12px}
+.avatar{background:var(--text);color:var(--bg)}
+
+/* topbar */
+.topbar{background:color-mix(in srgb,var(--bg) 85%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid var(--border)}
+.model-btn{border-radius:10px;font-size:15px;letter-spacing:-.1px}
+.icon-btn{border-radius:10px}
+
+/* thread + bubbles (Z.ai-like: AI plain text, user soft bubble) */
+.thread{max-width:760px;gap:26px;padding:32px 24px 48px}
+.msg.user .bubble{background:var(--bubble);border-radius:20px;padding:12px 18px;font-size:15px;line-height:1.8}
+.msg.ai .body{font-size:15.5px;line-height:1.9;color:var(--text)}
+.msg.ai .body h4{letter-spacing:-.1px}
+.empty h1{font-weight:700;letter-spacing:-.02em}
+.greet-sub{letter-spacing:-.01em}
+
+/* composer: one clean card, segment pills */
+.composer{background:var(--panel);border:1px solid var(--border);border-radius:24px;padding:12px 14px 10px;box-shadow:0 2px 6px rgba(24,24,27,.04),0 16px 40px rgba(24,24,27,.06)}
+.composer:focus-within{border-color:color-mix(in srgb,var(--text) 28%,transparent);box-shadow:0 0 0 3px color-mix(in srgb,var(--text) 8%,transparent),0 16px 40px rgba(24,24,27,.06)}
+#modePills{background:var(--hover);border:0;border-radius:999px;padding:3px;gap:2px}
+#modePills .pill{border:0;background:transparent;border-radius:999px;padding:6px 12px;color:var(--muted);font-weight:600;box-shadow:none}
+#modePills .pill:hover{background:transparent;color:var(--text)}
+#modePills .pill.on{background:var(--panel);color:var(--text);border:0;box-shadow:0 1px 4px rgba(24,24,27,.12)}
+:root.dark #modePills .pill.on{background:var(--panel)}
+#modePills .pill.mission-pill.on{background:var(--text);color:var(--bg);border-color:transparent;box-shadow:0 2px 8px rgba(24,24,27,.18)}
+#modePills .pill.mission-pill.on svg{color:var(--bg)}
+.send-btn{width:36px;height:36px;box-shadow:0 2px 8px rgba(24,24,27,.16);transition:transform .15s,background .15s}
+.send-btn:hover:not(:disabled){transform:translateY(-1px)}
+.dock{background:linear-gradient(to top,var(--bg) 72%,transparent)}
+.disclaimer{font-size:11.5px}
+
+/* buttons + cards + inputs */
+.btn-dark{border-radius:12px;box-shadow:0 2px 8px rgba(24,24,27,.14);transition:.15s}
+.btn-dark:hover{transform:translateY(-1px);box-shadow:0 6px 16px rgba(24,24,27,.16)}
+.suggest,.proj-card,.dl-card{border-radius:18px;box-shadow:0 1px 3px rgba(24,24,27,.04);transition:.18s}
+.suggest:hover,.proj-card:hover,.dl-card:hover{transform:translateY(-2px);box-shadow:0 10px 28px rgba(24,24,27,.08)}
+.model-menu,.plus-menu{border-radius:16px;box-shadow:var(--shadow)}
+.bridge-in,.bridge-box{border-radius:12px}
+.bridge-box{border-radius:20px}
+
+/* mission hero cards align with DS */
+.mh-card{border-radius:18px;box-shadow:0 1px 3px rgba(24,24,27,.04)}
+.mh-card:hover{box-shadow:0 12px 30px rgba(24,24,27,.09)}
+
