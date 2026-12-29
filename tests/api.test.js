@@ -214,7 +214,7 @@ test('قسم التحكم بالكمبيوتر القديم أُزيل ووضع 
   for (const fn of ['function bumpStat', 'function exportAllData', 'function importAllData', 'function wipeAllData', 'window.__cloudSync=CloudSync', 'function cloudMergeChats', 'function missionConfirmChoice', 'function lockMissionTool', 'function compressConvo', 'async function runSubMission', 'function absorbMemories', 'const SKILLS=', 'function setSkill', 'function openImgEditor', 'function openFileEditor', 'function toggleVoiceMode', 'function markDeleted', 'function tombstones']) {
     assert.ok(js.includes(fn), 'missing v3 feature ' + fn);
   }
-  assert.ok(js.includes('MISSION_MAX_ROUNDS=28') && js.includes('MISSION_MAX_ACTS=8'), 'mission v2 limits missing');
+  assert.ok(js.includes('MISSION_MAX_ROUNDS=40') && js.includes('MISSION_MAX_ACTS=8'), 'mission v2 limits missing');
   assert.ok(!js.includes("showView('pc')") && !js.includes('pcNav:'), 'old PC view references remain in app.js');
   assert.ok(js.includes('function extractTaggedJson') && js.includes('function parseJsonLoose'), 'robust tag parsing missing');
   // stronger site agent: more real actions

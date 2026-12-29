@@ -7041,7 +7041,7 @@ function smartTitle(text){
 })();
 
 /* ================= Mission mode v2: autonomous PC-control & app-builder agent ================= */
-const MISSION_MAX_ROUNDS=28;
+const MISSION_MAX_ROUNDS=40;
 const MISSION_MAX_ACTS=8;
 const MISSION_TOOL_LABELS={run:'تنفيذ أمر PowerShell',write:'كتابة ملف',edit:'تعديل دقيق لملف',undo:'تراجع عن تغيير',diff:'مقارنة الفرق (diff)',zip:'ضغط مجلد (ZIP)',plan:'تحديث خطة المهمة',read:'قراءة ملف',list:'استعراض مجلد',open:'فتح تطبيق/رابط/ملف',screenshot:'لقطة شاشة',screen:'فحص الشاشة والمؤشر والنافذة النشطة',cursor:'فحص المؤشر والنافذة النشطة',windows:'قائمة النوافذ المفتوحة',focus:'تفعيل نافذة',waitwindow:'انتظار ظهور نافذة',clipboard:'الحافظة',ui:'تحكم بالفأرة/لوحة المفاتيح',uia:'تحكم عبر إمكانية الوصول (UIA)',ocr:'قراءة نص من الشاشة (OCR)',wait:'انتظار',env:'فحص بيئة الجهاز',web:'تحكم بمتصفح الوكيل (DOM + نقر + كتابة + ألعاب)',delegate:'وكلاء فرعيون متوازون',build:'بناء تطبيق بالذكاء الاصطناعي',clouddb:'قاعدة البيانات السحابية (Supabase/Firebase)',browser:'متصفح المنصة'};
 const MISSION_UI_META={click:'نقر بالفأرة',double:'نقر مزدوج',right:'نقر بالزر الأيمن',move:'تحريك المؤشر',moveRel:'تحريك نسبي للمؤشر',scroll:'تمرير العجلة',drag:'سحب وإفلات',type:'كتابة نص',key:'ضغط مفاتيح',keydown:'استمرار ضغط مفتاح',keyup:'رفع مفتاح',down:'ضغط زر الفأرة',up:'رفع زر الفأرة',sleep:'انتظار'};
@@ -7167,10 +7167,13 @@ function renderMissionCard(card,mission){
   const steps=mission.steps||[];
   const opened=(st==='run'||st==='blocked'||st==='error');
   const real=steps.filter(s=>!s.think&&!s.note).length;
-  const meta=[];
-  if(real)meta.push(missionArCount(real,'خطوة واحدة','خطوتان','خطوات','خطوة'));
-  if(mission.ms&&st!=='run')meta.push(fmtMs(mission.ms));
-  if(mission.model){ let mm=String(mission.model).replace(/^nvidia\//,''); const knownMm={'nemotron-3.5-super-vl-120b-a12b':'Nemotron Super VL','nemotron-3-nano-omni-30b-a3b-reasoning':'Nemotron Nano Omni','nemotron-3-ultra-550b-a55b':'Nemotron Ultra'}; mm=knownMm[mm]||mm.replace(/-a\d+b$/,'').replace(/-reasoning$/,''); if(mm.length>22)mm=mm.slice(0,20)+'…'; meta.push(mm); }
+  const subParts=[];
+  if(real)subParts.push(esc(missionArCount(real,'خطوة واحدة','خطوتان','خطوات','خطوة')));
+  if(mission.model){ let mm=String(mission.model).replace(/^nvidia\//,''); const knownMm={'nemotron-3.5-super-vl-120b-a12b':'Nemotron Super VL','nemotron-3-nano-omni-30b-a3b-reasoning':'Nemotron Nano Omni','nemotron-3-ultra-550b-a55b':'Nemotron Ultra'}; mm=knownMm[mm]||mm.replace(/-a\d+b$/,'').replace(/-reasoning$/,''); if(mm.length>22)mm=mm.slice(0,20)+'…'; subParts.push('<bdi dir="ltr">'+esc(mm)+'</bdi>'); }
+  if(mission._tokens)subParts.push('≈ '+esc(String(mission._tokens))+' توكن');
+  let subHtml=subParts.join(' · ')||'يخطّط، ينفّذ، يتحقّق';
+  if(st==='run')subHtml+=' · <span data-mission-elapsed>'+fmtMs(mission.ms||0)+'</span>';
+  else if(mission.ms)subHtml+=' · '+fmtMs(mission.ms);
   card.className='mission-card st-'+st;
   card.dataset.status=st;
   const plan=(mission.plan||[]).filter(x=>x&&x.text);
@@ -7178,7 +7181,7 @@ function renderMissionCard(card,mission){
   const planHtml=plan.length?'<details class="mission-plan"><summary><span class="mp-sum-t">☰ الخطة</span><span class="mp-sum-n">'+planDone+' من '+plan.length+' مكتملة</span></summary><div class="mp-list">'+plan.map(x=>'<div class="mp-item'+(x.done?' done':'')+'"><span class="mp-mark">'+(x.done?'✓':'○')+'</span><span class="mp-text">'+esc(x.text)+'</span></div>').join('')+'</div></details>':'';
   const confirmTxt=mission._gateStep?'🐢 خطوة بخطوة: هل أنفّذ هذه الخطوة الآن؟':'🔒 هذا الإجراء خطير ويتطلب موافقتك الصريحة';
   const confirmHtml=(mission._live&&st==='blocked')?'<div class="mission-confirm"><span class="mc-txt">'+confirmTxt+'</span><button class="mc-yes" data-mconfirm="yes">'+(mission._gateStep?'نفّذ':'أؤكد التنفيذ')+'</button><button class="mc-no" data-mconfirm="no">'+(mission._gateStep?'تخطَّ':'إلغاء')+'</button></div>':'';
-  const progHtml=st==='run'?'<div class="mission-prog"><div class="mp-bar"><i style="width:'+Math.min(100,Math.round(((+mission.round||0)/MISSION_MAX_ROUNDS)*100))+'%"></i></div></div>':'';
+  const progHtml='';
   const acts=[];
   if(st==='run') acts.push('<button type="button" class="ma-btn" data-mstepmode="1">خطوة بخطوة: '+(mission._stepMode?'مفعّل':'متوقف')+'</button>');
   if(st!=='run'&&st!=='blocked'){
@@ -7190,7 +7193,9 @@ function renderMissionCard(card,mission){
   const sess=(mission.session||[]);
   const sessHtml=sess.length?'<details class="mission-session"><summary>🎬 جلسة المهمة ('+sess.length+' جولة)</summary><div class="ms-timeline">'+sess.map(r=>'<div class="ms-round"><div class="ms-round-h">الجولة '+esc(String(r.round||''))+' · '+esc((r.tools||[]).join(' · '))+'</div>'+(r.text?'<div class="ms-round-t">'+esc(String(r.text).slice(0,280))+'</div>':'')+((r.shots||[]).length?'<div class="ms-shots">'+r.shots.map(x=>(x.a?'<a href="'+esc(x.a)+'" target="_blank" rel="noopener"><img src="'+esc(x.a)+'" alt="" loading="lazy"></a>':(x.b?'<a href="'+esc(x.b)+'" target="_blank" rel="noopener"><img src="'+esc(x.b)+'" alt="" loading="lazy"></a>':''))).join('')+'</div>':'')+'</div>').join('')+'</div></details>':'';
   const targetChip=mission.target?'<span class="mtarget-chip '+mission.target+'">'+(mission.target==='pc'?'على الكمبيوتر':'سحابي')+'</span>':'';
-  card.innerHTML='<div class="mission-head"><span class="mission-ico">⚡</span><div class="mission-hd-txt"><div class="mission-title">مهمة NEXA'+targetChip+'</div><div class="mission-sub">'+esc(meta.join(' · ')||'يخطط، ينفّذ، يتحقق')+'</div></div><span class="mission-badge '+badge[0]+'"><i class="mdot"></i>'+badge[1]+'</span></div>'
+  const _C=119.4, _pct=st==='done'?1:Math.min(1,Math.max(0.03,(+mission.round||0)/(+mission.maxR||MISSION_MAX_ROUNDS))), _off=(_C*(1-_pct)).toFixed(1);
+  const orb='<span class="mission-orb"><svg class="mring" viewBox="0 0 44 44" aria-hidden="true"><circle class="mring-bg" cx="22" cy="22" r="19"></circle><circle class="mring-fg" cx="22" cy="22" r="19" stroke-dasharray="119.4" stroke-dashoffset="'+_off+'"></circle></svg><span class="mission-ico">⚡</span></span>';
+  card.innerHTML='<div class="mission-head">'+orb+'<div class="mission-hd-txt"><div class="mission-title">مهمة NEXA'+targetChip+'</div><div class="mission-sub">'+subHtml+'</div></div><span class="mission-badge '+badge[0]+'"><i class="mdot"></i>'+badge[1]+'</span></div>'
     +progHtml+planHtml+confirmHtml
     +(steps.length?'<div class="mission-log">'+missionTimelineHtml(steps)+'</div>':'')
     +actHtml+sessHtml;
@@ -7879,13 +7884,13 @@ function missionResumeBlock(chat,text){
   return '';
 }
 async function runMission(chat,text,askText,tStart,attachImgs){
-  const maxR=isPremiumUser()?40:MISSION_MAX_ROUNDS;
+  const maxR=isPremiumUser()?80:MISSION_MAX_ROUNDS;
   const maxA=isPremiumUser()?10:MISSION_MAX_ACTS;
   const card=document.createElement('div');card.className='mission-card';thread.appendChild(card);scrollDown();
   bumpStat('missions');
   const modelLbl=(($('#modelLabel')&&$('#modelLabel').textContent)||localStorage.getItem('nexa2_modelLabel')||'NEXA').trim();
   let confirmAll=/(^|\s)(أؤكد|اؤكد|أوافق|اوفق|وافق|confirm)(\s|$|:|،)/i.test(String(askText||''));
-  const mission={status:'run',steps:[],ms:0,model:modelLbl,round:0};
+  const mission={status:'run',steps:[],ms:0,model:modelLbl,round:0,maxR:maxR};
   renderMissionCard(card,mission);
   const _mt=missionTarget();
   let env=null;
@@ -9209,22 +9214,10 @@ async function summarizeChatNow(){
   function enhanceCard(card,mission){
     const st=mission.status||'run';
     const wrap=card.querySelector('.mission-head'); if(!wrap)return;
-    const maxR=S.active&&S.maxR?S.maxR:(isPremiumUser()?40:MISSION_MAX_ROUNDS);
-    const real=(mission.steps||[]).filter(s=>!s.note&&!s.think);
-    const meta=document.createElement('div'); meta.className='mission-stats';
-    let chips='';
-    if(st==='run'){
-      chips+='<span class="mstat mstat-live"><span class="dotst"></span>الجولة '+(mission.round||1)+' من '+maxR+'</span>';
-      chips+='<span class="mstat mission-elapsed" data-start="'+(S.start||Date.now())+'">'+fmtMs(Math.max(0,Date.now()-(S.start||Date.now())))+'</span>';
-      chips+='<span class="mstat">≈ '+(S.tokens||0)+' توكن</span>';
-    } else {
-      if(mission.ms)chips+='<span class="mstat">'+fmtMs(mission.ms)+'</span>';
-      if(real.length)chips+='<span class="mstat">'+real.filter(s=>s.ok).length+' من '+real.length+' خطوة ناجحة</span>';
-      const fail=real.filter(s=>s.ok===false).length; if(fail)chips+='<span class="mstat mstat-fail">'+fail+' فشلت</span>';
+    if(S.active&&scopeActive()){
+      const sc=document.createElement('div'); sc.className='mission-scope-note'; sc.title='نطاق المهمة الحالي'; sc.textContent='النطاق: '+scopeLabel();
+      wrap.insertAdjacentElement('afterend',sc);
     }
-    if(S.active&&scopeActive())chips+='<span class="mstat mstat-scope" title="نطاق المهمة الحالي">النطاق: '+esc(scopeLabel())+'</span>';
-    meta.innerHTML=chips;
-    wrap.insertAdjacentElement('afterend',meta);
     const tools=document.createElement('div'); tools.className='mission-tools';
     if(st==='run'){
       tools.innerHTML='<button type="button" class="mt-btn" data-mact="pause" title="إيقاف مؤقت بعد الخطوة الحالية">'+(S.paused?'▶ متابعة':'❚❚ إيقاف مؤقت')+'</button>'
@@ -9313,7 +9306,7 @@ async function summarizeChatNow(){
   const origRun=runMission;
   runMission=async function(chat,text,askText,tStart,attachImgs){
     S.active=true; S.paused=false; S.tokens=0; S.finalText='';
-    S.maxR=isPremiumUser()?40:MISSION_MAX_ROUNDS;
+    S.maxR=isPremiumUser()?80:MISSION_MAX_ROUNDS;
     S.task=String(askText||text||'').replace(/\s+/g,' ').slice(0,500);
     S.start=tStart||Date.now();
     startTitle();
@@ -9380,7 +9373,7 @@ async function summarizeChatNow(){
       const s=+el.dataset.start; if(!s)return;
       el.textContent=fmtMs(Math.max(0,Date.now()-s));
     });
-    const maxR=S.active&&S.maxR?S.maxR:(isPremiumUser()?40:MISSION_MAX_ROUNDS);
+    const maxR=S.active&&S.maxR?S.maxR:(isPremiumUser()?80:MISSION_MAX_ROUNDS);
     document.querySelectorAll('.mission-card.st-run').forEach(c=>{
       const i=c.querySelector('.mp-bar i'); if(!i||!c._mission)return;
       i.style.width=Math.min(100,Math.max(3,Math.round((c._mission.round||1)/maxR*100)))+'%';
